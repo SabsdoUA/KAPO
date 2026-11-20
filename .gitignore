@@ -1,0 +1,40 @@
+# Local secrets; documented examples are safe to version.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# Node / browser outputs
+node_modules/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.cache/
+# Runtime and local tooling
+artifacts/
+*.log
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local databases and upload storage
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+uploads/
+media/

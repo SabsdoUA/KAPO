@@ -1,0 +1,3207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KAPO v1 domain event",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "aggregate_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "correlation_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "type": {
+      "$ref": "#/$defs/text"
+    },
+    "producer": {
+      "$ref": "#/$defs/text"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "aggregate_type": {
+      "$ref": "#/$defs/text"
+    },
+    "aggregate_version": {
+      "$ref": "#/$defs/counter"
+    },
+    "occurred_at": {
+      "$ref": "#/$defs/utc"
+    },
+    "causation_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "data": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "event_id",
+    "aggregate_id",
+    "correlation_id",
+    "type",
+    "producer",
+    "schema_version",
+    "aggregate_type",
+    "aggregate_version",
+    "occurred_at",
+    "causation_id",
+    "data"
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|\\+00:00)$"
+    },
+    "counter": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ids": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/uuid"
+      }
+    },
+    "source_searches": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/uuid"
+          },
+          "version": {
+            "$ref": "#/$defs/counter"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ]
+      }
+    },
+    "MessageClientFrame": {
+      "description": "Components for /ws/v1/messages. A signed-in session, origin check and participant authorization precede subscription. Resume from persisted HTTP history.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "subscribe"
+            },
+            "conversation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "after_sequence": {
+              "$ref": "#/$defs/counter"
+            }
+          },
+          "required": [
+            "type",
+            "conversation_id",
+            "after_sequence"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "ping"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "pong"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "MessageServerFrame": {
+      "description": "Participant-only availability and read updates. A resync_required frame instructs the client to fetch HTTP history.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "subscribed"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "message.available"
+            },
+            "message_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "sequence": {
+              "$ref": "#/$defs/counter"
+            }
+          },
+          "required": [
+            "type",
+            "message_id",
+            "sequence"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "read.updated"
+            },
+            "last_read_sequence": {
+              "$ref": "#/$defs/counter"
+            }
+          },
+          "required": [
+            "type",
+            "last_read_sequence"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "resync_required"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "error"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "ping"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "pong"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "ProviderOutcome": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "succeeded",
+            "pending",
+            "failed",
+            "unknown"
+          ]
+        },
+        "observed_at": {
+          "$ref": "#/$defs/utc"
+        },
+        "provider_ref": {
+          "$ref": "#/$defs/text"
+        },
+        "safe_error_code": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "status",
+        "observed_at"
+      ]
+    },
+    "AllocationAmount": {
+      "type": "object",
+      "properties": {
+        "allocation_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "amount_cents": {
+          "$ref": "#/$defs/counter"
+        }
+      },
+      "required": [
+        "allocation_id",
+        "amount_cents"
+      ],
+      "additionalProperties": false
+    },
+    "CreatePayment": {
+      "title": "payments.create_payment",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "amount": {
+              "$ref": "#/$defs/counter"
+            },
+            "currency": {
+              "const": "EUR"
+            },
+            "allocation_refs": {
+              "$ref": "#/$defs/ids"
+            },
+            "return_context": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "operation_id",
+            "amount",
+            "currency",
+            "allocation_refs",
+            "return_context"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "payment_ref": {
+                  "$ref": "#/$defs/text"
+                },
+                "client_action": {
+                  "type": "object"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "payment_ref"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "GetPayment": {
+      "title": "payments.get_payment",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "payment_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "captured_cents": {
+                  "$ref": "#/$defs/counter"
+                },
+                "refunded_cents": {
+                  "$ref": "#/$defs/counter"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "captured_cents",
+                  "refunded_cents"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "CancelPayment": {
+      "title": "payments.cancel_payment",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "payment_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "payment_ref"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "payment_ref": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "RefundPayment": {
+      "title": "payments.refund",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "payment_ref": {
+              "$ref": "#/$defs/text"
+            },
+            "allocation_amounts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AllocationAmount"
+              },
+              "minItems": 1
+            },
+            "policy_version": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "payment_ref",
+            "allocation_amounts",
+            "policy_version"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "refund_ref": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "refund_ref"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "CreateTransfer": {
+      "title": "payments.create_transfer",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "payment_ref": {
+              "$ref": "#/$defs/text"
+            },
+            "seller_account_ref": {
+              "$ref": "#/$defs/text"
+            },
+            "amount": {
+              "$ref": "#/$defs/counter"
+            },
+            "allocation_refs": {
+              "$ref": "#/$defs/ids"
+            }
+          },
+          "required": [
+            "operation_id",
+            "payment_ref",
+            "seller_account_ref",
+            "amount",
+            "allocation_refs"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "transfer_ref": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "transfer_ref"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "ReverseTransfer": {
+      "title": "payments.reverse_transfer",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "transfer_ref": {
+              "$ref": "#/$defs/text"
+            },
+            "amount": {
+              "$ref": "#/$defs/counter"
+            },
+            "reason": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "transfer_ref",
+            "amount",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "reversal_ref": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "reversal_ref"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "GetTransfer": {
+      "title": "payments.get_transfer",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "transfer_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "transfer_ref": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "transfer_ref"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "GetRefund": {
+      "title": "payments.get_refund",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "refund_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "refund_ref": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "refund_ref"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "GetBankPayout": {
+      "title": "payments.get_bank_payout",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "bank_payout_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "bank_payout_ref": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "bank_payout_ref"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "PaymentCapabilities": {
+      "title": "payments.capabilities",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "seller": {
+              "$ref": "#/$defs/uuid"
+            },
+            "category": {
+              "$ref": "#/$defs/uuid"
+            },
+            "fulfillment": {
+              "$ref": "#/$defs/text"
+            },
+            "currency": {
+              "const": "EUR"
+            }
+          },
+          "required": [
+            "operation_id",
+            "seller",
+            "category",
+            "fulfillment",
+            "currency"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "VerifyPaymentWebhook": {
+      "title": "payments.verify_webhook",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "raw_body": {
+              "type": "string",
+              "contentEncoding": "base64"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "operation_id",
+            "raw_body",
+            "headers"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "normalized_event": {
+                  "type": "object"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "normalized_event"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "VerifyCarrierCallback": {
+      "title": "shipping.verify_callback",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "raw_body": {
+              "type": "string",
+              "contentEncoding": "base64"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "operation_id",
+            "raw_body",
+            "headers"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "normalized_event": {
+                  "type": "object"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "normalized_event"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "ListShippingServices": {
+      "title": "shipping.list_services",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "origin": {
+              "type": "object"
+            },
+            "destination": {
+              "type": "object"
+            },
+            "parcel": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "operation_id",
+            "origin",
+            "destination",
+            "parcel"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "services": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "service_id": {
+                        "$ref": "#/$defs/text"
+                      },
+                      "fulfillment_modes": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/text"
+                        }
+                      },
+                      "constraints": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "service_id",
+                      "fulfillment_modes",
+                      "constraints"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "services"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "QuoteShipping": {
+      "title": "shipping.quote",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "service": {
+              "$ref": "#/$defs/text"
+            },
+            "parcel": {
+              "type": "object"
+            },
+            "address_or_pickup_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "service",
+            "parcel",
+            "address_or_pickup_ref"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "quote_ref": {
+                  "$ref": "#/$defs/text"
+                },
+                "amount_cents": {
+                  "$ref": "#/$defs/counter"
+                },
+                "expiry": {
+                  "$ref": "#/$defs/utc"
+                },
+                "terms_version": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "quote_ref",
+                  "amount_cents",
+                  "expiry",
+                  "terms_version"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "CreateShipment": {
+      "title": "shipping.create_shipment",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "quote_ref": {
+              "$ref": "#/$defs/text"
+            },
+            "addresses": {
+              "type": "object"
+            },
+            "parcel": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "operation_id",
+            "quote_ref",
+            "addresses",
+            "parcel"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "shipment_ref": {
+                  "$ref": "#/$defs/text"
+                },
+                "label_ref": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "shipment_ref",
+                  "label_ref"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "TrackShipment": {
+      "title": "shipping.track",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "shipment_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "shipment_ref"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "observations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "normalized_status": {
+                  "enum": [
+                    "created",
+                    "in_transit",
+                    "ready_for_collection",
+                    "received",
+                    "returned",
+                    "failed",
+                    "unknown"
+                  ]
+                },
+                "evidence_ref": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "observations",
+                  "normalized_status",
+                  "evidence_ref"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "CancelShipment": {
+      "title": "shipping.cancel_shipment",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "shipment_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "shipment_ref"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "shipment_ref": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "InterpretSearch": {
+      "title": "ai.interpret_search",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "message": {
+              "$ref": "#/$defs/text"
+            },
+            "prior_criteria": {
+              "type": "object"
+            },
+            "locale": {
+              "enum": [
+                "sk",
+                "en"
+              ]
+            }
+          },
+          "required": [
+            "operation_id",
+            "message",
+            "prior_criteria",
+            "locale"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "proposal_patch": {
+                  "type": "object"
+                },
+                "clarification": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "oneOf": [
+                  {
+                    "required": [
+                      "proposal_patch"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "clarification"
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "AnalyzeListing": {
+      "title": "ai.analyze_listing",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/text"
+              }
+            },
+            "seller_text": {
+              "type": "string"
+            },
+            "category_schema": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "operation_id",
+            "images",
+            "seller_text",
+            "category_schema"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "proposed_attributes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "attribute": {
+                        "$ref": "#/$defs/text"
+                      },
+                      "evidence": {
+                        "type": "object"
+                      },
+                      "confidence": {
+                        "$ref": "#/$defs/text"
+                      },
+                      "value": {}
+                    },
+                    "required": [
+                      "attribute",
+                      "evidence",
+                      "confidence",
+                      "value"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "proposed_attributes"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "AdvisePrice": {
+      "title": "ai.advise_price",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "comparables": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          },
+          "required": [
+            "operation_id",
+            "comparables"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "strategies": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "$ref": "#/$defs/text"
+                      },
+                      "amount_cents": {
+                        "$ref": "#/$defs/counter"
+                      },
+                      "rationale": {
+                        "$ref": "#/$defs/text"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "amount_cents",
+                      "rationale"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "confidence": {
+                  "enum": [
+                    "low",
+                    "normal"
+                  ]
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "asking",
+                          "verified_sold"
+                        ]
+                      },
+                      "listing_id": {
+                        "$ref": "#/$defs/uuid"
+                      },
+                      "amount_cents": {
+                        "$ref": "#/$defs/counter"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "listing_id",
+                      "amount_cents"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "strategies",
+                  "confidence",
+                  "evidence"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "evidence": {
+                    "not": {
+                      "contains": {
+                        "properties": {
+                          "kind": {
+                            "const": "verified_sold"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "evidence"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "confidence": {
+                    "const": "low"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false,
+      "description": "Empty evidence means no comparables. Use low confidence when verified sold evidence is unavailable."
+    },
+    "AssistMessage": {
+      "title": "ai.assist_message",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "draft": {
+              "$ref": "#/$defs/text"
+            },
+            "locale": {
+              "enum": [
+                "sk",
+                "en"
+              ]
+            },
+            "purpose": {
+              "enum": [
+                "write",
+                "translate"
+              ]
+            }
+          },
+          "required": [
+            "operation_id",
+            "draft",
+            "locale",
+            "purpose"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "suggestion": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "suggestion"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "EmbedContent": {
+      "title": "ai.embed",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "approved_content": {
+              "$ref": "#/$defs/text"
+            },
+            "model_version": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "approved_content",
+            "model_version"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "vector": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 1
+                },
+                "dimensions": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "model_version": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "vector",
+                  "dimensions",
+                  "model_version"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "ModerateContent": {
+      "title": "ai.moderate",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "content": {
+              "type": "object"
+            },
+            "policy_version": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "content",
+            "policy_version"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "proposal": {
+                  "enum": [
+                    "approve",
+                    "review",
+                    "reject"
+                  ]
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/text"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "proposal",
+                  "reasons"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "SubmitEmail": {
+      "title": "email.submit",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "notification_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "message_id": {
+              "$ref": "#/$defs/text"
+            },
+            "locale": {
+              "enum": [
+                "sk",
+                "en"
+              ]
+            },
+            "recipient": {
+              "$ref": "#/$defs/text"
+            },
+            "template": {
+              "$ref": "#/$defs/text"
+            },
+            "payload": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "operation_id",
+            "notification_id",
+            "message_id",
+            "locale",
+            "recipient",
+            "template",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "submission_state": {
+                  "enum": [
+                    "accepted",
+                    "rejected",
+                    "unknown"
+                  ]
+                },
+                "provider_receipt": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "submission_state": {
+                    "const": "accepted"
+                  }
+                },
+                "required": [
+                  "submission_state",
+                  "provider_receipt"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "LookupSubmission": {
+      "title": "email.lookup_submission",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "message_id": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "message_id"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ProviderOutcome"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "submission_state": {
+                  "enum": [
+                    "accepted",
+                    "rejected",
+                    "unknown"
+                  ]
+                },
+                "provider_receipt": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "succeeded"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "submission_state"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "StorageScope": {
+      "type": "object",
+      "properties": {
+        "owner_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "listing_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "image_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "object_key": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "owner_id",
+        "listing_id",
+        "image_id",
+        "object_key"
+      ],
+      "additionalProperties": false
+    },
+    "GrantUpload": {
+      "title": "storage.grant_upload",
+      "description": "Sign a short-lived grant bound to authenticated seller, key, MIME allowlist and maximum size. Private originals stay inaccessible to other sellers.",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "scope": {
+              "$ref": "#/$defs/StorageScope"
+            },
+            "max_bytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "allowed_mime": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/text"
+              }
+            },
+            "expires_at": {
+              "$ref": "#/$defs/utc"
+            }
+          },
+          "required": [
+            "operation_id",
+            "scope",
+            "max_bytes",
+            "allowed_mime",
+            "expires_at"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "type": "object",
+          "properties": {
+            "upload_url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "scope": {
+              "$ref": "#/$defs/StorageScope"
+            },
+            "expires_at": {
+              "$ref": "#/$defs/utc"
+            }
+          },
+          "required": [
+            "upload_url",
+            "scope",
+            "expires_at"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "ValidateUpload": {
+      "title": "storage.complete_upload",
+      "description": "Verify actual bytes, checksum, decoded dimensions and MIME. Scan and strip metadata before creating a sanitized derivative.",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "scope": {
+              "$ref": "#/$defs/StorageScope"
+            },
+            "checksum": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "scope",
+            "checksum"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "validated"
+                },
+                "scope": {
+                  "$ref": "#/$defs/StorageScope"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "detected_mime": {
+                  "$ref": "#/$defs/text"
+                },
+                "checksum": {
+                  "$ref": "#/$defs/text"
+                },
+                "scan": {
+                  "const": "clean"
+                },
+                "metadata_stripped": {
+                  "const": true
+                },
+                "derivative_key": {
+                  "$ref": "#/$defs/text"
+                }
+              },
+              "required": [
+                "state",
+                "scope",
+                "bytes",
+                "width",
+                "height",
+                "detected_mime",
+                "checksum",
+                "scan",
+                "metadata_stripped",
+                "derivative_key"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "pending"
+                },
+                "scope": {
+                  "$ref": "#/$defs/StorageScope"
+                }
+              },
+              "required": [
+                "state",
+                "scope"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "rejected"
+                },
+                "scope": {
+                  "$ref": "#/$defs/StorageScope"
+                },
+                "reason_code": {
+                  "$ref": "#/$defs/text"
+                }
+              },
+              "required": [
+                "state",
+                "scope",
+                "reason_code"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "ReadDerivative": {
+      "title": "storage.read_derivative",
+      "description": "Public access requires approved listing and validated matching derivative. Never return the original.",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "scope": {
+              "$ref": "#/$defs/StorageScope"
+            },
+            "derivative_key": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "scope",
+            "derivative_key"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "expires_at": {
+              "$ref": "#/$defs/utc"
+            }
+          },
+          "required": [
+            "url",
+            "expires_at"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "ExpireDraftObject": {
+      "title": "storage.expire_draft_object",
+      "description": "Only remove expired, unreferenced draft objects after checking references, retention and legal hold.",
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "scope": {
+              "$ref": "#/$defs/StorageScope"
+            },
+            "retention_cutoff": {
+              "$ref": "#/$defs/utc"
+            }
+          },
+          "required": [
+            "operation_id",
+            "scope",
+            "retention_cutoff"
+          ],
+          "additionalProperties": false
+        },
+        "response": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "enum": [
+                "deleted",
+                "retained"
+              ]
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "request",
+        "response"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "title": "identity.user_verified",
+      "description": "Notifications/authorized projections; no password or tokens",
+      "properties": {
+        "type": {
+          "const": "identity.user_verified"
+        },
+        "producer": {
+          "const": "Identity"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "user_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "verified_at": {
+              "$ref": "#/$defs/utc"
+            }
+          },
+          "required": [
+            "user_id",
+            "verified_at"
+          ]
+        }
+      }
+    },
+    {
+      "title": "identity.restriction_changed",
+      "description": "All affected services; sensitive operations still recheck authority",
+      "properties": {
+        "type": {
+          "const": "identity.restriction_changed"
+        },
+        "producer": {
+          "const": "Identity"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "user_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "scope": {
+              "$ref": "#/$defs/text"
+            },
+            "status": {
+              "$ref": "#/$defs/text"
+            },
+            "version": {
+              "$ref": "#/$defs/counter"
+            }
+          },
+          "required": [
+            "user_id",
+            "scope",
+            "status",
+            "version"
+          ]
+        }
+      }
+    },
+    {
+      "title": "identity.consent_changed",
+      "description": "AI/Search excludes old conversation features on withdrawal; event lag never permits stale consent use",
+      "properties": {
+        "type": {
+          "const": "identity.consent_changed"
+        },
+        "producer": {
+          "const": "Identity"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "user_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "purpose": {
+              "$ref": "#/$defs/text"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "consent_version": {
+              "$ref": "#/$defs/counter"
+            }
+          },
+          "required": [
+            "user_id",
+            "purpose",
+            "enabled",
+            "consent_version"
+          ]
+        }
+      }
+    },
+    {
+      "title": "listing.submitted",
+      "description": "Moderation evaluates exact immutable content",
+      "properties": {
+        "type": {
+          "const": "listing.submitted"
+        },
+        "producer": {
+          "const": "Marketplace"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "listing_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "revision_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "content_hash": {
+              "$ref": "#/$defs/text"
+            },
+            "seller_id": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "required": [
+            "listing_id",
+            "revision_id",
+            "content_hash",
+            "seller_id"
+          ]
+        }
+      }
+    },
+    {
+      "title": "listing.published",
+      "description": "Search indexes verified source; monitoring considers approved new listing",
+      "properties": {
+        "type": {
+          "const": "listing.published"
+        },
+        "producer": {
+          "const": "Marketplace"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "listing_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "revision_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "category_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "version": {
+              "$ref": "#/$defs/counter"
+            }
+          },
+          "required": [
+            "listing_id",
+            "revision_id",
+            "category_id",
+            "version"
+          ]
+        }
+      }
+    },
+    {
+      "title": "listing.revision_pending",
+      "description": "Search marks not purchasable; authoritative checkout already blocks",
+      "properties": {
+        "type": {
+          "const": "listing.revision_pending"
+        },
+        "producer": {
+          "const": "Marketplace"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "listing_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "public_revision_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "pending_revision_id": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "required": [
+            "listing_id",
+            "public_revision_id",
+            "pending_revision_id"
+          ]
+        }
+      }
+    },
+    {
+      "title": "listing.availability_changed",
+      "description": "Search/Monitoring/Messaging invalidation; no release based on stale version",
+      "properties": {
+        "type": {
+          "const": "listing.availability_changed"
+        },
+        "producer": {
+          "const": "Marketplace"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "listing_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "state": {
+              "$ref": "#/$defs/text"
+            },
+            "revision_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "version": {
+              "$ref": "#/$defs/counter"
+            }
+          },
+          "required": [
+            "listing_id",
+            "state",
+            "revision_id",
+            "version"
+          ]
+        }
+      }
+    },
+    {
+      "title": "moderation.decided",
+      "description": "Marketplace applies exact revision; Notifications informs owner",
+      "properties": {
+        "type": {
+          "const": "moderation.decided"
+        },
+        "producer": {
+          "const": "Moderation"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "decision_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "revision_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "outcome": {
+              "$ref": "#/$defs/text"
+            },
+            "reason_code": {
+              "$ref": "#/$defs/text"
+            },
+            "rule_version": {
+              "$ref": "#/$defs/counter"
+            }
+          },
+          "required": [
+            "case_id",
+            "decision_id",
+            "revision_id",
+            "outcome",
+            "reason_code",
+            "rule_version"
+          ]
+        }
+      }
+    },
+    {
+      "title": "moderation.appeal_resolved",
+      "description": "Owner notice and guarded revised publication",
+      "properties": {
+        "type": {
+          "const": "moderation.appeal_resolved"
+        },
+        "producer": {
+          "const": "Moderation"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "appeal_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "decision_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "outcome": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "appeal_id",
+            "decision_id",
+            "outcome"
+          ]
+        }
+      }
+    },
+    {
+      "title": "saved_search.matched",
+      "description": "Notifications deduplicates user/listing and rechecks active source plus current listing",
+      "properties": {
+        "type": {
+          "const": "saved_search.matched"
+        },
+        "producer": {
+          "const": "AI/Search"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "user_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "listing_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "listing_version": {
+              "$ref": "#/$defs/counter"
+            },
+            "source_searches": {
+              "$ref": "#/$defs/source_searches"
+            },
+            "match_id": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "required": [
+            "user_id",
+            "listing_id",
+            "listing_version",
+            "source_searches",
+            "match_id"
+          ]
+        }
+      }
+    },
+    {
+      "title": "saved_search.changed",
+      "description": "Invalidate queued candidates; deletion/pausing prevents future sends solely for that source",
+      "properties": {
+        "type": {
+          "const": "saved_search.changed"
+        },
+        "producer": {
+          "const": "AI/Search"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "search_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "user_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "version": {
+              "$ref": "#/$defs/counter"
+            },
+            "state": {
+              "enum": [
+                "active",
+                "paused",
+                "deleted"
+              ]
+            }
+          },
+          "required": [
+            "search_id",
+            "user_id",
+            "version",
+            "state"
+          ]
+        }
+      }
+    },
+    {
+      "title": "message.created",
+      "description": "Participant-only realtime notice; clients fetch authorized content",
+      "properties": {
+        "type": {
+          "const": "message.created"
+        },
+        "producer": {
+          "const": "Messaging"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "conversation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "message_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "sequence": {
+              "$ref": "#/$defs/counter"
+            },
+            "participant_ids": {
+              "$ref": "#/$defs/ids"
+            }
+          },
+          "required": [
+            "conversation_id",
+            "message_id",
+            "sequence",
+            "participant_ids"
+          ]
+        }
+      }
+    },
+    {
+      "title": "offer.created",
+      "description": "Participant notice; no money movement",
+      "properties": {
+        "type": {
+          "const": "offer.created"
+        },
+        "producer": {
+          "const": "Messaging"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "offer_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "version": {
+              "$ref": "#/$defs/counter"
+            },
+            "listing_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "party_ids": {
+              "$ref": "#/$defs/ids"
+            },
+            "status": {
+              "enum": [
+                "open",
+                "accepted",
+                "rejected",
+                "withdrawn",
+                "expired",
+                "invalidated"
+              ]
+            }
+          },
+          "required": [
+            "offer_id",
+            "version",
+            "listing_id",
+            "party_ids",
+            "status"
+          ]
+        }
+      }
+    },
+    {
+      "title": "offer.accepted",
+      "description": "Checkout terms available; does not reserve/pay",
+      "properties": {
+        "type": {
+          "const": "offer.accepted"
+        },
+        "producer": {
+          "const": "Messaging"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "offer_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "version": {
+              "$ref": "#/$defs/counter"
+            },
+            "listing_revision_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "buyer_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "seller_id": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "required": [
+            "offer_id",
+            "version",
+            "listing_revision_id",
+            "buyer_id",
+            "seller_id"
+          ]
+        }
+      }
+    },
+    {
+      "title": "order.paid",
+      "description": "Marketplace consumption reconciliation, seller/buyer notification",
+      "properties": {
+        "type": {
+          "const": "order.paid"
+        },
+        "producer": {
+          "const": "Commerce"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "order_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "suborder_ids": {
+              "$ref": "#/$defs/ids"
+            },
+            "buyer_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "seller_ids": {
+              "$ref": "#/$defs/ids"
+            },
+            "payment_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "order_id",
+            "suborder_ids",
+            "buyer_id",
+            "seller_ids",
+            "payment_ref"
+          ]
+        }
+      }
+    },
+    {
+      "title": "shipment.status_changed",
+      "description": "Order view/notifications; raw callback alone not confirmation",
+      "properties": {
+        "type": {
+          "const": "shipment.status_changed"
+        },
+        "producer": {
+          "const": "Commerce"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "shipment_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "suborder_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "normalized_status": {
+              "enum": [
+                "created",
+                "in_transit",
+                "ready_for_collection",
+                "received",
+                "returned",
+                "failed",
+                "unknown"
+              ]
+            },
+            "mapping_version": {
+              "$ref": "#/$defs/counter"
+            },
+            "evidence_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "shipment_id",
+            "suborder_id",
+            "normalized_status",
+            "mapping_version",
+            "evidence_ref"
+          ]
+        }
+      }
+    },
+    {
+      "title": "pickup.handover_confirmed",
+      "description": "Starts inspection once; server-generated after both parties",
+      "properties": {
+        "type": {
+          "const": "pickup.handover_confirmed"
+        },
+        "producer": {
+          "const": "Commerce"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "pickup_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "suborder_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "buyer_confirmed_at": {
+              "$ref": "#/$defs/utc"
+            },
+            "seller_confirmed_at": {
+              "$ref": "#/$defs/utc"
+            }
+          },
+          "required": [
+            "pickup_id",
+            "suborder_id",
+            "buyer_confirmed_at",
+            "seller_confirmed_at"
+          ]
+        }
+      }
+    },
+    {
+      "title": "inspection.started",
+      "description": "Deadline notices and scheduler",
+      "properties": {
+        "type": {
+          "const": "inspection.started"
+        },
+        "producer": {
+          "const": "Commerce"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "fulfillment_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "received_at": {
+              "$ref": "#/$defs/utc"
+            },
+            "deadline_at": {
+              "$ref": "#/$defs/utc"
+            }
+          },
+          "required": [
+            "fulfillment_id",
+            "received_at",
+            "deadline_at"
+          ]
+        }
+      }
+    },
+    {
+      "title": "dispute.opened",
+      "description": "Transfer blocking is already atomic locally; event only propagates visibility",
+      "properties": {
+        "type": {
+          "const": "dispute.opened"
+        },
+        "producer": {
+          "const": "Commerce"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "dispute_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "suborder_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "affected_item_ids": {
+              "$ref": "#/$defs/ids"
+            },
+            "opened_at": {
+              "$ref": "#/$defs/utc"
+            }
+          },
+          "required": [
+            "dispute_id",
+            "suborder_id",
+            "affected_item_ids",
+            "opened_at"
+          ]
+        }
+      }
+    },
+    {
+      "title": "refund.updated",
+      "description": "Ledger/reconciliation/notifications; success confirmed by adapter",
+      "properties": {
+        "type": {
+          "const": "refund.updated"
+        },
+        "producer": {
+          "const": "Commerce"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "refund_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "allocation_ids": {
+              "$ref": "#/$defs/ids"
+            },
+            "status": {
+              "enum": [
+                "requested",
+                "pending",
+                "succeeded",
+                "failed",
+                "unknown"
+              ]
+            },
+            "amount_cents": {
+              "$ref": "#/$defs/counter"
+            }
+          },
+          "required": [
+            "refund_id",
+            "allocation_ids",
+            "status",
+            "amount_cents"
+          ]
+        }
+      }
+    },
+    {
+      "title": "transfer.updated",
+      "description": "Seller view; eligibility is not a success event",
+      "properties": {
+        "type": {
+          "const": "transfer.updated"
+        },
+        "producer": {
+          "const": "Commerce"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "suborder_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "status": {
+              "enum": [
+                "eligible",
+                "scheduled",
+                "submitting",
+                "succeeded",
+                "failed",
+                "unknown",
+                "reversed"
+              ]
+            },
+            "provider_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "required": [
+            "operation_id",
+            "suborder_id",
+            "status"
+          ]
+        }
+      }
+    },
+    {
+      "title": "order.completed",
+      "description": "Marketplace permits verified review and sales counters once",
+      "properties": {
+        "type": {
+          "const": "order.completed"
+        },
+        "producer": {
+          "const": "Commerce"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "transaction_item_ids": {
+              "$ref": "#/$defs/ids"
+            },
+            "party_ids": {
+              "$ref": "#/$defs/ids"
+            },
+            "completed_at": {
+              "$ref": "#/$defs/utc"
+            }
+          },
+          "required": [
+            "transaction_item_ids",
+            "party_ids",
+            "completed_at"
+          ]
+        }
+      }
+    },
+    {
+      "title": "notification.delivery_changed",
+      "description": "Operations metrics; private address stays in owner database",
+      "properties": {
+        "type": {
+          "const": "notification.delivery_changed"
+        },
+        "producer": {
+          "const": "Notifications"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "notification_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "channel": {
+              "$ref": "#/$defs/text"
+            },
+            "state": {
+              "enum": [
+                "queued",
+                "sending",
+                "accepted",
+                "delivered",
+                "failed",
+                "unknown",
+                "suppressed"
+              ]
+            },
+            "attempt_id": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "required": [
+            "notification_id",
+            "channel",
+            "state",
+            "attempt_id"
+          ]
+        }
+      }
+    }
+  ]
+}

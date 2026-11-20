@@ -1,0 +1,7 @@
+cache-dir = "artifacts/cache/ruff_cache"
+target-version = "py313"
+line-length = 100
+extend-exclude = [".venv", ".cache", "node_modules", "dist", "build", "artifacts"]
+
+[lint]
+select = ["E", "F", "I", "UP", "B"]

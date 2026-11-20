@@ -1,0 +1,35 @@
+[project]
+name = "kapo-workspace"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[tool.uv]
+cache-dir = "artifacts/cache/uv"
+package = false
+
+[tool.uv.workspace]
+members = ["backend/*", "packages/service-support"]
+
+[dependency-groups]
+dev = [
+  "jsonschema>=4.25,<5",
+  "types-jsonschema>=4.25,<5",
+  "pytest>=8,<10",
+  "pytest-django>=4.9,<5",
+  "ruff>=0.14,<1",
+  "mypy>=1.18,<2",
+  "django-stubs>=5.2,<5.3",
+  "pip-audit>=2.9,<3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["packages/service-support"]
+cache_dir = "artifacts/cache/pytest_cache"
+addopts = "--strict-markers"
+
+[tool.mypy]
+cache_dir = "artifacts/cache/mypy_cache"
+python_version = "3.13"
+strict = true

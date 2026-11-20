@@ -1,0 +1,284 @@
+{
+  "confirmCheckout": {
+    "quote_id": "30000000-0000-4000-8000-000000000001",
+    "quote_hash": "fixture",
+    "confirmed_cart_version": 1,
+    "explicit_confirmation": true
+  },
+  "confirmPayment": {
+    "explicit_payment_confirmation": true,
+    "provider_token": "fixture"
+  },
+  "register": {
+    "email": "buyer@example.invalid",
+    "password": "fixture",
+    "locale": "sk"
+  },
+  "verifyEmail": {
+    "token": "fixture"
+  },
+  "login": {
+    "email": "buyer@example.invalid",
+    "password": "fixture"
+  },
+  "requestRecovery": {
+    "email": "buyer@example.invalid"
+  },
+  "resetPassword": {
+    "token": "fixture",
+    "new_password": "fixture"
+  },
+  "updatePreferences": {
+    "locale": "sk"
+  },
+  "requestProfileVerification": {
+    "kind": "fixture",
+    "evidence_refs": [
+      "fixture"
+    ]
+  },
+  "createDraft": {},
+  "updateDraft": {
+    "fields": {}
+  },
+  "grantDraftUpload": {
+    "mime": "fixture",
+    "bytes": 1,
+    "checksum": "fixture"
+  },
+  "assistDraft": {
+    "message": "fixture",
+    "photo_ids": [
+      "30000000-0000-4000-8000-000000000001"
+    ],
+    "draft_version": 1
+  },
+  "submitDraft": {
+    "confirmed_revision_hash": "fixture",
+    "explicit_confirmation": true
+  },
+  "withdrawListing": {
+    "reason": "fixture"
+  },
+  "createSearchSession": {
+    "locale": "sk"
+  },
+  "submitSearchTurn": {
+    "message": "fixture"
+  },
+  "compareListings": {
+    "listing_ids": [
+      "30000000-0000-4000-8000-000000000001"
+    ]
+  },
+  "createSavedSearch": {
+    "criteria": {
+      "condition": [
+        "new"
+      ],
+      "fulfillment": [
+        "fixture"
+      ],
+      "attributes": {},
+      "sort": "relevance"
+    },
+    "explicit_confirmation": true
+  },
+  "updateSavedSearch": {
+    "criteria": {
+      "condition": [
+        "new"
+      ],
+      "fulfillment": [
+        "fixture"
+      ],
+      "attributes": {},
+      "sort": "relevance"
+    }
+  },
+  "createConversation": {
+    "listing_id": "30000000-0000-4000-8000-000000000001"
+  },
+  "sendMessage": {
+    "client_message_id": "30000000-0000-4000-8000-000000000001",
+    "text": "fixture",
+    "explicit_confirmation": true
+  },
+  "assistMessage": {
+    "draft": "fixture",
+    "purpose": "write",
+    "consent": true
+  },
+  "markConversationRead": {
+    "last_read_sequence": 1
+  },
+  "createOffer": {
+    "listing_revision_id": "30000000-0000-4000-8000-000000000001",
+    "price": {
+      "currency": "EUR",
+      "amount_cents": 1
+    },
+    "expires_at": "2026-11-19T12:00:00Z",
+    "explicit_confirmation": true
+  },
+  "acceptOffer": {
+    "explicit_confirmation": true
+  },
+  "putCartItem": {},
+  "createCheckoutQuote": {
+    "cart_version": 1,
+    "fulfillment_groups": [
+      {
+        "seller_id": "30000000-0000-4000-8000-000000000001",
+        "mode": "shipping"
+      }
+    ]
+  },
+  "createShipment": {
+    "carrier": "fixture",
+    "service": "fixture",
+    "parcel": {
+      "weight_grams": 1,
+      "length_mm": 1,
+      "width_mm": 1,
+      "height_mm": 1
+    }
+  },
+  "confirmPickup": {
+    "explicit_confirmation": true
+  },
+  "acceptInspection": {
+    "explicit_early_acceptance": true
+  },
+  "openDispute": {
+    "affected_item_ids": [
+      "30000000-0000-4000-8000-000000000001"
+    ],
+    "reason": "fixture",
+    "evidence_refs": [
+      "fixture"
+    ]
+  },
+  "createReview": {
+    "rating": 1,
+    "text": "fixture"
+  },
+  "disputeReview": {
+    "reason": "fixture"
+  },
+  "updateNotificationPreferences": {
+    "saved_search_email_enabled": true
+  },
+  "appealModeration": {
+    "grounds": "fixture"
+  },
+  "decideModeration": {
+    "revision_id": "30000000-0000-4000-8000-000000000001",
+    "outcome": "approved",
+    "reason": "fixture",
+    "rule_version": 1
+  },
+  "decideAppeal": {
+    "outcome": "fixture",
+    "reason": "fixture"
+  },
+  "resolveDispute": {
+    "decision": "fixture",
+    "policy_version": "fixture",
+    "allocation_adjustments": [
+      {
+        "allocation_id": "30000000-0000-4000-8000-000000000001",
+        "amount": {
+          "currency": "EUR",
+          "amount_cents": 1
+        }
+      }
+    ]
+  },
+  "resolveReviewDispute": {
+    "outcome": "fixture",
+    "reason": "fixture"
+  },
+  "restrictUser": {
+    "scope": "fixture",
+    "reason": "fixture",
+    "expiry": "2026-11-19T12:00:00Z"
+  },
+  "requestRefund": {
+    "allocation_amounts": [
+      {
+        "allocation_id": "30000000-0000-4000-8000-000000000001",
+        "amount": {
+          "currency": "EUR",
+          "amount_cents": 1
+        }
+      }
+    ],
+    "reason": "fixture",
+    "policy_version": "fixture"
+  },
+  "authorizeActor": {
+    "actor": "30000000-0000-4000-8000-000000000001",
+    "action": "fixture",
+    "resource": {
+      "resource_type": "fixture",
+      "resource_id": "30000000-0000-4000-8000-000000000001"
+    }
+  },
+  "checkListings": {
+    "items": [
+      {
+        "listing_id": "30000000-0000-4000-8000-000000000001",
+        "revision_id": "30000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "reserveBatch": {
+    "attempt_id": "30000000-0000-4000-8000-000000000001",
+    "buyer_id": "30000000-0000-4000-8000-000000000001",
+    "quote_hash": "fixture",
+    "items": [
+      {
+        "listing_id": "30000000-0000-4000-8000-000000000001",
+        "revision_id": "30000000-0000-4000-8000-000000000001",
+        "agreed_price": {
+          "currency": "EUR",
+          "amount_cents": 1
+        },
+        "proof_ref": "fixture"
+      }
+    ],
+    "expires_at": "2026-11-19T12:00:00Z"
+  },
+  "holdBatch": {
+    "attempt_id": "30000000-0000-4000-8000-000000000001",
+    "version": 1
+  },
+  "consumeBatch": {
+    "paid_operation_ref": "fixture"
+  },
+  "releaseBatch": {
+    "reason": "confirmed_cancel",
+    "evidence_ref": "fixture"
+  },
+  "checkReviewEligibility": {
+    "transaction_item_id": "30000000-0000-4000-8000-000000000001",
+    "author_id": "30000000-0000-4000-8000-000000000001"
+  },
+  "checkDeliveryEligibility": {
+    "source_searches": [
+      {
+        "id": "30000000-0000-4000-8000-000000000001",
+        "version": 1
+      }
+    ],
+    "listing_id": "30000000-0000-4000-8000-000000000001",
+    "user_id": "30000000-0000-4000-8000-000000000001"
+  },
+  "applyModerationDecision": {
+    "decision_id": "30000000-0000-4000-8000-000000000001",
+    "revision_id": "30000000-0000-4000-8000-000000000001",
+    "outcome": "approved",
+    "version": 1
+  }
+}

@@ -1,0 +1,438 @@
+[
+  {
+    "event_id": "00000000-0000-4000-8000-000000000001",
+    "schema_version": 1,
+    "aggregate_type": "identity",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "identity.user_verified",
+    "producer": "Identity",
+    "data": {
+      "user_id": "00000000-0000-4000-8000-000000000002",
+      "verified_at": "2026-11-19T12:00:00Z"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000002",
+    "schema_version": 1,
+    "aggregate_type": "identity",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "identity.restriction_changed",
+    "producer": "Identity",
+    "data": {
+      "user_id": "00000000-0000-4000-8000-000000000002",
+      "scope": "publish",
+      "status": "active",
+      "version": 1
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000003",
+    "schema_version": 1,
+    "aggregate_type": "identity",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "identity.consent_changed",
+    "producer": "Identity",
+    "data": {
+      "user_id": "00000000-0000-4000-8000-000000000002",
+      "purpose": "conversation_personalization",
+      "enabled": false,
+      "consent_version": 1
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000004",
+    "schema_version": 1,
+    "aggregate_type": "listing",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "listing.submitted",
+    "producer": "Marketplace",
+    "data": {
+      "listing_id": "00000000-0000-4000-8000-000000000002",
+      "revision_id": "00000000-0000-4000-8000-000000000002",
+      "content_hash": "sample",
+      "seller_id": "00000000-0000-4000-8000-000000000002"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000005",
+    "schema_version": 1,
+    "aggregate_type": "listing",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "listing.published",
+    "producer": "Marketplace",
+    "data": {
+      "listing_id": "00000000-0000-4000-8000-000000000002",
+      "revision_id": "00000000-0000-4000-8000-000000000002",
+      "category_id": "00000000-0000-4000-8000-000000000002",
+      "version": 1
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000006",
+    "schema_version": 1,
+    "aggregate_type": "listing",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "listing.revision_pending",
+    "producer": "Marketplace",
+    "data": {
+      "listing_id": "00000000-0000-4000-8000-000000000002",
+      "public_revision_id": "00000000-0000-4000-8000-000000000002",
+      "pending_revision_id": "00000000-0000-4000-8000-000000000002"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000007",
+    "schema_version": 1,
+    "aggregate_type": "listing",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "listing.availability_changed",
+    "producer": "Marketplace",
+    "data": {
+      "listing_id": "00000000-0000-4000-8000-000000000002",
+      "state": "available",
+      "revision_id": "00000000-0000-4000-8000-000000000002",
+      "version": 1
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000008",
+    "schema_version": 1,
+    "aggregate_type": "moderation",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "moderation.decided",
+    "producer": "Moderation",
+    "data": {
+      "case_id": "00000000-0000-4000-8000-000000000002",
+      "decision_id": "00000000-0000-4000-8000-000000000002",
+      "revision_id": "00000000-0000-4000-8000-000000000002",
+      "outcome": "approved",
+      "reason_code": "policy_reviewed",
+      "rule_version": 1
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000009",
+    "schema_version": 1,
+    "aggregate_type": "moderation",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "moderation.appeal_resolved",
+    "producer": "Moderation",
+    "data": {
+      "appeal_id": "00000000-0000-4000-8000-000000000002",
+      "decision_id": "00000000-0000-4000-8000-000000000002",
+      "outcome": "approved"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000010",
+    "schema_version": 1,
+    "aggregate_type": "saved_search",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "saved_search.matched",
+    "producer": "AI/Search",
+    "data": {
+      "user_id": "00000000-0000-4000-8000-000000000002",
+      "listing_id": "00000000-0000-4000-8000-000000000002",
+      "listing_version": 1,
+      "source_searches": [
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "version": 1
+        }
+      ],
+      "match_id": "00000000-0000-4000-8000-000000000002"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000011",
+    "schema_version": 1,
+    "aggregate_type": "saved_search",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "saved_search.changed",
+    "producer": "AI/Search",
+    "data": {
+      "search_id": "00000000-0000-4000-8000-000000000002",
+      "user_id": "00000000-0000-4000-8000-000000000002",
+      "version": 1,
+      "state": "active"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000012",
+    "schema_version": 1,
+    "aggregate_type": "message",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "message.created",
+    "producer": "Messaging",
+    "data": {
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "message_id": "00000000-0000-4000-8000-000000000002",
+      "sequence": 1,
+      "participant_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ]
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000013",
+    "schema_version": 1,
+    "aggregate_type": "offer",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "offer.created",
+    "producer": "Messaging",
+    "data": {
+      "offer_id": "00000000-0000-4000-8000-000000000002",
+      "version": 1,
+      "listing_id": "00000000-0000-4000-8000-000000000002",
+      "party_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "status": "open"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000014",
+    "schema_version": 1,
+    "aggregate_type": "offer",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "offer.accepted",
+    "producer": "Messaging",
+    "data": {
+      "offer_id": "00000000-0000-4000-8000-000000000002",
+      "version": 1,
+      "listing_revision_id": "00000000-0000-4000-8000-000000000002",
+      "buyer_id": "00000000-0000-4000-8000-000000000002",
+      "seller_id": "00000000-0000-4000-8000-000000000002"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000015",
+    "schema_version": 1,
+    "aggregate_type": "order",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "order.paid",
+    "producer": "Commerce",
+    "data": {
+      "order_id": "00000000-0000-4000-8000-000000000002",
+      "suborder_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "buyer_id": "00000000-0000-4000-8000-000000000002",
+      "seller_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "payment_ref": "sample"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000016",
+    "schema_version": 1,
+    "aggregate_type": "shipment",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "shipment.status_changed",
+    "producer": "Commerce",
+    "data": {
+      "shipment_id": "00000000-0000-4000-8000-000000000002",
+      "suborder_id": "00000000-0000-4000-8000-000000000002",
+      "normalized_status": "in_transit",
+      "mapping_version": 1,
+      "evidence_ref": "sample"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000017",
+    "schema_version": 1,
+    "aggregate_type": "pickup",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "pickup.handover_confirmed",
+    "producer": "Commerce",
+    "data": {
+      "pickup_id": "00000000-0000-4000-8000-000000000002",
+      "suborder_id": "00000000-0000-4000-8000-000000000002",
+      "buyer_confirmed_at": "2026-11-19T12:00:00Z",
+      "seller_confirmed_at": "2026-11-19T12:00:00Z"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000018",
+    "schema_version": 1,
+    "aggregate_type": "inspection",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "inspection.started",
+    "producer": "Commerce",
+    "data": {
+      "fulfillment_id": "00000000-0000-4000-8000-000000000002",
+      "received_at": "2026-11-19T12:00:00Z",
+      "deadline_at": "2026-11-19T12:00:00Z"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000019",
+    "schema_version": 1,
+    "aggregate_type": "dispute",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "dispute.opened",
+    "producer": "Commerce",
+    "data": {
+      "dispute_id": "00000000-0000-4000-8000-000000000002",
+      "suborder_id": "00000000-0000-4000-8000-000000000002",
+      "affected_item_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "opened_at": "2026-11-19T12:00:00Z"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000020",
+    "schema_version": 1,
+    "aggregate_type": "refund",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "refund.updated",
+    "producer": "Commerce",
+    "data": {
+      "refund_id": "00000000-0000-4000-8000-000000000002",
+      "allocation_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "status": "pending",
+      "amount_cents": 1
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000021",
+    "schema_version": 1,
+    "aggregate_type": "transfer",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "transfer.updated",
+    "producer": "Commerce",
+    "data": {
+      "operation_id": "00000000-0000-4000-8000-000000000002",
+      "suborder_id": "00000000-0000-4000-8000-000000000002",
+      "status": "scheduled",
+      "provider_ref": "sample"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000022",
+    "schema_version": 1,
+    "aggregate_type": "order",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "order.completed",
+    "producer": "Commerce",
+    "data": {
+      "transaction_item_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "party_ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "completed_at": "2026-11-19T12:00:00Z"
+    }
+  },
+  {
+    "event_id": "00000000-0000-4000-8000-000000000023",
+    "schema_version": 1,
+    "aggregate_type": "notification",
+    "aggregate_id": "00000000-0000-4000-8000-000000000002",
+    "aggregate_version": 1,
+    "occurred_at": "2026-11-19T12:00:00Z",
+    "correlation_id": "00000000-0000-4000-8000-000000000003",
+    "causation_id": null,
+    "type": "notification.delivery_changed",
+    "producer": "Notifications",
+    "data": {
+      "notification_id": "00000000-0000-4000-8000-000000000002",
+      "channel": "email",
+      "state": "accepted",
+      "attempt_id": "00000000-0000-4000-8000-000000000002"
+    }
+  }
+]

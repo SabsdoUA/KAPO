@@ -1,0 +1,15 @@
+[project]
+name = "kapo-moderation"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = ["kapo-service-support"]
+
+[tool.uv.sources]
+kapo-service-support = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["kapo"]

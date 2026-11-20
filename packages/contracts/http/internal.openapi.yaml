@@ -1,0 +1,1408 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "KAPO service authority API",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/internal/v1"
+    }
+  ],
+  "paths": {
+    "/identity/authorize": {
+      "post": {
+        "operationId": "authorizeActor",
+        "x-actor": "Services",
+        "security": [
+          {
+            "service": [],
+            "actorContext": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Permission"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "current restrictions and consent, fail closed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "actor": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "action": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 65535
+                  },
+                  "resource": {
+                    "$ref": "#/components/schemas/Resource"
+                  }
+                },
+                "required": [
+                  "actor",
+                  "action",
+                  "resource"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/listings/eligibility": {
+      "post": {
+        "operationId": "checkListings",
+        "x-actor": "Search/Messaging/Commerce",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "EligibilityBatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EligibilityBatch"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "authoritative visibility, eligibility and version; require signed actor context when acting on behalf of a user.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Revision"
+                    }
+                  }
+                },
+                "required": [
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reservation-batches": {
+      "post": {
+        "operationId": "reserveBatch",
+        "x-actor": "Commerce",
+        "security": [
+          {
+            "service": [],
+            "actorContext": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReservationBatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationBatch"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "all-or-none owner transaction",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "attempt_id": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "buyer_id": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "quote_hash": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 65535
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ReservationItem"
+                    }
+                  },
+                  "expires_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "(Z|\\+00:00)$"
+                  }
+                },
+                "required": [
+                  "attempt_id",
+                  "buyer_id",
+                  "quote_hash",
+                  "items",
+                  "expires_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reservation-batches/{id}/payment-hold": {
+      "post": {
+        "operationId": "holdBatch",
+        "x-actor": "Commerce",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReservationBatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationBatch"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "unresolved payment hold never expires; require signed actor context when acting on behalf of a user.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "attempt_id": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "attempt_id",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reservation-batches/{id}/consume": {
+      "post": {
+        "operationId": "consumeBatch",
+        "x-actor": "Commerce",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReservationBatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationBatch"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "consume once after verified payment; require signed actor context when acting on behalf of a user.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paid_operation_ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 65535
+                  }
+                },
+                "required": [
+                  "paid_operation_ref"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reservation-batches/{id}/release": {
+      "post": {
+        "operationId": "releaseBatch",
+        "x-actor": "Commerce",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReservationBatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationBatch"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "release only a verified safe state; require signed actor context when acting on behalf of a user.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "enum": [
+                      "confirmed_cancel",
+                      "confirmed_failure",
+                      "unpaid_lease_expired"
+                    ]
+                  },
+                  "evidence_ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 65535
+                  }
+                },
+                "required": [
+                  "reason",
+                  "evidence_ref"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/offers/{id}/checkout-terms": {
+      "get": {
+        "operationId": "getCheckoutTerms",
+        "x-actor": "Commerce",
+        "security": [
+          {
+            "service": [],
+            "actorContext": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "name": "buyer_id",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offer"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "verify buyer and current accepted version"
+      }
+    },
+    "/transactions/review-eligibility": {
+      "post": {
+        "operationId": "checkReviewEligibility",
+        "x-actor": "Marketplace",
+        "security": [
+          {
+            "service": [],
+            "actorContext": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "ReviewEligibility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewEligibility"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "check completed transaction",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "transaction_item_id": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "author_id": {
+                    "$ref": "#/components/schemas/Id"
+                  }
+                },
+                "required": [
+                  "transaction_item_id",
+                  "author_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/saved-searches/delivery-eligibility": {
+      "post": {
+        "operationId": "checkDeliveryEligibility",
+        "x-actor": "Notifications",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "DeliveryEligibility",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryEligibility"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "suppress unless at least one current source qualifies; require signed actor context when acting on behalf of a user.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_searches": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/SourceVersion"
+                    }
+                  },
+                  "listing_id": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "user_id": {
+                    "$ref": "#/components/schemas/Id"
+                  }
+                },
+                "required": [
+                  "source_searches",
+                  "listing_id",
+                  "user_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/moderation/decisions/apply": {
+      "post": {
+        "operationId": "applyModerationDecision",
+        "x-actor": "Moderation",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Publication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publication"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "apply only the matching immutable revision; require signed actor context when acting on behalf of a user.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision_id": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "revision_id": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "outcome": {
+                    "enum": [
+                      "approved",
+                      "rejected",
+                      "review_required"
+                    ]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "decision_id",
+                  "revision_id",
+                  "outcome",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Acceptance": {
+        "type": "object",
+        "properties": {
+          "actor_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "(Z|\\+00:00)$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "actor_id",
+          "accepted_at",
+          "version"
+        ]
+      },
+      "DeliveryEligibility": {
+        "type": "object",
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "active_source_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        },
+        "required": [
+          "eligible",
+          "active_source_ids"
+        ]
+      },
+      "Eligibility": {
+        "type": "object",
+        "properties": {
+          "listing_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "revision_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "purchase_eligible": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "listing_id",
+          "revision_id",
+          "version",
+          "visible",
+          "purchase_eligible"
+        ]
+      },
+      "EligibilityBatch": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Eligibility"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "retryable",
+          "correlation_id"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "field_errors": {
+            "type": "object"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "correlation_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "current_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "action": {
+            "type": "object"
+          }
+        }
+      },
+      "Id": {
+        "type": "string",
+        "minLength": 1,
+        "format": "uuid",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "Money": {
+        "type": "object",
+        "required": [
+          "currency",
+          "amount_cents"
+        ],
+        "properties": {
+          "currency": {
+            "const": "EUR"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "Offer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "listing_revision_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "buyer_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "seller_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "proposer_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "(Z|\\+00:00)$"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "accepted",
+              "rejected",
+              "withdrawn",
+              "expired",
+              "invalidated"
+            ]
+          },
+          "acceptance_evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Acceptance"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "listing_revision_id",
+          "buyer_id",
+          "seller_id",
+          "proposer_id",
+          "price",
+          "expires_at",
+          "status",
+          "acceptance_evidence"
+        ]
+      },
+      "Operation": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "status_url",
+          "retryable"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "succeeded",
+              "failed",
+              "unknown"
+            ]
+          },
+          "resource_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "status_url": {
+            "type": "string",
+            "minLength": 1,
+            "format": "uri-reference"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Permission": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "restrictions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 65535
+            }
+          },
+          "consent_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "allowed",
+          "restrictions",
+          "consent_version"
+        ]
+      },
+      "Publication": {
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "revision_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "applied",
+          "revision_id",
+          "version"
+        ]
+      },
+      "ReservationBatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65535
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "state"
+        ]
+      },
+      "ReservationItem": {
+        "type": "object",
+        "properties": {
+          "listing_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "revision_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "agreed_price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "offer_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "proof_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65535
+          }
+        },
+        "required": [
+          "listing_id",
+          "revision_id",
+          "agreed_price",
+          "proof_ref"
+        ]
+      },
+      "Resource": {
+        "type": "object",
+        "properties": {
+          "resource_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65535
+          },
+          "resource_id": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "resource_type",
+          "resource_id"
+        ]
+      },
+      "ReviewEligibility": {
+        "type": "object",
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "recipient_id": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "eligible"
+        ]
+      },
+      "Revision": {
+        "type": "object",
+        "properties": {
+          "listing_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "revision_id": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": [
+          "listing_id",
+          "revision_id"
+        ]
+      },
+      "SourceVersion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ]
+      },
+      "Version": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "securitySchemes": {
+      "service": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Authenticated service identity restricted to permitted callers."
+      },
+      "actorContext": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Signed-Actor",
+        "description": "Verify gateway signature and caller scope."
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Malformed command",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "Session required",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Permission denied",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Absent or private resource",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error422": {
+        "description": "Invalid content",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "Rate limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Dependency unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Domain or idempotency conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error412": {
+        "description": "Stale aggregate version",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error428": {
+        "description": "Missing If-Match precondition",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "Durable key scoped to actor and route. Identical replay returns the original result. A pending duplicate returns 202 with the same operation ID. Changed input returns 409 IDEMPOTENCY_CONFLICT.",
+        "in": "header"
+      }
+    }
+  }
+}

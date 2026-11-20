@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "APP_ENV",
+    "PROVIDER_MODE",
+    "LIVE_PAYMENTS_ENABLED",
+    "LIVE_EMAIL_ENABLED",
+    "POSTGRES_ADMIN_PASSWORD",
+    "S3_ACCESS_KEY",
+    "S3_SECRET_KEY",
+    "S3_ENDPOINT",
+    "S3_PRIVATE_BUCKET",
+    "S3_DERIVATIVE_BUCKET",
+    "KAFKA_BOOTSTRAP_SERVERS",
+    "REDIS_URL",
+    "SESSION_SECRET",
+    "CSRF_SECRET",
+    "SERVICE_SIGNING_SECRET",
+    "IDENTITY_DATABASE_URL",
+    "MARKETPLACE_DATABASE_URL",
+    "AI_SEARCH_DATABASE_URL",
+    "MESSAGING_DATABASE_URL",
+    "COMMERCE_DATABASE_URL",
+    "MODERATION_DATABASE_URL",
+    "NOTIFICATIONS_DATABASE_URL",
+    "IDENTITY_SERVICE_SECRET",
+    "MARKETPLACE_SERVICE_SECRET",
+    "AI_SEARCH_SERVICE_SECRET",
+    "MESSAGING_SERVICE_SECRET",
+    "COMMERCE_SERVICE_SECRET",
+    "MODERATION_SERVICE_SECRET",
+    "NOTIFICATIONS_SERVICE_SECRET",
+    "GATEWAY_SERVICE_SECRET",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_USERNAME",
+    "SMTP_PASSWORD",
+    "SMTP_USE_TLS",
+    "SMTP_USE_SSL",
+    "DEFAULT_FROM_EMAIL",
+    "EMAIL_REPLY_TO",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "GOOGLE_REDIRECT_URI",
+    "GUEST_AI_SUCCESS_LIMIT",
+    "GUEST_AI_WINDOW_SECONDS",
+    "GUEST_AI_IP_ATTEMPTS_PER_HOUR",
+    "ACCOUNT_AI_SUCCESS_LIMIT",
+    "AI_MODEL",
+    "AI_DAILY_BUDGET_CENTS",
+    "AI_MAX_OUTPUT_TOKENS",
+    "PAYMENT_POLICY_EVIDENCE_ID",
+    "PRIVACY_POLICY_EVIDENCE_ID",
+    "RETENTION_POLICY_EVIDENCE_ID",
+    "EMAIL_POLICY_EVIDENCE_ID"
+  ],
+  "properties": {
+    "APP_ENV": {
+      "enum": [
+        "local",
+        "test",
+        "staging",
+        "production"
+      ]
+    },
+    "PROVIDER_MODE": {
+      "enum": [
+        "fake",
+        "sandbox",
+        "live"
+      ]
+    },
+    "LIVE_PAYMENTS_ENABLED": {
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "LIVE_EMAIL_ENABLED": {
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "POSTGRES_ADMIN_PASSWORD": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "S3_ACCESS_KEY": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "S3_SECRET_KEY": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "S3_ENDPOINT": {
+      "type": "string"
+    },
+    "S3_PRIVATE_BUCKET": {
+      "type": "string"
+    },
+    "S3_DERIVATIVE_BUCKET": {
+      "type": "string"
+    },
+    "KAFKA_BOOTSTRAP_SERVERS": {
+      "type": "string"
+    },
+    "REDIS_URL": {
+      "type": "string"
+    },
+    "SESSION_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "CSRF_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "SERVICE_SIGNING_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "IDENTITY_DATABASE_URL": {
+      "type": "string",
+      "pattern": "^postgresql://[^:]+:[^@]+@[^/]+/[a-z_]+$"
+    },
+    "MARKETPLACE_DATABASE_URL": {
+      "type": "string",
+      "pattern": "^postgresql://[^:]+:[^@]+@[^/]+/[a-z_]+$"
+    },
+    "AI_SEARCH_DATABASE_URL": {
+      "type": "string",
+      "pattern": "^postgresql://[^:]+:[^@]+@[^/]+/[a-z_]+$"
+    },
+    "MESSAGING_DATABASE_URL": {
+      "type": "string",
+      "pattern": "^postgresql://[^:]+:[^@]+@[^/]+/[a-z_]+$"
+    },
+    "COMMERCE_DATABASE_URL": {
+      "type": "string",
+      "pattern": "^postgresql://[^:]+:[^@]+@[^/]+/[a-z_]+$"
+    },
+    "MODERATION_DATABASE_URL": {
+      "type": "string",
+      "pattern": "^postgresql://[^:]+:[^@]+@[^/]+/[a-z_]+$"
+    },
+    "NOTIFICATIONS_DATABASE_URL": {
+      "type": "string",
+      "pattern": "^postgresql://[^:]+:[^@]+@[^/]+/[a-z_]+$"
+    },
+    "IDENTITY_SERVICE_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "MARKETPLACE_SERVICE_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "AI_SEARCH_SERVICE_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "MESSAGING_SERVICE_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "COMMERCE_SERVICE_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "MODERATION_SERVICE_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "NOTIFICATIONS_SERVICE_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "GATEWAY_SERVICE_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "pattern": "^(?!GENERATE$).+"
+    },
+    "SMTP_HOST": {
+      "type": "string"
+    },
+    "SMTP_PORT": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$"
+    },
+    "SMTP_USERNAME": {
+      "type": "string"
+    },
+    "SMTP_PASSWORD": {
+      "type": "string"
+    },
+    "SMTP_USE_TLS": {
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "SMTP_USE_SSL": {
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "DEFAULT_FROM_EMAIL": {
+      "type": "string"
+    },
+    "EMAIL_REPLY_TO": {
+      "type": "string"
+    },
+    "GOOGLE_CLIENT_ID": {
+      "type": "string"
+    },
+    "GOOGLE_CLIENT_SECRET": {
+      "type": "string"
+    },
+    "GOOGLE_REDIRECT_URI": {
+      "type": "string"
+    },
+    "GUEST_AI_SUCCESS_LIMIT": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$"
+    },
+    "GUEST_AI_WINDOW_SECONDS": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$"
+    },
+    "GUEST_AI_IP_ATTEMPTS_PER_HOUR": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$"
+    },
+    "ACCOUNT_AI_SUCCESS_LIMIT": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$"
+    },
+    "AI_MODEL": {
+      "type": "string"
+    },
+    "AI_DAILY_BUDGET_CENTS": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$"
+    },
+    "AI_MAX_OUTPUT_TOKENS": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$"
+    },
+    "PAYMENT_POLICY_EVIDENCE_ID": {
+      "type": "string"
+    },
+    "PRIVACY_POLICY_EVIDENCE_ID": {
+      "type": "string"
+    },
+    "RETENTION_POLICY_EVIDENCE_ID": {
+      "type": "string"
+    },
+    "EMAIL_POLICY_EVIDENCE_ID": {
+      "type": "string"
+    }
+  },
+  "not": {
+    "properties": {
+      "SMTP_USE_TLS": {
+        "const": "true"
+      },
+      "SMTP_USE_SSL": {
+        "const": "true"
+      }
+    },
+    "required": [
+      "SMTP_USE_TLS",
+      "SMTP_USE_SSL"
+    ]
+  }
+}

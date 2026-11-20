@@ -1,0 +1,268 @@
+[
+  {
+    "model": "kapo.democategory",
+    "pk": "7f10e616-8860-5d2c-ad02-d373420793d2",
+    "fields": {
+      "labels": {
+        "sk": "Knihy a hudba",
+        "en": "Books & music"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "c59c62b8-9581-543c-b7ef-a5e4b76f96e7",
+    "fields": {
+      "labels": {
+        "sk": "Elektronika",
+        "en": "Electronics"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "66bdc498-21bf-535d-ac09-c7572e707625",
+    "fields": {
+      "labels": {
+        "sk": "Móda",
+        "en": "Fashion"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "956483c4-3df7-591b-ad41-8bcd272dce45",
+    "fields": {
+      "labels": {
+        "sk": "Domov",
+        "en": "Home"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "7bbb0dc2-99e3-544b-9694-335a1a694b1d",
+    "fields": {
+      "labels": {
+        "sk": "Šport",
+        "en": "Sport"
+      }
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "6a6801b2-896d-5767-9c89-5880366ae890",
+    "fields": {
+      "category": "c59c62b8-9581-543c-b7ef-a5e4b76f96e7",
+      "revision_id": "a356e062-fe75-5e8f-ade2-9fec97f0dc88",
+      "title": "Logitech G305 Lilac",
+      "cents": 3500,
+      "location": "Košice",
+      "image": "/alpha/03cec.webp",
+      "description": "Kompaktné telo s dvoma bočnými tlačidlami. Citlivosť môžeš meniť samostatným tlačidlom za kolieskom.",
+      "seller": "Martin K.",
+      "seller_id": "f8640e2c-73c7-5daf-8914-74b320bfed8b",
+      "created_at": "2025-11-14T09:20:00.000Z",
+      "popularity": 64,
+      "position": 0
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "fb4d34e1-db89-5fbf-9f5d-4f4b31d6980b",
+    "fields": {
+      "category": "c59c62b8-9581-543c-b7ef-a5e4b76f96e7",
+      "revision_id": "b7ec89d2-cac0-585a-97e6-9cbda1727e21",
+      "title": "Sony WH-1000XM4",
+      "cents": 12000,
+      "location": "Bratislava",
+      "image": "/alpha/1148b.webp",
+      "description": "Bezdrôtové slúchadlá",
+      "seller": "Jana P.",
+      "seller_id": "4a8cc0cf-a3db-5ad4-953f-efba758cdb68",
+      "created_at": "2025-11-12T16:05:00.000Z",
+      "popularity": 91,
+      "position": 1
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "cc034726-8a74-5d83-9b19-1825f0a5d251",
+    "fields": {
+      "category": "c59c62b8-9581-543c-b7ef-a5e4b76f96e7",
+      "revision_id": "e9170d25-623d-5b94-8462-386e6fc7dd5f",
+      "title": "MacBook Air M1",
+      "cents": 49000,
+      "location": "Trenčín",
+      "image": "/alpha/e7b0f.webp",
+      "description": "Notebook",
+      "seller": "Peter H.",
+      "seller_id": "f9092425-7364-510d-8819-3c209d1b1d82",
+      "created_at": "2025-11-10T11:40:00.000Z",
+      "popularity": 88,
+      "position": 2
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "2045bccf-a628-54c0-b8cb-c33e529d54c4",
+    "fields": {
+      "category": "66bdc498-21bf-535d-ac09-c7572e707625",
+      "revision_id": "efc58eca-8b5a-51d1-801a-35f02fa993bc",
+      "title": "New Balance 530 · 42",
+      "cents": 5500,
+      "location": "Košice",
+      "image": "/alpha/071ee.webp",
+      "description": "Tenisky",
+      "seller": "Lucia M.",
+      "seller_id": "fef96e0f-4411-5646-8838-b76961e7845d",
+      "created_at": "2025-11-15T08:10:00.000Z",
+      "popularity": 57,
+      "position": 3
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "50eb26af-d97e-5424-8518-2e7b126009c7",
+    "fields": {
+      "category": "956483c4-3df7-591b-ad41-8bcd272dce45",
+      "revision_id": "2e58cf0b-2cbd-5071-8b9d-12e3c14594ef",
+      "title": "Dubové kreslo",
+      "cents": 8500,
+      "location": "Banská Bystrica",
+      "image": "/alpha/a1f16.webp",
+      "description": "Kreslo",
+      "seller": "Tomáš B.",
+      "seller_id": "3b3a998c-a4b2-57da-9a2a-081849799cc2",
+      "created_at": "2025-11-09T13:30:00.000Z",
+      "popularity": 43,
+      "position": 4
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "44308e46-617b-5549-b528-5b7833c65381",
+    "fields": {
+      "category": "c59c62b8-9581-543c-b7ef-a5e4b76f96e7",
+      "revision_id": "ab6f9116-b0f2-5ca1-bb2f-30eb83205fff",
+      "title": "Canon PowerShot G9 X",
+      "cents": 21000,
+      "location": "Martin",
+      "image": "/alpha/38fcf.webp",
+      "description": "Kompaktný fotoaparát",
+      "seller": "Eva K.",
+      "seller_id": "0cf90187-d6c6-5a1a-9a7c-80b6579306cd",
+      "created_at": "2025-11-13T18:45:00.000Z",
+      "popularity": 72,
+      "position": 5
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "333473cb-aaad-5b82-8cc3-b5f6c757871a",
+    "fields": {
+      "category": "7f10e616-8860-5d2c-ad02-d373420793d2",
+      "revision_id": "8cbc3900-c397-57ed-bcb4-ce79e7de1c64",
+      "title": "Akustická gitara",
+      "cents": 9500,
+      "location": "Prešov",
+      "image": "/alpha/f04f3.webp",
+      "description": "Hudobný nástroj",
+      "seller": "Michal S.",
+      "seller_id": "1d8ec92c-7b8f-5d9c-bd9d-6ce3e9acd9c6",
+      "created_at": "2025-11-08T10:00:00.000Z",
+      "popularity": 38,
+      "position": 6
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "4ae13cfd-6ff3-5566-a719-92c44447fc6d",
+    "fields": {
+      "category": "7bbb0dc2-99e3-544b-9694-335a1a694b1d",
+      "revision_id": "2afb8ac9-7bcc-55ee-a0e8-efc296baa77c",
+      "title": "Mestský bicykel",
+      "cents": 18000,
+      "location": "Žilina",
+      "image": "/alpha/786fb.webp",
+      "description": "Bicykel",
+      "seller": "Zuzana R.",
+      "seller_id": "6ccd34be-3dbb-5a4c-83f5-73deb6cb2613",
+      "created_at": "2025-11-11T07:25:00.000Z",
+      "popularity": 66,
+      "position": 7
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "479322a7-ccf4-5c8a-87ca-405bf48b5c63",
+    "fields": {
+      "category": "956483c4-3df7-591b-ad41-8bcd272dce45",
+      "revision_id": "76a83a2e-9470-50f6-abd1-e8c13232e714",
+      "title": "Lampa s ľanovým tienidlom",
+      "cents": 2900,
+      "location": "Bratislava",
+      "image": "/alpha/3abfe.webp",
+      "description": "Stolová lampa",
+      "seller": "Katarína V.",
+      "seller_id": "52781846-efcf-54d6-8c66-576677b42646",
+      "created_at": "2025-11-16T12:15:00.000Z",
+      "popularity": 29,
+      "position": 8
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "9503310f-e54a-5c11-8c42-14185c9290d9",
+    "fields": {
+      "category": "c59c62b8-9581-543c-b7ef-a5e4b76f96e7",
+      "revision_id": "0ecdd540-f4e3-5ea4-999a-3882eaaf33b8",
+      "title": "MacBook Air M1 · 512 GB",
+      "cents": 55000,
+      "location": "Nitra",
+      "image": "/alpha/a94cb.png",
+      "description": "Notebook",
+      "seller": "Andrej N.",
+      "seller_id": "c5d67da9-b945-5436-9f45-84f74217d5a3",
+      "created_at": "2025-11-07T15:50:00.000Z",
+      "popularity": 79,
+      "position": 9
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "dcc243a2-4541-5232-98fe-6f1719cd3a36",
+    "fields": {
+      "category": "66bdc498-21bf-535d-ac09-c7572e707625",
+      "revision_id": "7d40ec88-4bbe-5fa9-9803-0d02fc97bf3c",
+      "title": "New Balance 530 · 39",
+      "cents": 4500,
+      "location": "Trnava",
+      "image": "/alpha/dc955.png",
+      "description": "Tenisky",
+      "seller": "Simona T.",
+      "seller_id": "554731a6-163c-56ad-8ba8-73929f584acb",
+      "created_at": "2025-11-06T09:05:00.000Z",
+      "popularity": 34,
+      "position": 10
+    }
+  },
+  {
+    "model": "kapo.demolisting",
+    "pk": "b3236b22-e0db-5c34-9c26-c10a44b5e2ac",
+    "fields": {
+      "category": "956483c4-3df7-591b-ad41-8bcd272dce45",
+      "revision_id": "79607b64-12f8-580e-a6ef-f8bb99b61f09",
+      "title": "Kreslo do obývačky",
+      "cents": 6500,
+      "location": "Poprad",
+      "image": "/alpha/22e50.png",
+      "description": "Kreslo",
+      "seller": "Juraj P.",
+      "seller_id": "775e0d52-5afe-584a-be9a-d58d71dc1b09",
+      "created_at": "2025-11-05T17:35:00.000Z",
+      "popularity": 25,
+      "position": 11
+    }
+  }
+]

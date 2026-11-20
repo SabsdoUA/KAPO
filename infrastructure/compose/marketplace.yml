@@ -1,0 +1,23 @@
+services:
+  gateway:
+    environment:
+      KAPO_ALPHA_CATALOG: "1"
+    depends_on:
+      marketplace:
+        condition: service_healthy
+  marketplace:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      args: { SERVICE: marketplace }
+    profiles: [full]
+    environment:
+      APP_ENV: local
+      DJANGO_SETTINGS_MODULE: kapo.settings
+      MARKETPLACE_DATABASE_URL: ${MARKETPLACE_DATABASE_URL:?Missing owner database}
+      MARKETPLACE_SERVICE_SECRET: ${MARKETPLACE_SERVICE_SECRET:?Missing service secret}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20

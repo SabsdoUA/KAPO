@@ -1,0 +1,18 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="18" height="12.6" viewBox="0 0 18 12.6" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Flag / Slovakia" clip-path="url(#clip0_0_232)">
+<path id="Vector" d="M17.4 0H0.6C0.268629 0 0 0.268629 0 0.6V12C0 12.3314 0.268629 12.6 0.6 12.6H17.4C17.7314 12.6 18 12.3314 18 12V0.6C18 0.268629 17.7314 0 17.4 0Z" fill="white"/>
+<path id="Vector_2" d="M-2.68221e-07 4.2H18V8.4H-2.68221e-07V4.2Z" fill="#2353A1"/>
+<path id="Vector_3" d="M-2.68221e-07 8.4H18V12.6H-2.68221e-07V8.4Z" fill="#DA3444"/>
+<path id="Vector_4" d="M3.24 2.88H9.48V6.06C9.48 7.7 8.44 8.96 6.36 9.84C4.28 8.96 3.24 7.7 3.24 6.06V2.88Z" fill="#D62F42" stroke-width="0.6" stroke="white"/>
+<g id="Vector_5">
+<path d="M6.36 3.6V7.68ZM5.1 4.68H7.62ZM4.5 5.94H8.22Z" fill="black"/>
+<path d="M6.36 3.6V7.68M5.1 4.68H7.62M4.5 5.94H8.22" stroke-width="0.766667" stroke="white"/>
+</g>
+<path id="Vector_6" d="M3.96 7.5C4.48 6.7 4.98 6.6 5.46 7.2C6.1 5.8 6.72 5.8 7.32 7.2C7.88 6.64 8.4 6.66 8.88 7.26C8.4 8.1 7.56 8.82 6.36 9.42C5.24 8.9 4.44 8.26 3.96 7.5Z" fill="#2353A1"/>
+</g>
+<defs>
+<clipPath id="clip0_0_232">
+<rect width="18" height="12.6" fill="white"/>
+</clipPath>
+</defs>
+</svg>

@@ -1,0 +1,26 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="16" height="11.2" viewBox="0 0 16 11.2" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Flag / United Kingdom" clip-path="url(#clip0_0_37)">
+<path id="Vector" d="M16 0H0V11.2H16V0Z" fill="#25447B"/>
+<g id="Vector_2">
+<path d="M0 0L16 11.2ZM16 0L0 11.2Z" fill="black"/>
+<path d="M0 0L16 11.2M16 0L0 11.2" stroke-width="3" stroke="white"/>
+</g>
+<g id="Vector_3">
+<path d="M0 0L16 11.2ZM16 0L0 11.2Z" fill="black"/>
+<path d="M0 0L16 11.2M16 0L0 11.2" stroke-width="1.06667" stroke="#C73B49"/>
+</g>
+<g id="Vector_4">
+<path d="M8 0V11.2ZM0 5.6H16Z" fill="black"/>
+<path d="M8 0V11.2M0 5.6H16" stroke-width="4.66667" stroke="white"/>
+</g>
+<g id="Vector_5">
+<path d="M8 0V11.2ZM0 5.6H16Z" fill="black"/>
+<path d="M8 0V11.2M0 5.6H16" stroke-width="2.8" stroke="#C73B49"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_0_37">
+<rect width="16" height="11.2" fill="white"/>
+</clipPath>
+</defs>
+</svg>

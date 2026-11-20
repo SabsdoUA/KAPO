@@ -1,0 +1,299 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "KAPO authenticated provider callbacks",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/integrations/v1"
+    }
+  ],
+  "paths": {
+    "/payments/{provider}/events": {
+      "post": {
+        "operationId": "receivePaymentsEvent",
+        "security": [
+          {
+            "paymentSignature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 65535
+            },
+            "required": true
+          }
+        ],
+        "description": "Verify original request bytes and replay evidence, persist inbox before acknowledgment. Duplicate verified events are acknowledged after confirming durable acceptance.",
+        "requestBody": {
+          "required": true,
+          "description": "Original provider bytes, retained for signature verification.",
+          "content": {
+            "application/json": {
+              "schema": {}
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Durably accepted or already accepted."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/carriers/{carrier}/events": {
+      "post": {
+        "operationId": "receiveCarriersEvent",
+        "security": [
+          {
+            "carrierAuthentication": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "carrier",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 65535
+            },
+            "required": true
+          }
+        ],
+        "description": "Verify original request bytes and replay evidence, persist inbox before acknowledgment. Duplicate verified events are acknowledged after confirming durable acceptance.",
+        "requestBody": {
+          "required": true,
+          "description": "Original provider bytes, retained for signature verification.",
+          "content": {
+            "application/json": {
+              "schema": {}
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Durably accepted or already accepted."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "retryable",
+          "correlation_id"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "field_errors": {
+            "type": "object"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "correlation_id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "current_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "action": {
+            "type": "object"
+          }
+        }
+      },
+      "Id": {
+        "type": "string",
+        "minLength": 1,
+        "format": "uuid"
+      },
+      "Version": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "securitySchemes": {
+      "paymentSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Provider-Signature",
+        "description": "Logical provider-specific signature header mapped by the configured adapter."
+      },
+      "carrierAuthentication": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Carrier-Authorization",
+        "description": "Adapter-specific authenticated carrier callback. Otherwise poll."
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Malformed command",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "Session required",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Permission denied",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Absent or private resource",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error422": {
+        "description": "Invalid content",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "Rate limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Dependency unavailable",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Domain or idempotency conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error412": {
+        "description": "Stale aggregate version",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error428": {
+        "description": "Missing If-Match precondition",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "Durable key scoped to actor and route. Identical replay returns the original result. A pending duplicate returns 202 with the same operation ID. Changed input returns 409 IDEMPOTENCY_CONFLICT.",
+        "in": "header"
+      }
+    }
+  }
+}

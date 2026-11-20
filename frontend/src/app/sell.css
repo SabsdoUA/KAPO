@@ -1,0 +1,151 @@
+.sell-page {
+  padding: 0.375rem 0.5rem 1rem;
+  container-type: inline-size;
+}
+.sell-page h1 {
+  font-size: 2.125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  margin-bottom: 1rem;
+}
+.sell-page fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.sell-section {
+  display: grid;
+  gap: 0.75rem;
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.sell-section h2 {
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+.sell-photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.625rem;
+  margin: 0.75rem 0 0;
+  list-style: none;
+  padding: 0;
+}
+.sell-photos li {
+  position: relative;
+  aspect-ratio: 1.68;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  background: #ede3d3;
+}
+.sell-photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sell-photos small,
+.sell-photos button {
+  position: absolute;
+  border-radius: 0.375rem;
+  background: #171613;
+  color: #f4efe8;
+  padding: 0.25rem 0.5rem;
+}
+.sell-photos small {
+  bottom: 0.375rem;
+  left: 0.375rem;
+}
+.sell-photos button {
+  top: 0.375rem;
+  right: 0.375rem;
+  line-height: 1;
+}
+.sell-add-photos,
+.sell-submit button {
+  width: fit-content;
+  min-height: 2.75rem;
+  border-radius: 0.625rem;
+  padding: 0.5rem 1.625rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.sell-add-photos {
+  border: 1px solid var(--muted);
+  background: var(--card);
+}
+.sell-hint {
+  font-size: 0.8125rem;
+}
+.sell-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.sell-page label {
+  display: grid;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.sell-page input:not([type='checkbox']),
+.sell-page select,
+.sell-page textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.625rem;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  padding: 0.5rem 0.75rem;
+}
+.sell-page textarea {
+  resize: vertical;
+}
+.sell-page [aria-invalid='true'] {
+  outline: 1px solid #d98678;
+}
+.sell-handover legend {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.sell-handover label {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  background: var(--card);
+}
+.sell-handover input {
+  accent-color: var(--accent);
+}
+.sell-submit {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: end;
+}
+.sell-submit button {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.sell-page button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.sell-page [role='alert'] {
+  color: var(--ink);
+}
+@container (max-width: 27rem) {
+  .sell-fields {
+    grid-template-columns: 1fr;
+  }
+  .sell-photos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
