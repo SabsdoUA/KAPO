@@ -1,0 +1,241 @@
+import { readFile } from "node:fs/promises";
+import {
+  expect,
+  test,
+  type Page,
+} from "../../frontend/node_modules/@playwright/test/index.mjs";
+
+const origin = "http://localhost:8080";
+type Credentials = { role: string; email: string; password: string };
+
+async function authentication(page: Page, credentials?: Credentials) {
+  return page.evaluate(async (user) => {
+    const name = "__Host-kapo_csrf=";
+    const csrf = document.cookie
+      .split("; ")
+      .find((item) => item.startsWith(name))
+      ?.slice(name.length);
+    return (
+      await fetch(user ? "/api/v1/auth/login" : "/api/v1/auth/logout", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf ?? "",
+        },
+        body: user
+          ? JSON.stringify({ email: user.email, password: user.password })
+          : "{}",
+      })
+    ).status;
+  }, credentials);
+}
+
+test("shares collection typography and side panels with Favorites", async ({ page }) => {
+  test.skip(
+    process.env.KAPO_E2E_LIVE_SEARCH_HISTORY !== "1",
+    "Requires the live Alpha",
+  );
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "sk"));
+
+  async function measure(path: string, heading: string) {
+    await page.goto(origin + path);
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    return page.evaluate(() => {
+      const style = (selector: string, ...properties: string[]) => {
+        const computed = getComputedStyle(document.querySelector(selector)!);
+        return properties.map((property) => computed.getPropertyValue(property));
+      };
+      return {
+        shell: style(".shell", "grid-template-columns", "gap", "padding"),
+        sidebar: style(".sidebar", "width", "padding"),
+        sidebarLink: style(".sidebar nav a", "font-size", "line-height"),
+        assistant: style(".assistant", "width"),
+        assistantTitle: style(".assistant-title strong", "font-size", "font-weight"),
+        assistantStatus: style(".assistant-title small", "font-size"),
+        greeting: style(".mascot-scene p", "font-size", "line-height"),
+        composer: style(".assistant-footer form", "min-height", "padding"),
+        main: style("main", "padding"),
+        heading: style("main h1", "font-size", "font-weight"),
+      };
+    });
+  }
+
+  for (const width of [1920, 1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 952 });
+    const favorites = await measure("/favorites", "Obľúbené");
+    const history = await measure("/saved-searches", "Moje vyhľadávania");
+    expect(history).toEqual(favorites);
+  }
+});
+
+test("loads the three history states, restores real turns and isolates accounts", async ({
+  browser,
+  page,
+}) => {
+  test.skip(
+    process.env.KAPO_E2E_LIVE_SEARCH_HISTORY !== "1",
+    "Requires the live Alpha",
+  );
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 1440, height: 952 });
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "sk"));
+  await page.goto(origin + "/saved-searches");
+  await expect(
+    page.getByRole("heading", { name: "Čo chceš nájsť ako prvé?" }),
+  ).toBeVisible();
+  expect(
+    (await page.request.get(origin + "/api/v1/search/history")).status(),
+  ).toBe(401);
+  await page.screenshot({ path: "artifacts/search-history-empty.png" });
+  const light = page.getByRole("button", { name: "Svetlá", exact: true });
+  await light.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(
+    page.getByRole("heading", { name: "Čo chceš nájsť ako prvé?" }),
+  ).toBeVisible();
+  await page.screenshot({ path: "artifacts/search-history-empty-light.png" });
+  await page.getByRole("button", { name: "Tmavá", exact: true }).click();
+  await page.getByRole("button", { name: "Začať hľadať" }).click();
+  const composer = page.getByRole("textbox", { name: "Hľadať v katalógu" });
+  await expect(composer).toBeFocused();
+
+  const users = JSON.parse(
+    await readFile("artifacts/identity-fixture-credentials.json", "utf8"),
+  ) as Credentials[];
+  const owner = users.find((user) => user.role === "seller-two")!;
+  const stranger = users.find((user) => user.role === "buyer")!;
+  expect(await authentication(page, owner)).toBe(200);
+  const historyLoaded = page.waitForResponse(
+    (res) =>
+      new URL(res.url()).pathname === "/api/v1/search/history" && res.ok(),
+  );
+  await page.reload();
+  await historyLoaded;
+  const ask = async (message: string) => {
+    await composer.fill(message);
+    const pending = page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/turns") && res.request().method() === "POST",
+      { timeout: 20000 },
+    );
+    await composer.press("Enter");
+    const response = await pending;
+    expect(response.status()).toBe(200);
+    return response.json();
+  };
+  const first = await ask("wooden desk up to €30");
+  await expect(page).toHaveURL(origin + "/");
+  const second = await ask("under €35");
+  expect(second.session_id).toBe(first.session_id);
+  expect(second.criteria.max_cents).toBe(3499);
+  await page
+    .getByRole("link", { name: "Moje vyhľadávania", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { name: "Dnes" })).toBeVisible();
+  const entry = page
+    .locator(`a[href="/?conversation=${first.session_id}"]`)
+    .first();
+  await expect(entry).toContainText("wooden desk up to €30");
+  await page.screenshot({ path: "artifacts/search-history-default.png" });
+  const filter = page.getByRole("searchbox", { name: "Hľadať v histórii…" });
+  await filter.fill("under €35");
+  await expect(entry).toBeVisible();
+  await filter.fill("Monitor-no-history-" + Date.now());
+  await expect(
+    page.getByRole("heading", { name: "Žiadne výsledky" }),
+  ).toBeVisible();
+  await filter.fill("Monitor");
+  await expect(
+    page.getByRole("heading", { name: "Žiadne výsledky" }),
+  ).toBeVisible();
+  await filter.blur();
+  await page.screenshot({ path: "artifacts/search-history-filter.png" });
+  await light.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(
+    page.getByRole("heading", { name: "Žiadne výsledky" }),
+  ).toBeVisible();
+  await page.screenshot({ path: "artifacts/search-history-filter-light.png" });
+  await page.getByRole("button", { name: "Vymazať filter" }).click();
+  await expect(entry).toBeVisible();
+  await page.screenshot({ path: "artifacts/search-history-light.png" });
+
+  const center = page.locator(".search-history");
+  for (const width of [768, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(filter).toBeVisible();
+    await expect(entry.locator("time")).toBeVisible();
+    expect(await center.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(
+      await center.evaluate((el) => el.clientWidth),
+    );
+  }
+  const options = entry.locator("..").locator("summary");
+  await entry.focus();
+  await page.keyboard.press("Tab");
+  await expect(options).toBeFocused();
+  await expect(options).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Enter");
+  const menu = entry.locator("..").locator("details > div");
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await expect(
+    menu.getByRole("link", { name: "Otvoriť konverzáciu" }),
+  ).toBeVisible();
+  await page.screenshot({ path: "artifacts/search-history-mobile.png" });
+  await page.keyboard.press("Enter");
+  await page.setViewportSize({ width: 1440, height: 952 });
+
+  await entry.click();
+  const thread = page.getByLabel("Konverzácia", { exact: true });
+  await expect(
+    thread.getByText("wooden desk up to €30", { exact: true }),
+  ).toBeVisible();
+  await expect(thread.getByText("under €35", { exact: true })).toBeVisible();
+  const resumed = await ask("up to €30");
+  expect(resumed.session_id).toBe(first.session_id);
+  expect(resumed.criteria.query).toBe(second.criteria.query);
+  await page.reload();
+  await expect(thread.getByText("up to €30", { exact: true })).toBeVisible();
+
+  const other = await browser.newPage();
+  await other.goto(origin);
+  expect(await authentication(other, stranger)).toBe(200);
+  expect(
+    (
+      await other.request.get(
+        origin + "/api/v1/search/history/" + first.session_id,
+      )
+    ).status(),
+  ).toBe(404);
+  const list = await (
+    await other.request.get(
+      origin + "/api/v1/search/history?q=under%20%E2%82%AC35",
+    )
+  ).json();
+  expect(
+    list.items.some((item: { id: string }) => item.id === first.session_id),
+  ).toBe(false);
+  await other.close();
+
+  expect(await authentication(page)).toBe(204);
+  await page.goto(origin + "/saved-searches");
+  await expect(
+    page.getByRole("heading", { name: "Čo chceš nájsť ako prvé?" }),
+  ).toBeVisible();
+  expect(await authentication(page, owner)).toBe(200);
+  await page.reload();
+  await expect(entry).toBeVisible();
+  await entry.locator("..").locator("summary").click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await entry
+    .locator("..")
+    .getByRole("button", { name: "Odstrániť konverzáciu" })
+    .click();
+  await expect(entry).toHaveCount(0);
+  expect(
+    (
+      await page.request.get(
+        origin + "/api/v1/search/history/" + first.session_id,
+      )
+    ).status(),
+  ).toBe(404);
+});

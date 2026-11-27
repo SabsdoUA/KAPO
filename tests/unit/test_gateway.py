@@ -1,6 +1,7 @@
-import asyncio
-import importlib.util
+import importlib
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -8,15 +9,17 @@ ROOT = Path(__file__).resolve().parents[2]
 def request(path, monkeypatch, tmp_path, method="GET"):
     (tmp_path / "index.html").write_text("KAPO")
     monkeypatch.setenv("FRONTEND_ROOT", str(tmp_path))
-    spec = importlib.util.spec_from_file_location("gateway", ROOT / "backend/gateway/kapo/asgi.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    monkeypatch.syspath_prepend(str(ROOT / "backend/gateway"))
+    module = importlib.import_module("kapo.asgi")
     events = []
 
     async def send(event):
         events.append(event)
 
-    asyncio.run(module.application({"type": "http", "path": path, "method": method}, None, send))
+    response = module.application({"type": "http", "path": path, "method": method}, None, send)
+    # Static dispatch has no external I/O or event-loop dependency.
+    with pytest.raises(StopIteration):
+        response.send(None)
     return events
 
 

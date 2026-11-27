@@ -1,0 +1,487 @@
+"""Apply structured AI proposals to an owned conversation and approved listing facts."""
+
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import timedelta
+from typing import Protocol
+from uuid import UUID
+
+from django.db import transaction
+from django.utils import timezone
+from kapo_support.adapters import Outcome, Payload, Result
+from kapo_support.http import ApiProblem, require_version
+from kapo_support.listing_content import matches_category_attribute
+
+from .indexing import search_facets
+from .models import ListingProjection, SearchCriteria, SearchSession, SearchTurn
+from .models.search import SearchSort
+from .providers.offline import PREFERENCE, budget_patch, folded
+from .search import _tokens, conversational_listings, hard_filtered, near_matches
+from .search_schema import CRITERIA_FIELDS, TEXT_FILTERS
+from .visual_search import PHOTO_REFERENCES, visual_matches, visual_query
+
+MAX_CENTS = 2**63 - 1
+ACCOUNT_HISTORY_TTL = timedelta(days=90)
+
+
+def _save_turn(session, message, result, validate_results):
+    reply = validate_results(result) if validate_results is not None else None
+    if session.owner_user_id is None or reply is None:
+        return
+    turn = session.turns.create(message=message, reply=reply)
+    session.history_started_at = session.history_started_at or turn.created_at
+    session.history_updated_at = turn.created_at
+    session.expires_at = turn.created_at + ACCOUNT_HISTORY_TTL
+    session.save(update_fields=["history_started_at", "history_updated_at", "expires_at"])
+    return turn
+
+
+class InvalidPatch(ValueError):
+    """The proposed filters are contradictory, unsupported, or invalid."""
+
+
+class SearchInterpreter(Protocol):
+    def interpret_search(self, message: str, prior_criteria: Payload, locale: str) -> Result: ...
+
+
+@dataclass(frozen=True)
+class TurnResult:
+    version: int
+    criteria: SearchCriteria
+    exact_listing_ids: tuple[UUID, ...]
+    clarification: bool = False
+    alternatives: tuple = ()
+    query: str = ""
+    preview_listing_ids: tuple[UUID, ...] = ()
+    preview_alternatives: tuple = ()
+    history_turn: SearchTurn | None = None
+    visual_search: bool = False
+
+
+def _criteria_values(criteria):
+    return {field: getattr(criteria, field) for field in CRITERIA_FIELDS}
+
+
+def apply_patch(
+    previous: SearchCriteria,
+    patch: dict,
+    category_rules: Callable[[UUID], dict | None],
+) -> SearchCriteria:
+    if not isinstance(patch, dict) or patch.keys() - CRITERIA_FIELDS:
+        raise InvalidPatch("Unknown search criteria.")
+    values = _criteria_values(previous)
+    rules = None
+    if "category" in patch:
+        try:
+            category = UUID(patch["category"]) if patch["category"] is not None else None
+        except (AttributeError, TypeError, ValueError):
+            raise InvalidPatch("Invalid category identifier.") from None
+        rules = category_rules(category) if category is not None else {}
+        if rules is None:
+            raise InvalidPatch("Unknown category.")
+        values["category"] = category
+
+    for field in ("price_min_cents", "price_max_cents"):
+        if field in patch:
+            value = patch[field]
+            if value is not None and (type(value) is not int or not 0 <= value <= MAX_CENTS):
+                raise InvalidPatch("Price must be a nonnegative integer in cents.")
+            values[field] = value
+    low, high = values["price_min_cents"], values["price_max_cents"]
+    if low is not None and high is not None and low > high:
+        raise InvalidPatch("The minimum price exceeds the maximum price.")
+
+    for field in ("shipping", "pickup"):
+        if field in patch:
+            if patch[field] is not None and type(patch[field]) is not bool:
+                raise InvalidPatch("Invalid fulfillment filter.")
+            values[field] = patch[field]
+    for field, limit in TEXT_FILTERS.items():
+        if field in patch:
+            value = patch[field]
+            if value is not None and (
+                not isinstance(value, str) or not value.strip() or len(value.strip()) > limit
+            ):
+                raise InvalidPatch("Invalid text filter.")
+            values[field] = "" if value is None else value.strip()
+    if "condition_set" in patch:
+        conditions = patch["condition_set"]
+        if conditions is not None and (
+            not isinstance(conditions, list) or any(c not in ("used", "new") for c in conditions)
+        ):
+            raise InvalidPatch("Invalid item condition.")
+        values["condition_set"] = sorted(set(conditions or []))
+    if "sort" in patch:
+        sort = SearchSort.RELEVANCE if patch["sort"] is None else patch["sort"]
+        if sort not in SearchSort.values:
+            raise InvalidPatch("Unknown search ordering.")
+        values["sort"] = sort
+    if "validated_attributes" in patch:
+        changes = patch["validated_attributes"]
+        if changes is None:
+            values["validated_attributes"] = {}
+        elif isinstance(changes, dict):
+            attributes = values["validated_attributes"].copy()
+            for name, value in changes.items():
+                if value is None:
+                    attributes.pop(name, None)
+                else:
+                    attributes[name] = value
+            values["validated_attributes"] = attributes
+        else:
+            raise InvalidPatch("Category attributes must be a set of field updates.")
+    if "category" in patch or "validated_attributes" in patch:
+        attributes = values["validated_attributes"]
+        if attributes:
+            if rules is None:
+                rules = category_rules(values["category"]) if values["category"] else {}
+            for name, value in attributes.items():
+                rule = (rules or {}).get(name, {})
+                if not matches_category_attribute(value, rule.get("type", "")):
+                    raise InvalidPatch("Invalid category attribute.")
+                if "allowed" in rule and value not in rule["allowed"]:
+                    raise InvalidPatch("Unknown category attribute value.")
+    return SearchCriteria(**values)
+
+
+def compare_listings(
+    listing_ids: list[UUID],
+    *,
+    inventory_ids=None,
+    allow_previews=False,
+) -> list[dict]:
+    if not 1 <= len(listing_ids) <= 4 or len(set(listing_ids)) != len(listing_ids):
+        raise ApiProblem(422, "INVALID_COMPARISON", "Choose between one and four different items.")
+    valid_ids = [pk for pk in listing_ids if inventory_ids is None or pk in inventory_ids]
+    candidates = ListingProjection.objects.filter(eligible=True)
+    if not allow_previews:
+        candidates = candidates.filter(is_preview=False)
+    rows = candidates.in_bulk(valid_ids)
+    if len(rows) != len(listing_ids):
+        raise ApiProblem(404, "LISTING_NOT_FOUND", "A selected listing is unavailable.")
+    attributes = set().union(*(row.verified_attributes for row in rows.values()))
+    comparisons = []
+    for listing_id in listing_ids:
+        row = rows[listing_id]
+        candidates = {
+            field: getattr(row, field)
+            for field in ("price_cents", "condition", "color", "brand", "shipping", "pickup")
+        }
+        candidates.update(
+            {f"attributes.{name}": row.verified_attributes.get(name) for name in attributes}
+        )
+        facts = {field: value for field, value in candidates.items() if value not in (None, "")}
+        comparisons.append(
+            {
+                "listing_id": str(listing_id),
+                "facts": facts,
+                "unknown_fields": sorted(candidates.keys() - facts.keys()),
+            }
+        )
+    return comparisons
+
+
+def _owned_session(session_id, user_id, guest_hash, *, lock=False):
+    if (user_id is None) == (not guest_hash):
+        raise ApiProblem(401, "UNTRUSTED_CALLER", "Search requires your session.")
+    rows = SearchSession.objects
+    if lock:
+        rows = rows.select_for_update()
+    session = rows.filter(
+        pk=session_id,
+        owner_user_id=user_id,
+        guest_session_hash=guest_hash if user_id is None else None,
+        expires_at__gt=timezone.now(),
+    ).first()
+    if session is None:
+        raise ApiProblem(404, "SEARCH_NOT_FOUND", "This search session is unavailable.")
+    return session
+
+
+def _previous(session):
+    return session.criteria.filter(version=session.criteria_version).first() or SearchCriteria()
+
+
+def _interpret(
+    category_rules,
+    session,
+    criteria,
+    model,
+    message,
+    active_listing_id,
+    categories,
+    inventory_ids,
+    prior_query,
+):
+    if len(message.strip()) == 0 or len(message) > 65535:
+        raise InvalidPatch("Invalid search message.")
+    public_criteria = _criteria_values(criteria)
+    if criteria.category is not None:
+        public_criteria["category"] = str(criteria.category)
+    if active_listing_id is not None:
+        public_criteria["active_listing"] = compare_listings(
+            [active_listing_id],
+            allow_previews=True,
+        )[0]
+    if categories is not None:
+        public_criteria["categories"] = categories
+        public_criteria["prior_query"] = prior_query
+        public_criteria["facets"] = search_facets(
+            ListingProjection.objects.filter(pk__in=inventory_ids, eligible=True).values_list(
+                "category",
+                "brand",
+                "geography",
+            )
+        )
+    response = model.interpret_search(message, public_criteria, session.locale)
+    if response.outcome != Outcome.SUCCEEDED:
+        raise TimeoutError("Search provider did not return a usable result.")
+    value = response.value
+    if not isinstance(value, dict) or set(value) - {"patch", "query", "clarify"}:
+        raise InvalidPatch("Unknown search provider response.")
+    if type(value.get("clarify", False)) is not bool or value.get("clarify"):
+        raise InvalidPatch("The request needs clarification.")
+    patch = value.get("patch", {})
+    if categories is not None:
+        text = folded(message)
+        if not PREFERENCE.search(text):
+            budgets, ambiguous, _ = budget_patch(text)
+            if ambiguous or not isinstance(patch, dict):
+                raise InvalidPatch("The price limits need clarification.")
+            patch = {**patch, **budgets}
+    updated = apply_patch(criteria, patch, category_rules)
+    query = value.get("query", prior_query)
+    if not isinstance(query, str) or len(query) > 300:
+        raise InvalidPatch("Invalid search terms.")
+    return updated, query
+
+
+def refine(
+    session_id: UUID,
+    *,
+    user_id: UUID | None,
+    guest_hash: str | None,
+    if_match: str | None,
+    message: str,
+    model: SearchInterpreter,
+    category_rules: Callable[[UUID], dict | None],
+    active_listing_id: UUID | None = None,
+    inventory_ids=None,
+    preview_ids=(),
+    categories=None,
+    embed=None,
+    model_version: str = "",
+    validate_results=None,
+    personalize=None,
+    visual_facts=None,
+) -> TurnResult:
+    session = _owned_session(session_id, user_id, guest_hash)
+    require_version(if_match, session.criteria_version)
+    previous = _previous(session)
+    prior_query = session.context.get("query", "")
+    visual = visual_facts or session.context.get("visual_facts")
+    if visual and not visual_facts:
+        prior_query = visual_query(prior_query)
+        retained = set(_tokens(prior_query)) & set(visual.get("required_terms", ()))
+        visual = {**visual, "required_terms": sorted(retained)}
+    history_message = message or (
+        "Vyhľadávanie podľa fotky" if session.locale == "sk" else "Photo search"
+    )
+    active = active_listing_id if active_listing_id is not None else session.active_listing_id
+    context_ids = set(inventory_ids) | set(preview_ids) if inventory_ids is not None else None
+    if active is not None:
+        try:
+            compare_listings([active], inventory_ids=context_ids, allow_previews=True)
+        except ApiProblem as error:
+            if active_listing_id is not None or error.status != 404:
+                raise
+            active = None
+    try:
+        base = previous
+        if visual_facts:
+            prior_query = visual_query(visual_facts["product"])
+            base = apply_patch(
+                previous,
+                {
+                    "category": visual_facts["category"] or None,
+                    "validated_attributes": None,
+                    "brand": None,
+                    "color": None,
+                },
+                category_rules,
+            )
+        intent = PHOTO_REFERENCES.sub(" ", message).strip(" .,!?") if visual else message
+        if intent.strip():
+            updated, query = _interpret(
+                category_rules,
+                session,
+                base,
+                model,
+                intent,
+                active,
+                categories,
+                set(inventory_ids or ()) | set(preview_ids) if visual else inventory_ids,
+                prior_query,
+            )
+            if visual_facts:
+                query = visual_query(prior_query, query)
+                required_terms = sorted(set(_tokens(query)) - set(_tokens(prior_query)))
+                visual = {**visual_facts, "required_terms": required_terms}
+            elif visual:
+                query = visual_query(query)
+                product_terms = set(_tokens(visual["product"] + " " + visual["local_product"]))
+                if updated.category != previous.category:
+                    visual = None
+                elif query and set(_tokens(query)) <= product_terms:
+                    query = prior_query
+                elif query != prior_query:
+                    visual = None
+        else:
+            updated, query = base, prior_query
+    except InvalidPatch:
+        with transaction.atomic():
+            session = _owned_session(session_id, user_id, guest_hash, lock=True)
+            require_version(if_match, session.criteria_version)
+            previous_ids = [UUID(value) for value in session.context.get("exact_listing_ids", [])]
+            if inventory_ids is not None:
+                previous_ids = [pk for pk in previous_ids if pk in inventory_ids]
+            visible = hard_filtered(previous).in_bulk(previous_ids)
+            previews = [UUID(value) for value in session.context.get("preview_listing_ids", [])]
+            visible_previews = hard_filtered(previous, previews=True).in_bulk(
+                [pk for pk in previews if pk in preview_ids],
+            )
+            result = TurnResult(
+                session.criteria_version,
+                previous,
+                tuple(listing_id for listing_id in previous_ids if listing_id in visible),
+                clarification=True,
+                query=session.context.get("query", ""),
+                preview_listing_ids=tuple(pk for pk in previews if pk in visible_previews),
+                alternatives=tuple(
+                    (pk, names)
+                    for key, names in session.context.get("alternatives", [])
+                    if (pk := UUID(key)) in (inventory_ids or ())
+                ),
+                preview_alternatives=tuple(
+                    (pk, names)
+                    for key, names in session.context.get("preview_alternatives", [])
+                    if (pk := UUID(key)) in preview_ids
+                ),
+                visual_search=bool(session.context.get("visual_facts")),
+            )
+            result = replace(
+                result, history_turn=_save_turn(session, history_message, result, validate_results)
+            )
+        return result
+    except TimeoutError as error:
+        raise ApiProblem(
+            503, "SEARCH_UNAVAILABLE", "Search is unavailable. Try again.", retryable=True
+        ) from error
+
+    preferred_ids = []
+    if updated.sort == SearchSort.FOR_YOU and inventory_ids is not None:
+        preferred_ids = personalize() if personalize is not None else []
+        if not preferred_ids:
+            updated.sort = SearchSort.RELEVANCE
+    semantic_query = f"{query} {visual['features']}" if visual else query
+    vector = embed(semantic_query) if embed is not None and query.strip() else None
+    with transaction.atomic():
+        session = _owned_session(session_id, user_id, guest_hash, lock=True)
+        require_version(if_match, session.criteria_version)
+        if active is not None:
+            try:
+                compare_listings([active], inventory_ids=context_ids, allow_previews=True)
+            except ApiProblem as error:
+                if active_listing_id is not None or error.status != 404:
+                    raise
+                active = None
+        retrieval = {"text": query, "model_version": model_version, "vector": vector}
+        if visual:
+            ids, alternatives = visual_matches(
+                updated, visual, **retrieval, listing_ids=inventory_ids
+            )
+            previews, preview_alternatives = visual_matches(
+                updated,
+                visual,
+                **retrieval,
+                listing_ids=preview_ids,
+                previews=True,
+            )
+            if updated.category is None:
+                matched_ids = (
+                    *ids,
+                    *previews,
+                    *(pk for pk, _ in alternatives + preview_alternatives),
+                )
+                matched_categories = list(
+                    ListingProjection.objects.filter(pk__in=matched_ids)
+                    .order_by()
+                    .values_list("category", flat=True)
+                    .distinct()[:2]
+                )
+                if len(matched_categories) == 1:
+                    updated.category = matched_categories[0]
+        else:
+            ids = tuple(
+                row.pk
+                for row in conversational_listings(
+                    updated,
+                    **retrieval,
+                    listing_ids=inventory_ids,
+                    require_text=inventory_ids is not None,
+                    preferred_ids=preferred_ids,
+                    limit=24,
+                )
+            )
+            alternatives = (
+                tuple(near_matches(updated, **retrieval, listing_ids=inventory_ids))
+                if not ids and inventory_ids is not None
+                else ()
+            )
+            previews = ()
+            preview_alternatives = ()
+            if not ids and preview_ids:
+                previews = tuple(
+                    row.pk
+                    for row in conversational_listings(
+                        updated,
+                        **retrieval,
+                        listing_ids=preview_ids,
+                        require_text=True,
+                        previews=True,
+                        limit=12,
+                    )
+                )
+                if not previews:
+                    preview_alternatives = tuple(
+                        near_matches(updated, **retrieval, listing_ids=preview_ids, previews=True)
+                    )
+        result = TurnResult(
+            session.criteria_version + 1,
+            updated,
+            ids,
+            alternatives=alternatives,
+            query=query,
+            preview_listing_ids=previews,
+            preview_alternatives=preview_alternatives,
+            visual_search=bool(visual),
+        )
+        result = replace(
+            result, history_turn=_save_turn(session, history_message, result, validate_results)
+        )
+        updated.session = session
+        updated.version = session.criteria_version + 1
+        updated.save()
+        session.criteria_version = updated.version
+        session.active_listing_id = active
+        session.context = {
+            **session.context,
+            "query": query,
+            "exact_listing_ids": list(map(str, ids)),
+            "preview_listing_ids": list(map(str, previews)),
+            "alternatives": [(str(pk), names) for pk, names in alternatives],
+            "preview_alternatives": [(str(pk), names) for pk, names in preview_alternatives],
+            "visual_facts": visual,
+        }
+        session.save(update_fields=["criteria_version", "active_listing_id", "context"])
+    return result

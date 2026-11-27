@@ -14,6 +14,14 @@ export type ValidReference = RequirePayment<{
 }>;
 
 type Both = ValidToken & ValidReference;
+type RequireAvatarUpload<
+  T extends ApiOperations['putPrivateProfileAvatar']['body'],
+> = T;
+type RequireAvatarResponse<
+  T extends ApiOperations['getPrivateProfileAvatar']['responses'][200],
+> = T;
+export type AvatarUpload = RequireAvatarUpload<File>;
+export type AvatarResponse = RequireAvatarResponse<Blob>;
 // @ts-expect-error Exactly one provider credential is allowed.
 export type AmbiguousPayment = RequirePayment<Both>;
 // @ts-expect-error Internal APIs are not browser operations.

@@ -31,6 +31,8 @@ EXCLUDED_FILES = (
     ".env.*",
     "*.pem",
     "*.key",
+    "client_secret*.json",
+    "credentials.json",
     "*.sqlite3",
     "*.sqlite3-*",
     "*.db",

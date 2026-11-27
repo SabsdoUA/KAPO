@@ -1,9 +1,35 @@
+import { useRef, useState } from 'react';
+import { ListingById } from './ListingDetailPage';
 import { listingCondition } from './listingCondition';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { ListingSummary } from './api/generated';
+import type { ListingSummary, SearchResult } from './api/generated';
 import { useCatalog, useCategories } from './api/catalog';
 import { price, Bookmark, Failure, type PageProps } from './listingUi';
-function Card({ item, ...props }: { item: ListingSummary } & PageProps) {
+import { ListingComparison } from '../features/search/ListingComparison';
+
+function constraintLabel(reason: string, sk: boolean) {
+  const field = reason.replace(/ \(unknown\)$/, '');
+  const names: Record<string, string> = {
+    max_cents: sk ? 'cenový strop' : 'maximum price',
+    min_cents: sk ? 'minimálna cena' : 'minimum price',
+    brand: sk ? 'značka' : 'brand',
+    color: sk ? 'farba' : 'color',
+    geography: sk ? 'lokalita' : 'location',
+    shipping: sk ? 'doručenie' : 'shipping',
+    pickup: sk ? 'osobný odber' : 'pickup',
+    condition: sk ? 'stav' : 'condition',
+  };
+  const label = names[field] ?? field.replace(/^attributes\./, '');
+  return field === reason ? label : label + (sk ? ' (neznáme)' : ' (unknown)');
+}
+
+export function Card({
+  item,
+  verifiedFacts,
+  ...props
+}: { item: ListingSummary; verifiedFacts?: boolean } & PageProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
   return (
     <article className="card">
       <Link to={'/listings/' + item.id}>
@@ -16,24 +42,65 @@ function Card({ item, ...props }: { item: ListingSummary } & PageProps) {
           </small>
         </div>
       </Link>
+      <button
+        className="preview-button"
+        onClick={() => {
+          setOpen(true);
+          dialog.current?.showModal();
+        }}
+      >
+        {props.lang === 'sk' ? 'Rýchly náhľad' : 'Quick view'}
+      </button>
+      <dialog
+        ref={dialog}
+        className="listing-preview"
+        onClose={() => setOpen(false)}
+      >
+        {open && (
+          <>
+            <button autoFocus onClick={() => dialog.current?.close()}>
+              {props.lang === 'sk' ? 'Zavrieť' : 'Close'}
+            </button>
+            <Link to={'/listings/' + item.id}>
+              {props.lang === 'sk' ? 'Otvoriť ponuku' : 'Open listing'}
+            </Link>
+            <ListingById id={item.id} {...props} />
+            {verifiedFacts && (
+              <ListingComparison listings={[item]} locale={props.lang} />
+            )}
+          </>
+        )}
+      </dialog>
       <Bookmark id={item.id} {...props} />
     </article>
   );
 }
-export function Catalog(props: PageProps & { favorites?: boolean }) {
+export function Catalog(
+  props: PageProps & {
+    discovery: SearchResult | undefined;
+    resetDiscovery: () => void;
+  },
+) {
   const { t, lang } = props;
   const [params, set] = useSearchParams();
   const category = params.get('category') || '';
   const sort = params.get('sort') || 'relevance';
-  const q = (params.get('q') || '').trim().toLocaleLowerCase();
-  const list = useCatalog(category, sort);
+  const q = (params.get('q') || '').trim();
+  const list = useCatalog(category, sort, q);
   const cats = useCategories();
-  const items = list.data?.filter(
-    (i) =>
-      (!props.favorites || props.saved.includes(i.id)) &&
-      (i.title + ' ' + i.location).toLocaleLowerCase().includes(q),
+  const activeSearch = category || q ? undefined : props.discovery;
+  const previewAlternatives = activeSearch?.catalog_preview_alternatives ?? [];
+  const similar = activeSearch?.similar_matches ?? [];
+  const previewSimilar = activeSearch?.catalog_preview_similar ?? [];
+  const hasPreviews = !!(
+    activeSearch?.catalog_previews?.length ||
+    previewAlternatives.length ||
+    previewSimilar.length
   );
+  const items = activeSearch?.exact_matches ?? list.data;
+  const count = (items?.length ?? 0) + similar.length;
   function change(k: string, v: string) {
+    props.resetDiscovery();
     const next = new URLSearchParams(params);
     if (v) next.set(k, v);
     else next.delete(k);
@@ -48,47 +115,47 @@ export function Catalog(props: PageProps & { favorites?: boolean }) {
   const isFiltered = Boolean(category || q);
   return (
     <section className="catalog">
-      {props.favorites ? (
-        <div>
-          <h1>{isSk ? 'Obľúbené' : 'Favorites'}</h1>
-          <small>{t.saved}</small>
-        </div>
-      ) : (
-        <header className="hero">
-          <h1>
-            {isSk ? 'Tvoje prianie.' : 'Your wish.'}
-            <br />
-            {isSk ? 'AI nájde to pravé.' : 'AI finds the right match.'}
-          </h1>
-          <div className="hero-controls">
-            <div className="sort-tabs" role="group" aria-label={t.sort}>
-              {sorts.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={sort === value}
-                  onClick={() => change('sort', value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {items && (
-              <span className="count" aria-live="polite">
-                {items.length}{' '}
-                {isSk
-                  ? items.length === 1
-                    ? 'ponuka'
-                    : items.length >= 2 && items.length <= 4
-                      ? 'ponuky'
-                      : 'ponúk'
-                  : items.length === 1
-                    ? 'listing'
-                    : 'listings'}
-              </span>
-            )}
+      <header className="hero">
+        <h1 hidden={!!activeSearch}>
+          {isSk ? 'Tvoje prianie.' : 'Your wish.'}
+          <br />
+          {isSk ? 'AI nájde to pravé.' : 'AI finds the right match.'}
+        </h1>
+        <div className="hero-controls">
+          <div className="sort-tabs" role="group" aria-label={t.sort}>
+            {sorts.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={sort === value}
+                onClick={() => change('sort', value)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-        </header>
+          {items && (
+            <span className="count" aria-live="polite">
+              {count}{' '}
+              {isSk
+                ? count === 1
+                  ? 'ponuka'
+                  : count >= 2 && count <= 4
+                    ? 'ponuky'
+                    : 'ponúk'
+                : count === 1
+                  ? 'listing'
+                  : 'listings'}
+            </span>
+          )}
+        </div>
+      </header>
+      {activeSearch && activeSearch.exact_matches.length >= 2 && (
+        <ListingComparison
+          key={activeSearch.session_id + ':' + activeSearch.version}
+          listings={activeSearch.exact_matches}
+          locale={lang}
+        />
       )}
       {isFiltered && (
         <div className="active-filters">
@@ -107,21 +174,129 @@ export function Catalog(props: PageProps & { favorites?: boolean }) {
         </div>
       )}
       <div>
-        {list.isPending ? (
+        {!activeSearch && list.isPending ? (
           <p role="status">{t.loading}</p>
-        ) : list.isError ? (
+        ) : !activeSearch && list.isError ? (
           <Failure t={t} retry={() => void list.refetch()} />
         ) : items?.length ? (
-          <div className="grid">
-            {items.map((i) => (
-              <Card key={i.id} item={i} {...props} />
-            ))}
-          </div>
-        ) : (
+          <>
+            {activeSearch?.visual_search && (
+              <h2>{isSk ? 'Presné zhody modelu' : 'Exact model matches'}</h2>
+            )}
+            <div className="grid">
+              {items.map((i) => (
+                <Card
+                  key={i.id}
+                  item={i}
+                  verifiedFacts={!!activeSearch}
+                  {...props}
+                />
+              ))}
+            </div>
+          </>
+        ) : similar.length ? null : (
           <p>
-            {t.empty} · <Link to="/">{t.clear}</Link>
+            {hasPreviews
+              ? isSk
+                ? 'Žiadne zodpovedajúce ponuky na predaj'
+                : 'No matching listings for sale'
+              : t.empty}{' '}
+            ·{' '}
+            <Link to="/" onClick={props.resetDiscovery}>
+              {t.clear}
+            </Link>
           </p>
         )}
+        {similar.length > 0 && (
+          <section aria-labelledby="similar-listings-heading">
+            <h2 id="similar-listings-heading">
+              {isSk ? 'Podobné ponuky' : 'Similar listings'}
+            </h2>
+            <div className="grid">
+              {similar.map((item) => (
+                <Card key={item.id} item={item} verifiedFacts {...props} />
+              ))}
+            </div>
+          </section>
+        )}
+        {activeSearch?.alternatives.length ? (
+          <section aria-label={isSk ? 'Alternatívy' : 'Alternatives'}>
+            <h2>
+              {isSk
+                ? 'Alternatívy mimo filtrov'
+                : 'Alternatives outside your filters'}
+            </h2>
+            <div className="grid">
+              {activeSearch.alternatives.map(
+                ({ listing, unmet_constraints }) => (
+                  <div key={listing.id}>
+                    <Card item={listing} {...props} />
+                    {unmet_constraints.length > 0 && (
+                      <p>
+                        {(isSk ? 'Nespĺňa ' : 'Does not match ') +
+                          unmet_constraints
+                            .map((reason) => constraintLabel(reason, isSk))
+                            .join(', ')}
+                      </p>
+                    )}
+                  </div>
+                ),
+              )}
+            </div>
+          </section>
+        ) : null}
+        {activeSearch && hasPreviews ? (
+          <section aria-labelledby="catalog-preview-heading">
+            <h2 id="catalog-preview-heading">
+              {isSk ? 'Ukážky z katalógu Alpha' : 'Alpha catalog examples'}
+            </h2>
+            <p>
+              {isSk
+                ? 'Tieto ukážkové položky nie sú na predaj.'
+                : 'These sample items are unavailable for purchase.'}
+            </p>
+            <div className="grid">
+              {activeSearch.catalog_previews?.map((item) => (
+                <div key={item.id}>
+                  <Card item={item} {...props} />
+                  {activeSearch.visual_search && (
+                    <p>{isSk ? 'Presná zhoda modelu' : 'Exact model match'}</p>
+                  )}
+                </div>
+              ))}
+              {previewSimilar.map((item) => (
+                <div key={item.id}>
+                  <Card item={item} {...props} />
+                  <p>{isSk ? 'Podobný produkt' : 'Similar product'}</p>
+                </div>
+              ))}
+              {previewAlternatives.map(({ listing, unmet_constraints }) => {
+                const max = activeSearch.criteria.max_cents;
+                const overBudget =
+                  unmet_constraints.includes('max_cents') && max != null;
+                return (
+                  <div key={listing.id}>
+                    <Card item={listing} {...props} />
+                    {overBudget && (
+                      <p>
+                        {isSk ? 'Nad rozpočet ' : 'Above your budget of '}
+                        {price(max, props.lang)}
+                      </p>
+                    )}
+                    {unmet_constraints
+                      .filter((reason) => !overBudget || reason !== 'max_cents')
+                      .map((reason) => (
+                        <p key={reason}>
+                          {(isSk ? 'Nespĺňa ' : 'Does not match ') +
+                            constraintLabel(reason, isSk)}
+                        </p>
+                      ))}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
       </div>
     </section>
   );

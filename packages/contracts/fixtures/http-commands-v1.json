@@ -275,6 +275,17 @@
     "listing_id": "30000000-0000-4000-8000-000000000001",
     "user_id": "30000000-0000-4000-8000-000000000001"
   },
+  "updatePrivateProfile": {
+    "username": "alpha_buyer",
+    "first_name": "Alpha",
+    "last_name": "Buyer",
+    "phone": "",
+    "country": "Slovakia",
+    "city": "",
+    "shipping_address": "",
+    "postal_code": "",
+    "revision": 1
+  },
   "applyModerationDecision": {
     "decision_id": "30000000-0000-4000-8000-000000000001",
     "revision_id": "30000000-0000-4000-8000-000000000001",

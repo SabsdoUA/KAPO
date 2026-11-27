@@ -1,0 +1,114 @@
+import { Fragment, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import type { SearchHistoryTurn } from '../../app/api/generated';
+import type { Locale } from '../../locales';
+import { CriteriaSummary } from '../searches/MySearchesPage';
+
+export function SearchTranscript({
+  turns,
+  locale,
+  pending,
+  error,
+  unavailable,
+  onRetry,
+  showHistoryLink,
+}: {
+  turns: SearchHistoryTurn[];
+  locale: Locale;
+  pending: boolean;
+  error: string | undefined;
+  unavailable: boolean;
+  onRetry: () => void;
+  showHistoryLink: boolean;
+}) {
+  const sk = locale === 'sk';
+  const scroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [turns.length]);
+  return (
+    <div
+      ref={scroll}
+      className="history-thread"
+      aria-label={sk ? 'Konverzácia' : 'Conversation'}
+    >
+      {showHistoryLink && (
+        <Link to="/saved-searches">
+          {sk ? 'Späť do histórie' : 'Back to history'}
+        </Link>
+      )}
+      {pending && !turns.length && (
+        <p role="status">
+          {sk ? 'Načítava sa konverzácia…' : 'Loading conversation…'}
+        </p>
+      )}
+      {error && !turns.length && (
+        <p role="alert">
+          {error === 'SEARCH_NOT_FOUND' || error === 'AUTHENTICATION_REQUIRED'
+            ? sk
+              ? 'Konverzácia nie je dostupná.'
+              : 'This conversation is unavailable.'
+            : sk
+              ? 'Konverzáciu sa nepodarilo načítať.'
+              : 'Could not load this conversation.'}
+          {error === 'SEARCH_UNAVAILABLE' && (
+            <button type="button" onClick={onRetry}>
+              {sk ? 'Skúsiť znova' : 'Try again'}
+            </button>
+          )}
+        </p>
+      )}
+      <ol>
+        {turns.map(({ id, message, reply }) => (
+          <Fragment key={id}>
+            <li className="history-user">
+              <strong>{sk ? 'Ty' : 'You'}</strong>
+              <p>{message}</p>
+            </li>
+            <li>
+              <strong>KAPO AI</strong>
+              {reply.clarification ? (
+                <p>{reply.clarification}</p>
+              ) : (
+                <>
+                  <p>
+                    {sk ? 'Zodpovedajúce ponuky' : 'Matching listings'} ·{' '}
+                    {reply.match_count}
+                  </p>
+                  {reply.alternative_count > 0 && (
+                    <p>
+                      {sk ? 'Alternatívy' : 'Alternatives'} ·{' '}
+                      {reply.alternative_count}
+                    </p>
+                  )}
+                  {reply.preview_count > 0 && (
+                    <p>
+                      {sk ? 'Ukážky z katalógu' : 'Catalog examples'} ·{' '}
+                      {reply.preview_count}
+                    </p>
+                  )}
+                  <details>
+                    <summary>
+                      {sk ? 'Podmienky vyhľadávania' : 'Search criteria'}
+                    </summary>
+                    <CriteriaSummary
+                      criteria={reply.criteria}
+                      locale={locale}
+                    />
+                  </details>
+                </>
+              )}
+            </li>
+          </Fragment>
+        ))}
+      </ol>
+      {unavailable && (
+        <p role="status">
+          {sk
+            ? 'Aktuálne ponuky sa nepodarilo načítať.'
+            : 'Could not load current listings.'}
+        </p>
+      )}
+    </div>
+  );
+}

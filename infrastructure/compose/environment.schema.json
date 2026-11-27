@@ -256,6 +256,39 @@
     "AI_MODEL": {
       "type": "string"
     },
+    "MODERATION_OLLAMA_URL": {
+      "type": "string",
+      "pattern": "^http://(localhost|127[.]0[.]0[.]1|host[.]docker[.]internal|ollama)(:[0-9]{1,5})?/?$"
+    },
+    "MODERATION_OLLAMA_MODEL": {
+      "type": "string"
+    },
+    "KAPO_OLLAMA_KEEP_RESIDENT": {
+      "enum": ["0", "1"]
+    },
+    "AI_SEARCH_OLLAMA_URL": {
+      "type": "string",
+      "pattern": "^http://(localhost|127[.]0[.]0[.]1|host[.]docker[.]internal|ollama|kapo-local-ollama)(:[0-9]{1,5})?/?$"
+    },
+    "AI_SEARCH_OLLAMA_MODEL": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_./:-]{0,160}$"
+    },
+    "AI_SEARCH_EMBEDDING_MODEL": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_./:-]{0,160}$"
+    },
+    "AI_SEARCH_VISION_MODEL": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_./:-]{0,160}$"
+    },
+    "AI_SEARCH_VISION_MODE": {
+      "enum": ["structured", "caption"]
+    },
+    "AI_SEARCH_LISTING_MODEL": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_./:-]{0,160}$"
+    },
     "AI_DAILY_BUDGET_CENTS": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)$"

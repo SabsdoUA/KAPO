@@ -1,8 +1,12 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, NavLink, useMatch } from 'react-router-dom';
+import { Avatar, type Account } from './ProfilePage';
 import { authPaths } from './AuthPage';
+import { accountCsrf } from './api/accounts';
+import { SearchComposer } from '../features/search/SearchComposer';
 
-export type Lang = 'sk' | 'en';
+export type { Locale as Lang } from '../locales';
+import type { Locale as Lang } from '../locales';
 export function Icon({ name }: { name: string }) {
   return <img className="chrome-icon" src={'/alpha/' + name + '.svg'} alt="" />;
 }
@@ -21,7 +25,7 @@ const navGroups = [
     'Saved',
     [
       ['Obľúbené', 'Favorites', 'f3a20', '/favorites'],
-      ['Moje vyhľadávania', 'My searches', 'bd96b'],
+      ['Moje vyhľadávania', 'My searches', 'bd96b', '/saved-searches'],
     ],
   ],
   [
@@ -30,7 +34,7 @@ const navGroups = [
     [
       ['Prehľad účtu', 'Account overview', '61845'],
       ['Správy', 'Messages', '6549d'],
-      ['Moje inzeráty', 'My listings', '22487'],
+      ['Moje inzeráty', 'My listings', '22487', '/my-listings'],
       ['Moje nákupy', 'My purchases', 'e2e76'],
     ],
   ],
@@ -45,18 +49,23 @@ const navGroups = [
 ] as const;
 
 export function Sidebar({
+  account,
   lang,
   light,
   setLang,
   setLight,
+  createListing,
   unavailable,
 }: {
+  account: Account | null;
   lang: Lang;
   light: boolean;
   setLang: (value: Lang) => void;
   setLight: (value: boolean) => void;
+  createListing: () => void;
   unavailable: (label: string) => void;
 }) {
+  const menu = useRef<HTMLDetailsElement>(null);
   const sk = lang === 'sk';
   const sell = sk ? 'Predať predmet' : 'Sell an item';
   const signIn = sk ? 'Prihlásiť sa' : 'Sign in';
@@ -65,24 +74,31 @@ export function Sidebar({
       <Link className="brand" aria-label="KAPO" to="/">
         kapo.
       </Link>
-      <Link to="/sell" className="sell">
+      <button type="button" className="sell" onClick={createListing}>
         <Icon name="85e69" />
         {sell}
-      </Link>
+      </button>
       <nav aria-label={sk ? 'Hlavné menu' : 'Main menu'}>
         {navGroups.map(([slovak, english, entries]) => (
           <div className="nav-group" key={english}>
             {english && <p>{sk ? slovak : english}</p>}
             {entries.map(([skLabel, enLabel, icon, route]) => {
               const label = sk ? skLabel : enLabel;
+              const destination =
+                route ??
+                (account && enLabel === 'Account overview'
+                  ? '/profile'
+                  : account && enLabel === 'Settings'
+                    ? '/account/settings'
+                    : undefined);
               const content = (
                 <>
                   <Icon name={icon} />
                   {label}
                 </>
               );
-              return route ? (
-                <NavLink key={enLabel} to={route}>
+              return destination ? (
+                <NavLink key={enLabel} to={destination}>
                   {content}
                 </NavLink>
               ) : (
@@ -139,10 +155,70 @@ export function Sidebar({
             {sk ? 'Svetlá' : 'Light'}
           </button>
         </div>
-        <Link to={authPaths.login} className="sign-in">
-          <Icon name="bd66d" />
-          {signIn}
-        </Link>
+        {account ? (
+          <details
+            className="account-menu"
+            ref={menu}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget))
+                e.currentTarget.open = false;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && menu.current) {
+                menu.current.open = false;
+                menu.current.querySelector('summary')?.focus();
+              }
+            }}
+          >
+            <summary>
+              <Avatar account={account} />
+              <strong>{account.username}</strong>
+            </summary>
+            <div className="account-links">
+              <Link
+                to="/profile"
+                onClick={() => {
+                  if (menu.current) menu.current.open = false;
+                }}
+              >
+                {sk ? 'Môj profil' : 'My profile'}
+              </Link>
+              <Link
+                to="/account/settings"
+                onClick={() => {
+                  if (menu.current) menu.current.open = false;
+                }}
+              >
+                {sk ? 'Nastavenia účtu' : 'Account settings'}
+              </Link>
+              <button
+                onClick={async () => {
+                  try {
+                    const result = await fetch('/api/v1/auth/logout', {
+                      method: 'POST',
+                      headers: { 'X-CSRF-Token': accountCsrf() },
+                    });
+                    if (!result.ok) throw new Error();
+                    window.location.assign('/');
+                  } catch {
+                    window.alert(
+                      sk
+                        ? 'Odhlásenie zlyhalo. Skús znova.'
+                        : 'Sign-out failed. Please retry.',
+                    );
+                  }
+                }}
+              >
+                {sk ? 'Odhlásiť sa' : 'Sign out'}
+              </button>
+            </div>
+          </details>
+        ) : (
+          <Link to={authPaths.login} className="sign-in">
+            <Icon name="bd66d" />
+            {signIn}
+          </Link>
+        )}
       </footer>
     </aside>
   );
@@ -151,10 +227,10 @@ export function Sidebar({
 const actions = [
   [
     'd583c',
-    'Nájsť produkt',
-    'Opíš, čo hľadáš. Nájdeme to spolu.',
-    'Find a product',
-    'Describe what you’re looking for.',
+    'Prehliadať produkty',
+    'Pozri si dostupné ponuky.',
+    'Browse products',
+    'Explore available listings.',
   ],
   [
     'cc87f',
@@ -172,46 +248,78 @@ const actions = [
   ],
   [
     'b87d6',
-    'Vyjednať cenu',
-    'Pomôžem ti navrhnúť lepšiu cenu.',
-    'Negotiate a price',
-    'Get help proposing a better price.',
+    'Pozrieť nové ponuky',
+    'Objav najnovšie inzeráty.',
+    'See new listings',
+    'Discover the latest listings.',
   ],
 ] as const;
+
+const historyActionIcons = [
+  'history-find',
+  'history-watch',
+  'history-sell',
+  'history-offer',
+];
 
 export function Assistant({
   lang,
   query,
   search,
-  unavailable,
+  createListing,
+  reset,
+  pending,
+  feedback,
+  composer,
+  historyScreen,
+  transcript,
+  activeConversation,
 }: {
   lang: Lang;
   query: string;
-  search: (value: string) => void;
-  unavailable: (label: string) => void;
+  search: (value: string, photos?: File[]) => void;
+  createListing: () => void;
+  reset: () => void;
+  pending: boolean;
+  feedback: React.ReactNode;
+  composer: RefObject<HTMLTextAreaElement | null>;
+  historyScreen: boolean;
+  transcript?: ReactNode;
+  activeConversation: boolean;
 }) {
   const sk = lang === 'sk';
   const [term, setTerm] = useState(query);
-  const input = useRef<HTMLInputElement>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [composerVersion, setComposerVersion] = useState(0);
+  const hideSuggestions =
+    !!term || photos.length > 0 || activeConversation || pending;
+  const input = composer;
   const isCategories = useMatch('/categories') !== null;
   const isHome = useMatch('/') !== null;
   const isListing = useMatch('/listings/:id') !== null;
   const showDiscoveryGreeting = isHome || isCategories || isListing;
-  const mascot = isListing
-    ? 'b912b.png'
-    : isCategories
-      ? 'b009e.png'
-      : '43f1b.webp';
-  const greeting = showDiscoveryGreeting
+  const mascot = historyScreen
+    ? 'history-mascot.png'
+    : isListing
+      ? 'b912b.png'
+      : isCategories
+        ? 'b009e.png'
+        : '43f1b.webp';
+  const greeting = historyScreen
     ? sk
-      ? ['Čo dnes', 'objavíme?']
-      : ['What shall we', 'discover today?']
-    : sk
-      ? ['Ahoj! Môžem ti', 'pomôcť?']
-      : ['Hi! Can I', 'help?'];
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    search(term);
+      ? ['Pokračujeme', 'v hľadaní?']
+      : ['Continue', 'searching?']
+    : showDiscoveryGreeting
+      ? sk
+        ? ['Čo dnes', 'objavíme?']
+        : ['What shall we', 'discover today?']
+      : sk
+        ? ['Ahoj! Môžem ti', 'pomôcť?']
+        : ['Hi! Can I', 'help?'];
+  function submit(value = term, images = photos) {
+    search(value, images);
+    setTerm('');
+    setPhotos([]);
   }
   return (
     <aside className="assistant" aria-label="KAPO AI">
@@ -232,8 +340,10 @@ export function Assistant({
           aria-label={sk ? 'Nové vyhľadávanie' : 'New search'}
           onClick={() => {
             setTerm('');
-            search('');
-            input.current?.focus();
+            setPhotos([]);
+            setComposerVersion((version) => version + 1);
+            reset();
+            requestAnimationFrame(() => input.current?.focus());
           }}
         >
           <Icon name="f7e17" />
@@ -247,60 +357,105 @@ export function Assistant({
           <span>{greeting[1]}</span>
         </p>
       </div>
-      <div className="assistant-content">
-        <h2>{sk ? 'S čím ti pomôžem?' : 'How can I help?'}</h2>
-        <div className="quick-actions">
-          {actions.map(([icon, title, desc, titleEn, descEn], index) => (
-            <button
-              type="button"
-              key={icon}
-              onClick={() =>
-                index === 0
-                  ? input.current?.focus()
-                  : unavailable(sk ? title : titleEn)
-              }
-            >
-              <Icon name={icon} />
-              <strong>{sk ? title : titleEn}</strong>
-              <small>{sk ? desc : descEn}</small>
-            </button>
-          ))}
+      <div
+        className="assistant-welcome"
+        data-hidden={hideSuggestions || undefined}
+        inert={hideSuggestions}
+      >
+        <div className="assistant-welcome-body">
+          <div className="assistant-content">
+            <h2>{sk ? 'S čím ti pomôžem?' : 'How can I help?'}</h2>
+            <div className="quick-actions">
+              {actions.map(([icon, title, desc, titleEn, descEn], index) =>
+                index === 1 ? (
+                  <Link key={icon} to="/saved-searches/alerts">
+                    <Icon name={historyActionIcons[index] ?? icon} />
+                    <strong>{sk ? title : titleEn}</strong>
+                    <small>{sk ? desc : descEn}</small>
+                  </Link>
+                ) : index === 2 ? (
+                  <button key={icon} type="button" onClick={createListing}>
+                    <Icon
+                      name={
+                        historyScreen
+                          ? (historyActionIcons[index] ?? icon)
+                          : icon
+                      }
+                    />
+                    <strong>{sk ? title : titleEn}</strong>
+                    <small>{sk ? desc : descEn}</small>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    key={icon}
+                    disabled={pending}
+                    onClick={() =>
+                      submit(
+                        index === 0
+                          ? sk
+                            ? 'Všetky ponuky'
+                            : 'All listings'
+                          : sk
+                            ? 'Najnovšie'
+                            : 'Newest',
+                      )
+                    }
+                  >
+                    <Icon
+                      name={
+                        historyScreen
+                          ? (historyActionIcons[index] ?? icon)
+                          : icon
+                      }
+                    />
+                    <strong>{sk ? title : titleEn}</strong>
+                    <small>{sk ? desc : descEn}</small>
+                  </button>
+                ),
+              )}
+            </div>
+            {historyScreen && (
+              <button
+                className="history-example"
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  const example = sk
+                    ? 'Hľadám PS5 do 350 €'
+                    : 'Looking for a PS5 up to €350';
+                  submit(example);
+                }}
+              >
+                {sk ? 'Hľadám PS5 do 350 €' : 'Looking for a PS5 up to €350'}
+                <img src="/alpha/history-example.svg" alt="" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
+      {transcript}
       <footer className="assistant-footer">
-        <form onSubmit={submit}>
-          <button
-            type="button"
-            className="attach"
-            aria-label={sk ? 'Pripojiť obrázok' : 'Attach image'}
-            onClick={() =>
-              unavailable(sk ? 'Vyhľadávanie obrázkom' : 'Image search')
-            }
-          >
-            <Icon name="f7f5d" />
-          </button>
-          <input
-            ref={input}
-            type="search"
-            aria-label={sk ? 'Hľadať v katalógu' : 'Search catalog'}
-            placeholder={
-              sk ? 'Napíš, čo hľadáš...' : 'Type what you’re looking for…'
-            }
-            value={term}
-            onChange={(event) => setTerm(event.target.value)}
-          />
-          <button
-            type="submit"
-            className="send"
-            aria-label={sk ? 'Hľadať' : 'Search'}
-          >
-            <Icon name="c6834" />
-          </button>
-        </form>
+        {feedback}
+        <SearchComposer
+          key={composerVersion}
+          locale={lang}
+          input={input}
+          term={term}
+          setTerm={setTerm}
+          photos={photos}
+          setPhotos={setPhotos}
+          pending={pending}
+          send={() => submit()}
+        />
         <small>
-          {sk
-            ? 'V Alpha je dostupné vyhľadávanie v katalógu.'
-            : 'Catalog search is available in Alpha.'}
+          {historyScreen
+            ? sk
+              ? 'AI môže robiť chyby. Over si dôležité údaje.'
+              : 'AI can make mistakes. Check important details.'
+            : sk
+              ? 'Môžeš doplniť požiadavky v ďalšej správe.'
+              : 'Refine your search in a follow-up message.'}
         </small>
       </footer>
     </aside>

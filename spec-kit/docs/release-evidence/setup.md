@@ -1,5 +1,7 @@
 # Setup evidence — 2026-11-07
 
+Historical setup checkpoint. Statements such as “no domain owner is activated yet” describe this earlier date. Current services, commands and audit evidence are in [architecture](../architecture.md), [local development](../local-development.md) and [the technical audit](technical-audit-2026-11-21.md).
+
 Completed tasks: T001–T010. Remaining tasks retain unchecked markers.
 
 - Frontend strict typecheck and production build passed on Node 24.22.2.

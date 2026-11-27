@@ -32,7 +32,12 @@ jobs:
         if: always()
         with:
           name: validation
-          path: artifacts/
+          path: |
+            artifacts/static/result.json
+            artifacts/unit/result.json
+            artifacts/unit/junit.xml
+            artifacts/contract/result.json
+            artifacts/contract/junit.xml
   requested-suite:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -49,15 +54,22 @@ jobs:
       - name: Bootstrap local dependencies
         if: inputs.suite != 'unit' && inputs.suite != 'contract'
         shell: pwsh
-        run: ./scripts/dev/bootstrap.ps1 -Profile full -Providers fake
+        run: ./scripts/dev/bootstrap.ps1 -Profile full -Providers fake -Supply
+      - name: Install browser for the requested E2E suite
+        if: inputs.suite == 'e2e'
+        run: node frontend/node_modules/@playwright/test/cli.js install --with-deps chromium
       - name: Run explicitly selected suite
         shell: pwsh
         env:
           REQUESTED_SUITE: ${{ inputs.suite }}
+          KAPO_E2E_LIVE_IDENTITY: '1'
+          KAPO_E2E_LIVE_SUPPLY: '1'
         run: ./scripts/test/check.ps1 -Suite $env:REQUESTED_SUITE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: requested-validation
-          path: artifacts/
+          path: |
+            artifacts/${{ inputs.suite }}/result.json
+            artifacts/${{ inputs.suite }}/junit.xml
 # Missing suites fail. Provider/release approval is never inferred by this workflow.

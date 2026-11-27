@@ -1,0 +1,14 @@
+{
+  "scenarios": {
+    "kapo-mvp": {
+      "services": [
+        {
+          "name": "marketplace",
+          "profiles": ["alpha", "full"],
+          "command": "seed_catalog",
+          "fixture": "backend/marketplace/kapo/fixtures/alpha_catalog.json"
+        }
+      ]
+    }
+  }
+}

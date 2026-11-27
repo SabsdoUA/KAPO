@@ -35,7 +35,7 @@ try {
         Run $python @('-m','pip_audit','-r','infrastructure/docker/requirements.lock','--require-hashes')
         Push-Location frontend
         try {
-            foreach ($step in @('api:check','lint','format:check','typecheck','build')) { Run $npm @('run',$step) }
+            foreach ($step in @('api:check','lint','format:check','typecheck','test','build')) { Run $npm @('run',$step) }
             Run $npm @('audit','--audit-level=moderate')
         } finally { Pop-Location }
     } elseif ($Suite -in @('unit','contract','integration','recovery')) {
@@ -43,7 +43,18 @@ try {
         $tests = @(Get-ChildItem "tests/$Suite" -Filter 'test_*.py' -Recurse -File -ErrorAction SilentlyContinue)
         if ($tests.Count -eq 0) { throw "Suite $Suite has no implemented tests." }
         Run 'uv' @('--cache-dir','artifacts/cache/uv','sync','--only-group','dev','--locked')
-        Run $python @('-m','pytest',"tests/$Suite",'--junitxml',"$artifactDir/junit.xml")
+        $oldMailpit = [Environment]::GetEnvironmentVariable('KAPO_TEST_MAILPIT')
+        $oldSupply = [Environment]::GetEnvironmentVariable('KAPO_TEST_SUPPLY')
+        try {
+            if ($Suite -eq 'integration') {
+                $env:KAPO_TEST_MAILPIT = '1'
+                $env:KAPO_TEST_SUPPLY = '1'
+            }
+            Run $python @('-m','pytest',"tests/$Suite",'--junitxml',"$artifactDir/junit.xml")
+        } finally {
+            [Environment]::SetEnvironmentVariable('KAPO_TEST_MAILPIT', $oldMailpit)
+            [Environment]::SetEnvironmentVariable('KAPO_TEST_SUPPLY', $oldSupply)
+        }
     } elseif ($Suite -eq 'e2e') {
         $tests = @(Get-ChildItem tests/e2e -Filter '*.spec.ts' -Recurse -File)
         if ($tests.Count -eq 0) { throw 'Suite e2e has no implemented tests.' }

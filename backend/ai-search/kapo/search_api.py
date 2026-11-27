@@ -1,0 +1,375 @@
+"""Contract-bound conversational catalog endpoints."""
+
+import logging
+from datetime import timedelta
+from uuid import UUID
+
+from django.conf import settings
+from django.db import connection
+from django.http import JsonResponse
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from kapo_support.http import ApiProblem, require_version
+from kapo_support.private_api import caller, json_body
+
+from .conversations import _owned_session, compare_listings, refine
+from .identity import authorize
+from .limits import (
+    GUEST_COOKIE_AGE,
+    QuotaPolicy,
+    charge_session_request,
+    guest_identity,
+    issue_guest_cookie,
+    reconcile_abandoned,
+    reserve,
+    settle,
+)
+from .marketplace import inventory, summaries
+from .models import SearchSession
+from .models.usage import AccountUsage, GuestUsage, SignalSource
+from .providers.offline import FallbackSearch, OfflineSearch
+from .providers.ollama import PROMPT_VERSION, Ollama
+from .recommendations import recommend, record_signal
+from .visual_search import analyze_photos, photo_fields
+
+COOKIE = "__Host-kapo_search_guest"
+LOGGER = logging.getLogger(__name__)
+
+
+def _policy():
+    return QuotaPolicy(
+        daily_budget_micros=0,
+        guest_turns=settings.AI_SEARCH_GUEST_TURNS,
+        account_turns=settings.AI_SEARCH_ACCOUNT_TURNS,
+        network_attempts=settings.AI_SEARCH_NETWORK_ATTEMPTS,
+    )
+
+
+def _usage(actor, guest_hash):
+    now = timezone.now()
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    policy = _policy()
+    if actor is None:
+        row = GuestUsage.objects.filter(guest_hash=guest_hash, window_start=day).first()
+        limit = policy.guest_turns
+    else:
+        row = AccountUsage.objects.filter(user_id=actor, window_start=day).first()
+        limit = policy.account_turns
+    if row:
+        limit -= row.successful_turns + row.pending_slots
+    return {"remaining": max(0, limit), "reset_at": (day + timedelta(days=1)).isoformat()}
+
+
+def _criteria(criteria):
+    return {
+        "condition": criteria.condition_set,
+        "fulfillment": [
+            mode if getattr(criteria, mode) else "no_" + mode
+            for mode in ("shipping", "pickup")
+            if getattr(criteria, mode) is not None
+        ],
+        "attributes": criteria.validated_attributes,
+        "sort": criteria.sort,
+        **{
+            name: value
+            for name, value in {
+                "category_id": str(criteria.category) if criteria.category else None,
+                "min_cents": criteria.price_min_cents,
+                "max_cents": criteria.price_max_cents,
+                "brand": criteria.brand,
+                "color": criteria.color,
+                "geography": criteria.geography,
+            }.items()
+            if value not in (None, "")
+        },
+    }
+
+
+def _guest(request, actor, *, create=False):
+    if actor is not None:
+        return None, None
+    cookie = request.COOKIES.get(COOKIE, "")
+    try:
+        return guest_identity(cookie, settings.SECRET_KEY), None
+    except ApiProblem:
+        if not create:
+            raise
+    issued = issue_guest_cookie(settings.SECRET_KEY)
+    return guest_identity(issued, settings.SECRET_KEY), issued
+
+
+def _models():
+    fallback = OfflineSearch()
+    model_name = settings.AI_SEARCH_OLLAMA_MODEL or settings.AI_SEARCH_EMBEDDING_MODEL
+    if not model_name:
+        return fallback, None
+    try:
+        primary = Ollama(settings.AI_SEARCH_OLLAMA_URL, model_name)
+    except ValueError:
+        LOGGER.error("Local model configuration is invalid.")
+        return fallback, None
+    interpreter = FallbackSearch(primary, fallback) if settings.AI_SEARCH_OLLAMA_MODEL else fallback
+    return interpreter, primary
+
+
+def _session(request, ctx):
+    data = json_body(request, required={"locale"})
+    if data["locale"] not in ("sk", "en"):
+        raise ApiProblem(422, "INVALID_LOCALE", "Choose Slovak or English.")
+    guest_hash, issued = _guest(request, ctx.actor, create=True)
+    session = SearchSession.objects.create(
+        owner_user_id=ctx.actor,
+        guest_session_hash=guest_hash,
+        locale=data["locale"],
+        expires_at=timezone.now() + timedelta(days=1),
+    )
+    response = JsonResponse(
+        {"session_id": str(session.pk), "version": 0, "usage": _usage(ctx.actor, guest_hash)},
+        status=201,
+    )
+    if issued:
+        response.set_cookie(
+            COOKIE,
+            issued,
+            secure=True,
+            httponly=True,
+            samesite="Lax",
+            max_age=GUEST_COOKIE_AGE,
+        )
+    return response
+
+
+def _turn(request, ctx, session_id):
+    photos = []
+    if request.content_type == "multipart/form-data":
+        data, photos = photo_fields(request)
+    else:
+        data = json_body(request, required={"message"}, optional={"active_listing_id"})
+    message = data["message"]
+    if not isinstance(message, str) or len(message) > 500 or (not message.strip() and not photos):
+        raise ApiProblem(422, "INVALID_SEARCH_MESSAGE", "Enter a search of up to 500 characters.")
+    guest_hash, _ = _guest(request, ctx.actor)
+    session = _owned_session(session_id, ctx.actor, guest_hash)
+    require_version(request.headers.get("If-Match"), session.criteria_version)
+    try:
+        active = UUID(data["active_listing_id"]) if "active_listing_id" in data else None
+    except (TypeError, ValueError, AttributeError):
+        raise ApiProblem(422, "INVALID_LISTING_ID", "Choose a valid listing.") from None
+    reconcile_abandoned()
+    reservation = reserve(
+        policy=_policy(),
+        network_ip="",
+        client_scope=ctx.client_scope,
+        key=settings.SECRET_KEY,
+        cost_ceiling_micros=0,
+        guest_hash=guest_hash,
+        user_id=ctx.actor,
+        deadline_seconds=125 if photos else 45,
+    )
+    succeeded = False
+    try:
+        versions, categories = inventory()
+        preview_versions, preview_categories = inventory(previews=True)
+        categories = preview_categories | categories
+        visual_facts = analyze_photos(photos, categories) if photos else None
+        model, ollama = _models()
+        model_version = settings.AI_SEARCH_EMBEDDING_MODEL
+
+        def embed(query):
+            if ollama is not None and model_version and connection.vendor == "postgresql":
+                return ollama.embed(query, model_version)
+            return None
+
+        cards = {}
+
+        def validate(result):
+            cards.update(result_cards(result, versions, preview_versions))
+            return {
+                **turn_reply(session.locale, result, cards),
+                "source_versions": {
+                    **{item["id"]: item["version"] for item in cards["exact_matches"]},
+                    **{item["id"]: item["version"] for item in cards["catalog_previews"]},
+                    **{
+                        item["id"]: item["version"]
+                        for item in (
+                            cards.get("similar_matches", [])
+                            + cards.get("catalog_preview_similar", [])
+                        )
+                    },
+                    **{
+                        item["listing"]["id"]: item["listing"]["version"]
+                        for item in (cards["alternatives"] + cards["catalog_preview_alternatives"])
+                    },
+                },
+            }
+
+        result = refine(
+            session_id,
+            user_id=ctx.actor,
+            guest_hash=guest_hash,
+            if_match=request.headers.get("If-Match"),
+            message=message,
+            model=model,
+            category_rules=lambda pk: categories.get(str(pk), {}).get("attributes"),
+            active_listing_id=active,
+            categories=categories,
+            inventory_ids=versions.keys(),
+            preview_ids=preview_versions.keys(),
+            embed=embed,
+            model_version=model_version,
+            validate_results=validate,
+            personalize=(lambda: recommend(ctx.actor, authorize=authorize)) if ctx.actor else None,
+            visual_facts=visual_facts,
+        )
+        succeeded = not result.clarification
+    finally:
+        settle(reservation, succeeded=succeeded, actual_cost_micros=0)
+
+    if succeeded and ctx.actor and active in versions:
+        record_signal(
+            ctx.actor,
+            SignalSource.CONVERSATION,
+            active,
+            authorize=authorize,
+            expires_at=timezone.now() + timedelta(days=7),
+        )
+
+    LOGGER.info(
+        "search_turn prompt=%s clarification=%s matches=%d",
+        PROMPT_VERSION,
+        result.clarification,
+        len(cards["exact_matches"]),
+    )
+    body = result_body(session, result, cards)
+    if result.history_turn is not None:
+        body["history_turn"] = history_turn_data(result.history_turn)
+
+    return JsonResponse(body)
+
+
+def result_cards(result, versions, preview_versions):
+    ids = result.exact_listing_ids + tuple(pk for pk, _ in result.alternatives)
+    visible = {
+        pk: item for pk, item in summaries(ids).items() if versions.get(pk) == item["version"]
+    }
+    preview_ids = result.preview_listing_ids + tuple(pk for pk, _ in result.preview_alternatives)
+    examples = {
+        pk: item
+        for pk, item in summaries(preview_ids, previews=True).items()
+        if preview_versions.get(pk) == item["version"] and item["purchase_eligible"] is False
+    }
+    cards = {
+        "exact_matches": [visible[pk] for pk in result.exact_listing_ids if pk in visible],
+        "alternatives": []
+        if result.visual_search
+        else [
+            {"listing": visible[pk], "unmet_constraints": names}
+            for pk, names in result.alternatives
+            if pk in visible
+        ],
+        "catalog_previews": [examples[pk] for pk in result.preview_listing_ids if pk in examples],
+        "catalog_preview_alternatives": []
+        if result.visual_search
+        else [
+            {"listing": examples[pk], "unmet_constraints": names}
+            for pk, names in result.preview_alternatives
+            if pk in examples
+        ],
+    }
+    if result.visual_search:
+        cards["similar_matches"] = [visible[pk] for pk, _ in result.alternatives if pk in visible]
+        cards["catalog_preview_similar"] = [
+            examples[pk] for pk, _ in result.preview_alternatives if pk in examples
+        ]
+    return cards
+
+
+def turn_reply(locale, result, cards):
+    return {
+        "criteria": {
+            **_criteria(result.criteria),
+            **({"query": result.query} if result.query else {}),
+        },
+        "match_count": len(cards["exact_matches"]),
+        "alternative_count": len(cards["alternatives"]) + len(cards.get("similar_matches", [])),
+        "preview_count": len(cards["catalog_previews"])
+        + len(cards["catalog_preview_alternatives"])
+        + len(cards.get("catalog_preview_similar", [])),
+        **(
+            {
+                "clarification": (
+                    "Čo presne hľadáš? Skús názov, stav alebo cenový limit."
+                    if locale == "sk"
+                    else "What are you looking for? Try an item, condition, or budget."
+                )
+            }
+            if result.clarification
+            else {}
+        ),
+    }
+
+
+def result_body(session, result, cards):
+    reply = turn_reply(session.locale, result, cards)
+    return {
+        "session_id": str(session.pk),
+        "version": result.version,
+        "criteria": reply["criteria"],
+        **({"visual_search": True} if result.visual_search else {}),
+        **cards,
+        "usage": _usage(session.owner_user_id, session.guest_session_hash),
+        **({"clarification": reply["clarification"]} if "clarification" in reply else {}),
+    }
+
+
+def history_turn_data(row):
+    return {
+        "id": str(row.pk),
+        "message": row.message,
+        "created_at": row.created_at.isoformat(),
+        "reply": {key: value for key, value in row.reply.items() if key != "source_versions"},
+    }
+
+
+def _comparison(request, ctx):
+    data = json_body(request, required={"listing_ids"}, optional={"session_id"})
+    if not isinstance(data["listing_ids"], list) or not 1 <= len(data["listing_ids"]) <= 4:
+        raise ApiProblem(422, "INVALID_COMPARISON", "Choose between one and four different items.")
+    try:
+        ids = [UUID(value) for value in data["listing_ids"]]
+        if "session_id" in data:
+            guest_hash, _ = _guest(request, ctx.actor)
+            _owned_session(UUID(data["session_id"]), ctx.actor, guest_hash)
+    except (TypeError, ValueError, AttributeError):
+        raise ApiProblem(422, "INVALID_COMPARISON", "Choose valid listings.") from None
+    versions, _ = inventory()
+    visible = summaries(ids)
+    matching = {pk for pk, item in visible.items() if versions.get(pk) == item["version"]}
+    return JsonResponse({"items": compare_listings(ids, inventory_ids=matching)})
+
+
+@csrf_exempt
+def search_api(request, action, session_id=None):
+    try:
+        ctx = caller(
+            request,
+            key=settings.AI_SEARCH_GATEWAY_KEY,
+            issuer="gateway",
+            audience="ai-search",
+        )
+        if not ctx.client_scope:
+            raise ApiProblem(401, "UNTRUSTED_CALLER", "Search requires a trusted gateway.")
+        if request.method != "POST":
+            raise ApiProblem(405, "METHOD_NOT_ALLOWED", "Use a POST request.")
+        if action != "turn":
+            charge_session_request(ctx.client_scope, settings.SECRET_KEY, _policy())
+        if action == "session":
+            response = _session(request, ctx)
+        elif action == "turn":
+            response = _turn(request, ctx, session_id)
+        else:
+            response = _comparison(request, ctx)
+    except ApiProblem as error:
+        response = error.response()
+    response["Cache-Control"] = "no-store"
+    return response

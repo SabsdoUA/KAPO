@@ -1453,6 +1453,16 @@
             "required": false
           },
           {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the listing title or location; applied before pagination.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false
+          },
+          {
             "name": "sort",
             "in": "query",
             "schema": {
@@ -2828,6 +2838,154 @@
         }
       }
     },
+    "/search/history": {
+      "get": {
+        "operationId": "listSearchHistory",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SearchHistoryPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchHistoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/search/history/{id}": {
+      "get": {
+        "operationId": "getSearchHistory",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SearchHistoryDetail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchHistoryDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSearchHistory",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Conversation deleted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/search/sessions": {
       "post": {
         "operationId": "createSearchSession",
@@ -2964,6 +3122,21 @@
           "412": {
             "$ref": "#/components/responses/Error412"
           },
+          "413": {
+            "description": "The combined attachment payload exceeds the gateway limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {"const": "PAYLOAD_TOO_LARGE"}
+                  },
+                  "required": ["code"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "428": {
             "$ref": "#/components/responses/Error428"
           },
@@ -3010,7 +3183,7 @@
                   "message": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 65535
+                    "maxLength": 500
                   },
                   "active_listing_id": {
                     "$ref": "#/components/schemas/Id"
@@ -3020,6 +3193,37 @@
                   "message"
                 ],
                 "additionalProperties": false
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "active_listing_id": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "images": {
+                    "description": "One to three JPEG, PNG or WebP photographs, each up to 4 MiB. Repeat the images field for multiple files.",
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                },
+                "required": ["images"],
+                "additionalProperties": false
+              },
+              "encoding": {
+                "images": {
+                  "contentType": "image/jpeg, image/png, image/webp"
+                }
               }
             }
           }
@@ -6305,6 +6509,39 @@
       }
     },
     "/me/notification-preferences": {
+      "get": {
+        "operationId": "getNotificationPreferences",
+        "x-actor": "Owner",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "NotificationPreferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          }
+        }
+      },
       "patch": {
         "operationId": "updateNotificationPreferences",
         "x-actor": "Owner",
@@ -7469,6 +7706,414 @@
           }
         }
       }
+    },
+    "/me/profile": {
+      "get": {
+        "operationId": "getPrivateProfile",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private profile.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updatePrivateProfile",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private profile.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin or CSRF token rejected.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid profile fields.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Profile revision is stale or the requested username is taken.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Profile request is too large.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Profile update requires JSON.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivateProfileUpdate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/profile/avatar": {
+      "get": {
+        "operationId": "getPrivateProfileAvatar",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private JPEG profile picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account has no profile picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headPrivateProfileAvatar",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private JPEG profile picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account has no profile picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putPrivateProfileAvatar",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private profile.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin or CSRF token rejected.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Profile revision is stale.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Picture exceeds 4 MiB.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deletePrivateProfileAvatar",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private profile.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin or CSRF token rejected.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Profile revision is stale.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -7917,6 +8562,21 @@
               "minLength": 1,
               "maxLength": 65535
             }
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 30,
+            "pattern": "^[A-Za-z0-9_.-]{3,30}$"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -8196,6 +8856,11 @@
       "SearchCriteria": {
         "type": "object",
         "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
           "category_id": {
             "$ref": "#/components/schemas/Id"
           },
@@ -8267,6 +8932,7 @@
           },
           "unmet_constraints": {
             "type": "array",
+            "minItems": 1,
             "items": {
               "type": "string",
               "minLength": 1,
@@ -8297,9 +8963,142 @@
           "reset_at"
         ]
       },
+      "SearchHistoryEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "updated_at"
+        ]
+      },
+      "SearchHistoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHistoryEntry"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [{"type": "string"}, {"type": "null"}]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
+      "SearchHistoryTurn": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reply": {
+            "type": "object",
+            "properties": {
+              "criteria": {
+                "$ref": "#/components/schemas/SearchCriteria"
+              },
+              "match_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "alternative_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "preview_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "clarification": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "criteria",
+              "match_count",
+              "alternative_count",
+              "preview_count"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "created_at",
+          "reply"
+        ]
+      },
+      "SearchHistoryDetail": {
+        "type": "object",
+        "properties": {
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHistoryTurn"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [{"type": "string"}, {"type": "null"}]
+          },
+          "result": {
+            "$ref": "#/components/schemas/SearchResult"
+          },
+          "catalog_unavailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "turns",
+          "next_cursor"
+        ]
+      },
       "SearchResult": {
         "type": "object",
         "properties": {
+          "visual_search": {
+            "type": "boolean",
+            "description": "Results use photo evidence. Exact matches require catalog model evidence."
+          },
+          "similar_matches": {
+            "type": "array",
+            "description": "Similar seller listings that satisfy the explicit filters.",
+            "items": {
+              "$ref": "#/components/schemas/ListingSummary"
+            }
+          },
+          "catalog_preview_similar": {
+            "type": "array",
+            "description": "Similar non-purchasable Alpha examples that satisfy the explicit filters.",
+            "items": {
+              "$ref": "#/components/schemas/ListingSummary"
+            }
+          },
+          "history_turn": {
+            "$ref": "#/components/schemas/SearchHistoryTurn"
+          },
           "session_id": {
             "$ref": "#/components/schemas/Id"
           },
@@ -8318,6 +9117,20 @@
           },
           "alternatives": {
             "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Alternative"
+            }
+          },
+          "catalog_previews": {
+            "type": "array",
+            "description": "Unpurchasable local Alpha catalog examples shown separately from seller inventory.",
+            "items": {
+              "$ref": "#/components/schemas/ListingSummary"
+            }
+          },
+          "catalog_preview_alternatives": {
+            "type": "array",
+            "description": "Unpurchasable local Alpha examples outside the requested constraints.",
             "items": {
               "$ref": "#/components/schemas/Alternative"
             }
@@ -9239,13 +10052,22 @@
               "pending",
               "review_required",
               "approved",
-              "rejected"
+              "rejected",
+              "unavailable"
             ]
           },
           "reason": {
             "type": "string",
             "minLength": 1,
             "maxLength": 65535
+          },
+          "violations": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "suggested_changes": {
+            "type": "array",
+            "items": {"type": "string"}
           },
           "appeal_url": {
             "type": "string",
@@ -10051,6 +10873,130 @@
             ]
           }
         ]
+      },
+      "PrivateProfileUpdate": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 30,
+            "pattern": "^[A-Za-z0-9_.-]{3,30}$"
+          },
+          "first_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "last_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "shipping_address": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "postal_code": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "username",
+          "first_name",
+          "last_name",
+          "phone",
+          "country",
+          "city",
+          "shipping_address",
+          "postal_code",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "PrivateProfile": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 30,
+            "pattern": "^[A-Za-z0-9_.-]{3,30}$"
+          },
+          "first_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "last_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "shipping_address": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "postal_code": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "username",
+          "first_name",
+          "last_name",
+          "phone",
+          "country",
+          "city",
+          "shipping_address",
+          "postal_code",
+          "revision",
+          "email",
+          "avatar_url"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {

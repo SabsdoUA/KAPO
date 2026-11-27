@@ -20,7 +20,7 @@ Design contract for the future implementation; no endpoint exists yet. Public ba
 | Money | `{currency:"EUR",amount_cents:integer>=0}`; totals computed server-side |
 | ListingSummary | id, revision_id, version, title, price, condition, location, image_url, seller summary, review_pending, purchase_eligible, fulfillment_options |
 | ListingDetail | Summary plus description, validated attributes, gallery, category, seller reputation, shipping/pickup availability; unknown attributes explicitly absent/null |
-| SearchCriteria | category_id?, min/max_cents?, condition[], brand?, color?, geography?, fulfillment[], attributes{}, sort(relevance/newest/views/for_you); conflicting bounds return clarification, no silent relaxation |
+| SearchCriteria | query?, category_id?, min/max_cents?, condition[], brand?, color?, geography?, fulfillment[], attributes{}, sort(relevance/newest/views/for_you). The optional query contains the lexical search terms. Conflicting bounds return clarification. |
 | SearchResult | session_id, version, criteria, exact_matches[], alternatives[{listing,unmet_constraints[]}], clarification?, saved_search_offer?, usage{remaining,reset_at}; all listings grounded in Marketplace IDs |
 | Draft | id, version, photos[], proposed_fields{}, confirmed_fields[], missing_required[], pricing_advice[]; pricing evidence distinguishes asking vs verified sold, confidence low/normal |
 | Offer | id, version, listing_revision_id, buyer_id, seller_id, proposer_id, price, expires_at, status, acceptance_evidence; no private R2 bargaining limits |
@@ -41,6 +41,12 @@ Design contract for the future implementation; no endpoint exists yet. Public ba
 | GET /auth/google/start | Guest or session | purpose login/link, safe return path → provider redirect with PKCE/state/nonce |
 | GET /auth/google/callback | OAuth state holder | code,state → validated identity/session or explicit ownership-link-required result; no email auto-merge |
 | GET /me | Session | → private account/preferences/restriction summary |
+| GET /me/profile | Owner | → private editable profile and current revision |
+| PATCH /me/profile | Owner + CSRF | Profile fields and revision → updated profile. Stale revisions or duplicate usernames return 409 |
+| GET /me/profile/avatar | Owner | → sanitized JPEG or 404 |
+| HEAD /me/profile/avatar | Owner | → avatar status and headers |
+| PUT /me/profile/avatar | Owner + CSRF + If-Match | JPEG, PNG or WebP up to 4 MiB → updated profile |
+| DELETE /me/profile/avatar | Owner + CSRF + If-Match | → updated profile after avatar removal |
 | PATCH /me/preferences | Owner + If-Match | locale,theme,personalization_enabled,conversation_opt_in → new version; affirmative opt-in records consent purpose/policy |
 | DELETE /me/recommendation-history | Owner | → deletion operation; immediate exclusion from recommendation retrieval |
 | GET /profiles/{user_id} | Public | → public trust/registration/reviews only |
@@ -71,6 +77,9 @@ Withdrawal of conversation opt-in prevents further use of both stored and newly 
 | POST /search/sessions | Guest/user | locale → owned session/version/guest allowance |
 | POST /search/sessions/{id}/turns | Session owner + version | message,active_listing_id? → SearchResult or explicit clarification; model timeout retains last result |
 | POST /search/comparisons | Guest/user | listing_ids (max 4),session_id? → verified fact comparison with unknowns labeled |
+| GET /search/history | Signed-in owner | q?, cursor? → conversation titles and last activity, newest first |
+| GET /search/history/{id} | Signed-in owner | cursor? → ordered message and reply pairs, plus current search context on the first page |
+| DELETE /search/history/{id} | Signed-in owner | Remove the conversation, criteria and messages |
 | POST /saved-searches | User | criteria,explicit_confirmation=true → active saved search; no implicit creation from empty results |
 | GET /saved-searches | Owner | → saved criteria/state/version |
 | PATCH /saved-searches/{id} | Owner + If-Match | criteria and/or state(active/paused) → new version |
@@ -136,6 +145,7 @@ The second valid handover confirmation records receipt and starts the 24-hour ti
 | GET /notifications | Owner | → in-app notices/read state |
 | PUT /notifications/{id}/read | Owner | → idempotent read state |
 | PATCH /me/notification-preferences | Owner + If-Match | saved_search_email_enabled → preferences; cannot disable essential account/order notices |
+| GET /me/notification-preferences | Owner | Current email preference and version for updates |
 | GET /moderation/cases/{id} | Content owner or reviewer | → reason/status/appeal route; private evidence restricted |
 | POST /moderation/cases/{id}/appeals | Content owner | grounds → appeal |
 | GET /ops/moderation/cases | Moderator | queue filters → review queue |

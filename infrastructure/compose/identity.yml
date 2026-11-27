@@ -1,0 +1,65 @@
+services:
+  gateway:
+    environment:
+      KAPO_IDENTITY_ENABLED: "1"
+      KAPO_PUBLIC_ORIGIN: ${KAPO_PUBLIC_ORIGIN:-http://localhost:8080}
+      IDENTITY_GATEWAY_KEY: ${IDENTITY_GATEWAY_KEY:?Provide a dedicated local gateway key}
+      IDENTITY_BROWSER_CSRF_KEY: ${IDENTITY_BROWSER_CSRF_KEY:?Provide a dedicated local CSRF key}
+      MARKETPLACE_GATEWAY_KEY: ${MARKETPLACE_GATEWAY_KEY:?Missing Marketplace gateway key}
+    depends_on:
+      identity:
+        condition: service_healthy
+  marketplace:
+    environment:
+      MARKETPLACE_GATEWAY_KEY: ${MARKETPLACE_GATEWAY_KEY:?Missing Marketplace gateway key}
+  identity:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      args: {SERVICE: identity}
+    profiles: [full]
+    command: [uvicorn, "kapo.asgi:application", --host, 0.0.0.0, --port, "8000", --no-access-log]
+    environment:
+      APP_ENV: local
+      PROVIDER_MODE: fake
+      DJANGO_SETTINGS_MODULE: kapo.settings
+      KAPO_PUBLIC_ORIGIN: ${KAPO_PUBLIC_ORIGIN:-http://localhost:8080}
+      IDENTITY_DATABASE_URL: ${IDENTITY_DATABASE_URL:?Missing owner database}
+      IDENTITY_SERVICE_SECRET: ${IDENTITY_SERVICE_SECRET:?Missing service secret}
+      IDENTITY_CALLER_KEYS: '{"gateway":"${IDENTITY_GATEWAY_KEY}","notifications":"${IDENTITY_NOTIFICATIONS_KEY:?Provide a dedicated local Notifications key}"}'
+      IDENTITY_BROWSER_CSRF_KEY: ${IDENTITY_BROWSER_CSRF_KEY}
+      IDENTITY_EVIDENCE_KEY: ${IDENTITY_EVIDENCE_KEY:?Provide a local evidence encryption key}
+      IDENTITY_MARKETPLACE_REPUTATION_KEY: ${IDENTITY_MARKETPLACE_REPUTATION_KEY:?Provide a local reputation key}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${KAPO_PUBLIC_ORIGIN:-http://localhost:8080}/api/v1/auth/google/callback
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  notifications:
+    image: kapo-local-notifications
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      args: {SERVICE: notifications}
+    profiles: [full]
+    command: [python, -m, django, deliver_account_mail]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    depends_on:
+      identity:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      APP_ENV: local
+      PROVIDER_MODE: fake
+      DJANGO_SETTINGS_MODULE: kapo.settings
+      NOTIFICATIONS_DATABASE_URL: ${NOTIFICATIONS_DATABASE_URL:?Missing owner database}
+      NOTIFICATIONS_SERVICE_SECRET: ${NOTIFICATIONS_SERVICE_SECRET:?Missing service secret}
+      IDENTITY_NOTIFICATIONS_KEY: ${IDENTITY_NOTIFICATIONS_KEY:?Provide a dedicated local Notifications key}

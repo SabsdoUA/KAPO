@@ -13,9 +13,11 @@ services:
     profiles: [full]
     environment:
       APP_ENV: local
+      PROVIDER_MODE: ${PROVIDER_MODE:-fake}
       DJANGO_SETTINGS_MODULE: kapo.settings
       MARKETPLACE_DATABASE_URL: ${MARKETPLACE_DATABASE_URL:?Missing owner database}
       MARKETPLACE_SERVICE_SECRET: ${MARKETPLACE_SERVICE_SECRET:?Missing service secret}
+      IDENTITY_MARKETPLACE_REPUTATION_KEY: ${IDENTITY_MARKETPLACE_REPUTATION_KEY:-}
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
       interval: 5s

@@ -1,0 +1,28 @@
+:root {
+  color-scheme: dark;
+  font-size: clamp(13px, 1.11111vw, 24px);
+  --bg: #090909;
+  --panel: #171613;
+  --card: #23211e;
+  --selected: #2e2a25;
+  --ink: #f4efe8;
+  --muted: #a9a198;
+  --line: #454039;
+  --divider: #302c26;
+  --accent: #ca9b69;
+  --accent-ink: #171613;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #eae2d5;
+  --panel: #faf6ef;
+  --card: #f1e9de;
+  --selected: #e4d5c4;
+  --ink: #261e16;
+  --muted: #695b4d;
+  --line: #d3c5b5;
+  --divider: #e4d9cb;
+  --accent: #a97543;
+  --accent-ink: #16120e;
+}

@@ -17,7 +17,8 @@ export function Failure({ t, retry }: { t: Strings; retry: () => void }) {
 export type PageProps = {
   t: Strings;
   lang: Lang;
-  saved: string[];
+  favoritesLoading?: boolean;
+  saved: ReadonlySet<string>;
   toggle: (id: string) => void;
 };
 export function Bookmark({
@@ -25,10 +26,15 @@ export function Bookmark({
   t,
   saved,
   toggle,
-}: { id: string } & Pick<PageProps, 't' | 'saved' | 'toggle'>) {
-  const on = saved.includes(id);
+  favoritesLoading,
+}: { id: string } & Pick<
+  PageProps,
+  't' | 'saved' | 'toggle' | 'favoritesLoading'
+>) {
+  const on = saved.has(id);
   return (
     <button
+      disabled={favoritesLoading}
       className="heart"
       aria-label={on ? t.remove : t.save}
       title={on ? t.remove : t.save}

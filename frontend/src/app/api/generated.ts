@@ -81,6 +81,8 @@ export type Account = {
   email_verified_at: string | null;
   preferences: Preferences;
   restrictions: Array<string>;
+  username?: string;
+  avatar_url?: string | null;
 };
 export type PublicProfile = {
   id: Id;
@@ -128,6 +130,7 @@ export type ListingSummary = {
 };
 export type Image = { id: Id; url: string; position: number };
 export type SearchCriteria = {
+  query?: string;
   category_id?: Id;
   min_cents?: number;
   max_cents?: number;
@@ -144,12 +147,41 @@ export type Alternative = {
   unmet_constraints: Array<string>;
 };
 export type Usage = { remaining: number; reset_at: string };
+export type SearchHistoryEntry = { id: Id; title: string; updated_at: string };
+export type SearchHistoryPage = {
+  items: Array<SearchHistoryEntry>;
+  next_cursor: string | null;
+};
+export type SearchHistoryTurn = {
+  id: string;
+  message: string;
+  created_at: string;
+  reply: {
+    criteria: SearchCriteria;
+    match_count: number;
+    alternative_count: number;
+    preview_count: number;
+    clarification?: string;
+  };
+};
+export type SearchHistoryDetail = {
+  turns: Array<SearchHistoryTurn>;
+  next_cursor: string | null;
+  result?: SearchResult;
+  catalog_unavailable?: boolean;
+};
 export type SearchResult = {
+  visual_search?: boolean;
+  similar_matches?: Array<ListingSummary>;
+  catalog_preview_similar?: Array<ListingSummary>;
+  history_turn?: SearchHistoryTurn;
   session_id: Id;
   version: number;
   criteria: SearchCriteria;
   exact_matches: Array<ListingSummary>;
   alternatives: Array<Alternative>;
+  catalog_previews?: Array<ListingSummary>;
+  catalog_preview_alternatives?: Array<Alternative>;
   clarification?: string;
   saved_search_offer?: SearchCriteria;
   usage: Usage;
@@ -321,8 +353,11 @@ export type Notification = {
 export type ModerationCase = {
   id: Id;
   revision_id: Id;
-  status: 'pending' | 'review_required' | 'approved' | 'rejected';
+  status:
+    'pending' | 'review_required' | 'approved' | 'rejected' | 'unavailable';
   reason?: string;
+  violations?: Array<string>;
+  suggested_changes?: Array<string>;
   appeal_url?: string;
   version: number;
 };
@@ -434,6 +469,30 @@ export type GuestQuotaError = Error & {
   remaining: 0;
   reset_at: string;
   action: Record<string, unknown>;
+};
+export type PrivateProfileUpdate = {
+  username: string;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  country: string;
+  city: string;
+  shipping_address: string;
+  postal_code: string;
+  revision: number;
+};
+export type PrivateProfile = {
+  username: string;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  country: string;
+  city: string;
+  shipping_address: string;
+  postal_code: string;
+  revision: number;
+  email: string;
+  avatar_url: string | null;
 };
 export interface ApiOperations {
   confirmCheckout: {
@@ -798,6 +857,7 @@ export interface ApiOperations {
     headerParameters: never;
     queryParameters: {
       category?: Id;
+      q?: string;
       sort?: 'relevance' | 'newest' | 'views' | 'for_you';
       cursor?: string;
       limit?: number;
@@ -1094,6 +1154,54 @@ export interface ApiOperations {
       '503': Error;
     };
   };
+  listSearchHistory: {
+    method: 'GET';
+    path: '/search/history';
+    body: never;
+    pathParameters: never;
+    headerParameters: never;
+    queryParameters: { q?: string; cursor?: string };
+    responses: {
+      '200': SearchHistoryPage;
+      '400': Error;
+      '401': Error;
+      '404': Error;
+      '422': Error;
+      '503': Error;
+    };
+  };
+  getSearchHistory: {
+    method: 'GET';
+    path: '/search/history/{id}';
+    body: never;
+    pathParameters: { id: Id };
+    headerParameters: never;
+    queryParameters: { cursor?: string };
+    responses: {
+      '200': SearchHistoryDetail;
+      '400': Error;
+      '401': Error;
+      '404': Error;
+      '422': Error;
+      '503': Error;
+    };
+  };
+  deleteSearchHistory: {
+    method: 'DELETE';
+    path: '/search/history/{id}';
+    body: never;
+    pathParameters: { id: Id };
+    headerParameters: never;
+    queryParameters: never;
+    responses: {
+      '204': void;
+      '400': Error;
+      '401': Error;
+      '404': Error;
+      '422': Error;
+      '503': Error;
+    };
+  };
   createSearchSession: {
     method: 'POST';
     path: '/search/sessions';
@@ -1128,6 +1236,7 @@ export interface ApiOperations {
       '404': Error;
       '409': Error;
       '412': Error;
+      '413': { code: 'PAYLOAD_TOO_LARGE' };
       '422': Error;
       '428': Error;
       '429': GuestQuotaError;
@@ -1836,6 +1945,15 @@ export interface ApiOperations {
       '503': Error;
     };
   };
+  getNotificationPreferences: {
+    method: 'GET';
+    path: '/me/notification-preferences';
+    body: never;
+    pathParameters: never;
+    headerParameters: never;
+    queryParameters: never;
+    responses: { '200': NotificationPreferences; '401': Error };
+  };
   updateNotificationPreferences: {
     method: 'PATCH';
     path: '/me/notification-preferences';
@@ -2054,5 +2172,74 @@ export interface ApiOperations {
       '429': Error;
       '503': Error;
     };
+  };
+  getPrivateProfile: {
+    method: 'GET';
+    path: '/me/profile';
+    body: never;
+    pathParameters: never;
+    headerParameters: never;
+    queryParameters: never;
+    responses: { '200': PrivateProfile; '401': void };
+  };
+  updatePrivateProfile: {
+    method: 'PATCH';
+    path: '/me/profile';
+    body: PrivateProfileUpdate;
+    pathParameters: never;
+    headerParameters: never;
+    queryParameters: never;
+    responses: {
+      '200': PrivateProfile;
+      '400': void;
+      '401': void;
+      '403': void;
+      '409': void;
+      '413': void;
+      '415': void;
+    };
+  };
+  getPrivateProfileAvatar: {
+    method: 'GET';
+    path: '/me/profile/avatar';
+    body: never;
+    pathParameters: never;
+    headerParameters: never;
+    queryParameters: never;
+    responses: { '200': Blob; '401': void; '404': void };
+  };
+  headPrivateProfileAvatar: {
+    method: 'HEAD';
+    path: '/me/profile/avatar';
+    body: never;
+    pathParameters: never;
+    headerParameters: never;
+    queryParameters: never;
+    responses: { '200': void; '401': void; '404': void };
+  };
+  putPrivateProfileAvatar: {
+    method: 'PUT';
+    path: '/me/profile/avatar';
+    body: Blob;
+    pathParameters: never;
+    headerParameters: { 'If-Match': string };
+    queryParameters: never;
+    responses: {
+      '200': PrivateProfile;
+      '400': void;
+      '401': void;
+      '403': void;
+      '409': void;
+      '413': void;
+    };
+  };
+  deletePrivateProfileAvatar: {
+    method: 'DELETE';
+    path: '/me/profile/avatar';
+    body: never;
+    pathParameters: never;
+    headerParameters: { 'If-Match': string };
+    queryParameters: never;
+    responses: { '200': PrivateProfile; '401': void; '403': void; '409': void };
   };
 }

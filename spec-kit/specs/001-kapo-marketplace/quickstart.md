@@ -2,7 +2,7 @@
 
 ## Current status
 
-The read-only local Alpha is runnable on Windows. Follow [the README](../../README.md#run-the-local-alpha-on-windows) and [Alpha verification](alpha.md). The broader MVP scenarios below are acceptance targets for the approved development plan.
+The native Windows Alpha includes the public catalog, Google sign-in, private profiles, account-scoped favorites and local photo publication. The full Docker profile exposes the public catalog through Marketplace. Follow [the startup guide](../../../README.md#rýchle-spustenie-vo-windowse), [Alpha verification](alpha.md) and the [readiness report](../../docs/release-evidence/spec-kit-readiness.md). The broader scenarios below are acceptance targets for the approved MVP plan.
 
 See [plan.md](plan.md) for sequence, [data-model.md](data-model.md) for invariants, and [HTTP](contracts/http-api.md) / [events and adapters](contracts/events-and-adapters.md) for contract definitions.
 

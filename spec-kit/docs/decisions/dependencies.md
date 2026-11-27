@@ -1,5 +1,7 @@
 # Dependency inventory
 
+Current audit supplement (2026-11-21): the runtime lock now selects **cryptography 50.0.2** and **Pillow 13.0.0**. The former `<50` / `<13` caps blocked published security fixes. The application uses RSA verification, AES-GCM and JPEG/PNG/WebP decoding, so their existing behavioral tests are rerun with the new versions. See the [cryptography changelog](https://cryptography.io/en/latest/changelog/#v50-0-0), [Pillow 13 release notes](https://pillow.readthedocs.io/en/stable/releasenotes/13.0.0.html) and [audit results](../release-evidence/technical-audit-2026-11-21.md). No service, framework or runtime-major architectural change was made. The historical inventory below remains the source for original choices; current exact versions/hashes are in the lockfiles.
+
 Recorded 2026-11-07. Exact dependency graphs are in `frontend/package-lock.json`
 and `uv.lock`. Container references in Compose and Dockerfile use verified registry digests.
 Local infrastructure has no production availability or security approval.

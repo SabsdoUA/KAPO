@@ -6,6 +6,10 @@ import { listingCondition } from './listingCondition';
 import { price, Failure, type PageProps } from './listingUi';
 export function Detail(props: PageProps) {
   const { id = '' } = useParams();
+  return <ListingById id={id} {...props} />;
+}
+
+export function ListingById({ id, ...props }: PageProps & { id: string }) {
   const item = useListing(id);
   const { t } = props;
   if (item.isPending) return <p>{t.loading}</p>;
@@ -74,10 +78,11 @@ function ListingDetails({
           [slovak ? 'Farba' : 'Color', 'Lilac'],
         ]
       : attributes;
-  const isSaved = saved.includes(item.id);
+  const isSaved = saved.has(item.id);
+  const listingUrl = new URL('/listings/' + item.id, location.origin).href;
   async function share() {
     try {
-      await navigator.clipboard.writeText(location.href);
+      await navigator.clipboard.writeText(listingUrl);
       setFeedback('copied');
     } catch {
       setFeedback('link');
@@ -178,6 +183,7 @@ function ListingDetails({
             <div className="detail-actions">
               <button
                 type="button"
+                disabled={props.favoritesLoading}
                 aria-pressed={isSaved}
                 onClick={() => toggle(item.id)}
               >
@@ -209,7 +215,7 @@ function ListingDetails({
               <input
                 readOnly
                 aria-label={slovak ? 'Odkaz na inzerát' : 'Listing link'}
-                value={location.href}
+                value={listingUrl}
                 onFocus={(event) => event.currentTarget.select()}
               />
             )}

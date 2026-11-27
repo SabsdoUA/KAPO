@@ -1,0 +1,10 @@
+{
+  "sk": {
+    "verification": ["Overenie e-mailu", "Overte svoju e-mailovú adresu."],
+    "recovery": ["Obnovenie účtu", "Pokračujte v obnovení svojho účtu."]
+  },
+  "en": {
+    "verification": ["Verify your email", "Verify your email address."],
+    "recovery": ["Account recovery", "Continue recovering your account."]
+  }
+}

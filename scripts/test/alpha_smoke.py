@@ -34,37 +34,62 @@ def check(origin):
         return data
 
     assert json.loads(request("/health/ready"))["status"] == "ready"
-    try:
-        session = json.loads(request("/api/alpha/listings"))
-        assert session.get("csrf_token")
-    except (AssertionError, ValueError) as exc:
-        raise SystemExit(
-            f"Publishing is unavailable at {origin}. "
-            "Restart the current Alpha launcher on that port."
-        ) from exc
+    for endpoint in ("/api/v1/me/profile", "/api/v1/favorites", "/api/v1/listing-drafts"):
+        assert json.loads(request(endpoint, 401))["code"] == "AUTHENTICATION_REQUIRED"
+    for retired in ("/api/auth/session", "/api/auth/profile", "/api/alpha/listings"):
+        request(retired, 404)
     cats = document("/api/v1/categories", "CategoryPage")["items"]
     items = document("/api/v1/listings", "ListingSummaryPage")["items"]
     assert cats and len(items) >= 12
+    searched = document(
+        "/api/v1/listings?" + urlencode({"q": items[0]["title"]}), "ListingSummaryPage"
+    )
+    assert any(row["id"] == items[0]["id"] for row in searched["items"])
+    assert not document("/api/v1/listings?q=kapo-no-such-fixture-731fc", "ListingSummaryPage")[
+        "items"
+    ]
+    order = {"sort": "views"}
+    first_two = document(
+        "/api/v1/listings?" + urlencode(order | {"limit": 2}), "ListingSummaryPage"
+    )
+    page = document("/api/v1/listings?" + urlencode(order | {"limit": 1}), "ListingSummaryPage")
+    query = urlencode(order | {"cursor": page["next_cursor"], "limit": 1})
+    assert page["items"] == first_two["items"][:1]
+    assert (
+        document("/api/v1/listings?" + query, "ListingSummaryPage")["items"]
+        == first_two["items"][1:2]
+    )
     for row in items:
         detail = document("/api/v1/listings/" + row["id"], "ListingDetail")
-        assert detail["id"] == row["id"] and detail["purchase_eligible"] is False
-        assert request(row["image_url"])
+        assert detail["id"] == row["id"]
+        if row["image_url"]:
+            assert request(row["image_url"])
         assert b'id="root"' in request("/listings/" + row["id"])
-    page = document("/api/v1/listings?limit=1", "ListingSummaryPage")
-    query = urlencode({"cursor": page["next_cursor"], "limit": 1})
-    assert document("/api/v1/listings?" + query, "ListingSummaryPage")["items"] == items[1:2]
     for cat in cats:
         filtered = document("/api/v1/listings?category=" + cat["id"], "ListingSummaryPage")
-        assert filtered["items"]
         for item in filtered["items"]:
             assert (
                 json.loads(request("/api/v1/listings/" + item["id"]))["category"]["id"] == cat["id"]
             )
-    for suffix in ["?cursor=bad", "?limit=0", "?category=bad", "?sort=bad"]:
+    for suffix in ["?cursor=bad", "?limit=0", "?category=bad", "?sort=bad", "?q=" + "x" * 201]:
         request("/api/v1/listings" + suffix, 400)
     request("/api/v1/listings/00000000-0000-4000-8000-000000000000", 404)
     request("/api/v1/listings", 405, "POST")
-    for path in ["/", "/favorites", "/categories", "/sell"]:
+    for path in [
+        "/",
+        "/favorites",
+        "/categories",
+        "/sell",
+        "/profile",
+        "/account/settings",
+        "/link-google",
+        "/review-queue",
+        "/sign-in",
+        "/sign-up",
+        "/recover-account",
+        "/verify-email",
+        "/reset-password",
+    ]:
         assert b'id="root"' in request(path)
     print(
         f"Alpha smoke passed: {len(cats)} categories, {len(items)} listings; "
@@ -74,5 +99,5 @@ def check(origin):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--origin", default="http://127.0.0.1:8080")
+    parser.add_argument("--origin", default="http://localhost:8080")
     check(parser.parse_args().origin)

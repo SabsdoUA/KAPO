@@ -9,6 +9,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "test": "node tests/accounts.mjs && npm run test:profile && npm run test:wishlist",
+    "test:wishlist": "vite build --ssr tests/wishlist.tsx --outDir node_modules/.cache/wishlist && node node_modules/.cache/wishlist/wishlist.js",
+    "test:profile": "vite build --ssr tests/profile.tsx --outDir node_modules/.cache/kapo-profile-test && node node_modules/.cache/kapo-profile-test/profile.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -28,6 +31,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "^1.65.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "10.14.0",

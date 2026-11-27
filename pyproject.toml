@@ -13,6 +13,7 @@ members = ["backend/*", "packages/service-support"]
 
 [dependency-groups]
 dev = [
+  "cryptography>=50.0.2,<51",
   "jsonschema>=4.25,<5",
   "types-jsonschema>=4.25,<5",
   "pytest>=8,<10",
@@ -21,6 +22,9 @@ dev = [
   "mypy>=1.18,<2",
   "django-stubs>=5.2,<5.3",
   "pip-audit>=2.9,<3",
+  "Pillow>=13,<14",
+  "pgvector>=0.4,<1",
+  "psycopg[binary]>=3.2,<4",
 ]
 
 [tool.pytest.ini_options]
@@ -33,3 +37,8 @@ addopts = "--strict-markers"
 cache_dir = "artifacts/cache/mypy_cache"
 python_version = "3.13"
 strict = true
+
+# Pillow has no type stubs in the locked environment.
+[[tool.mypy.overrides]]
+module = ["PIL", "PIL.*"]
+ignore_missing_imports = true
