@@ -12,7 +12,6 @@ from kapo_support.http import ApiProblem, CursorCodec
 from kapo_support.private_api import caller, json_body
 
 from .conversations import TurnResult, _owned_session, _previous
-from .marketplace import inventory
 from .models import SearchSession, SearchTurn
 from .search_api import history_turn_data, result_body, result_cards
 
@@ -96,21 +95,7 @@ def _restore(session):
     }
     if expected:
         try:
-            versions, _ = inventory()
-            previews, _ = inventory(previews=True)
-            cards = result_cards(
-                result,
-                {
-                    pk: version
-                    for pk, version in versions.items()
-                    if expected.get(str(pk)) == version
-                },
-                {
-                    pk: version
-                    for pk, version in previews.items()
-                    if expected.get(str(pk)) == version
-                },
-            )
+            cards = result_cards(result, {UUID(pk): version for pk, version in expected.items()})
         except ApiProblem:
             unavailable = True
     return result_body(session, result, cards), unavailable

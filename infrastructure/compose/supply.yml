@@ -18,6 +18,7 @@ services:
   marketplace:
     environment: &marketplace_supply
       MARKETPLACE_SUPPLY_ENABLED: "1"
+      KAPO_TEST_FIXTURES: ${KAPO_TEST_FIXTURES:-0}
       PROVIDER_MODE: fake
       MARKETPLACE_MODERATION_KEY: ${MARKETPLACE_MODERATION_KEY:?Missing Moderation service key}
       MARKETPLACE_IDENTITY_KEY: ${MARKETPLACE_IDENTITY_KEY:?Missing Marketplace Identity key}
@@ -27,7 +28,7 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:?Missing object storage secret key}
       MARKETPLACE_S3_UPLOAD_ENDPOINT: ${KAPO_PUBLIC_ORIGIN:-http://localhost:8080}
   marketplace-supply-worker:
-    image: kapo-local-marketplace
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-marketplace
     profiles: [full]
     command: [python, -m, django, work_supply]
     restart: unless-stopped
@@ -68,7 +69,7 @@ services:
       timeout: 5s
       retries: 20
   moderation-supply-worker:
-    image: kapo-local-moderation
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-moderation
     profiles: [full]
     command: [python, -m, django, work_supply]
     restart: unless-stopped
@@ -79,7 +80,7 @@ services:
         condition: service_healthy
     environment: *moderation_supply
   ai-search:
-    image: kapo-local-ai-search
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-ai-search
     build:
       context: ../..
       dockerfile: infrastructure/docker/backend.Dockerfile
@@ -90,6 +91,7 @@ services:
       APP_ENV: local
       DJANGO_SETTINGS_MODULE: kapo.settings
       AI_SEARCH_DATABASE_URL: ${AI_SEARCH_DATABASE_URL:?Missing AI/Search database}
+      KAPO_TEST_FIXTURES: ${KAPO_TEST_FIXTURES:-0}
       AI_SEARCH_SERVICE_SECRET: ${AI_SEARCH_SERVICE_SECRET:?Missing AI/Search service secret}
       MARKETPLACE_AI_KEY: ${MARKETPLACE_AI_KEY:?Missing Listing assistance service key}
       AI_MODEL: ${AI_MODEL:-fake}
@@ -100,6 +102,7 @@ services:
       AI_SEARCH_OLLAMA_URL: ${AI_SEARCH_OLLAMA_URL:-http://host.docker.internal:11434}
       KAPO_OLLAMA_KEEP_RESIDENT: ${KAPO_OLLAMA_KEEP_RESIDENT:-0}
       AI_SEARCH_OLLAMA_MODEL: ${AI_SEARCH_OLLAMA_MODEL:-}
+      AI_SEARCH_INTERPRET_TIMEOUT: ${AI_SEARCH_INTERPRET_TIMEOUT:-8}
       AI_SEARCH_ASSISTANT_MODEL: ${AI_SEARCH_ASSISTANT_MODEL:-}
       AI_SEARCH_EMBEDDING_MODEL: ${AI_SEARCH_EMBEDDING_MODEL:-}
       AI_SEARCH_VISION_MODEL: ${AI_SEARCH_VISION_MODEL:-}
@@ -113,7 +116,7 @@ services:
       timeout: 5s
       retries: 20
   ai-search-worker:
-    image: kapo-local-ai-search
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-ai-search
     profiles: [full]
     command: [python, -m, django, work_search]
     restart: unless-stopped
@@ -126,7 +129,7 @@ services:
         condition: service_healthy
     environment: *ai_search_supply
   notifications-api:
-    image: kapo-local-notifications
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-notifications
     profiles: [full]
     restart: unless-stopped
     command: [uvicorn, "kapo.asgi:application", --host, 0.0.0.0, --port, "8000", --no-access-log]
@@ -151,7 +154,7 @@ services:
       IDENTITY_NOTIFICATIONS_KEY: ${IDENTITY_NOTIFICATIONS_KEY:?Missing Identity Notifications key}
       KAPO_PUBLIC_ORIGIN: ${KAPO_PUBLIC_ORIGIN:-http://localhost:8080}
   notifications-search-worker:
-    image: kapo-local-notifications
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-notifications
     profiles: [full]
     command: [python, -m, django, deliver_matches]
     restart: unless-stopped

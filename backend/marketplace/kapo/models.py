@@ -219,6 +219,9 @@ class Listing(models.Model):
     active_hold_id = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     legacy_source_id = models.UUIDField(unique=True, null=True, blank=True)
+    # A seller can record a sale made outside KAPO and undo that mark later. Sales
+    # completed through Commerce never set this flag and stay final.
+    seller_marked_sold = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -410,6 +413,26 @@ class RevisionPublication(models.Model):
     submitted_at = models.DateTimeField(default=timezone.now)
     decision_version = models.PositiveBigIntegerField(default=0)
     decision_id = models.UUIDField(null=True, unique=True)
+
+
+class ListingView(models.Model):
+    """One visitor's daily view of a public listing, used for seller statistics.
+
+    ``viewer`` is a salted digest of the signed-in account or the gateway's
+    hashed client scope, so the table holds no raw identifiers.
+    """
+
+    listing = models.ForeignKey(Listing, on_delete=models.CASCADE, related_name="views")
+    day = models.DateField()
+    viewer = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["listing", "day", "viewer"], name="listing_view_unique_daily_viewer"
+            )
+        ]
+        indexes = [models.Index(fields=["listing", "day"], name="listing_view_daily")]
 
 
 class ListingWithdrawal(models.Model):

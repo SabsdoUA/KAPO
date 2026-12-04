@@ -51,7 +51,8 @@ const policyLabels: Record<Lang, Record<string, string>> = {
 const copy = {
   en: {
     heading: 'Create listing',
-    back: 'Drafts',
+    editHeading: 'Edit listing',
+    back: 'My listings',
     item: 'Details',
     sale: 'Price and handover',
     missing: 'Complete this field.',
@@ -78,8 +79,9 @@ const copy = {
     drafts: 'Saved drafts',
     start: 'New draft',
     untitled: 'Untitled draft',
-    loading: 'Loading your drafts…',
-    openFailed: 'Could not open the draft. Try again.',
+    loading: 'Loading your listing…',
+    openFailed: 'Could not open the listing. Try again.',
+    editMissing: 'This listing is no longer available.',
     saveFailed: 'Could not save your changes. Select Save draft to retry.',
     submitFailed: 'Could not publish the listing. Try again.',
     refreshFailed: 'Could not load the latest version. Try again.',
@@ -154,7 +156,8 @@ const copy = {
   },
   sk: {
     heading: 'Vytvoriť inzerát',
-    back: 'Koncepty',
+    editHeading: 'Upraviť inzerát',
+    back: 'Moje inzeráty',
     item: 'Podrobnosti',
     sale: 'Cena a odovzdanie',
     missing: 'Vyplň toto pole.',
@@ -181,8 +184,9 @@ const copy = {
     drafts: 'Uložené koncepty',
     start: 'Nový koncept',
     untitled: 'Koncept bez názvu',
-    loading: 'Načítavajú sa koncepty…',
-    openFailed: 'Koncept sa nepodarilo otvoriť. Skús to znova.',
+    loading: 'Načítava sa inzerát…',
+    openFailed: 'Inzerát sa nepodarilo otvoriť. Skús to znova.',
+    editMissing: 'Tento inzerát už nie je dostupný.',
     saveFailed:
       'Zmeny sa nepodarilo uložiť. Vyber Uložiť koncept a skús to znova.',
     submitFailed: 'Inzerát sa nepodarilo zverejniť. Skús to znova.',
@@ -426,25 +430,19 @@ function Glyph({ name }: { name: 'camera' | 'check' | 'close' | 'plus' }) {
 
 export function MarketplaceSellPage({
   lang,
-  drafts,
   newDraftOperation,
-  onChange,
+  onBack,
 }: {
   lang: Lang;
-  drafts: SupplyDraft[];
-  newDraftOperation: string | null;
-  onChange: () => void;
+  newDraftOperation: string;
+  onBack: () => void;
 }) {
   const t = copy[lang];
   const [active, setActive] = useState<SupplyDraft>();
-  const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const openingRef = useRef(false);
-  const creationKey = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!newDraftOperation) return;
     let current = true;
     createDraft(newDraftOperation)
       .then((draft) => {
@@ -458,78 +456,87 @@ export function MarketplaceSellPage({
     };
   }, [newDraftOperation, attempt]);
 
-  async function open(id?: string) {
-    if (openingRef.current) return;
-    openingRef.current = true;
-    setOpening(true);
-    setFailure(false);
-    try {
-      if (id) {
-        setActive(await readDraft(id));
-      } else {
-        creationKey.current ??= crypto.randomUUID();
-        setActive(await createDraft(creationKey.current));
-        creationKey.current = null;
-      }
-    } catch {
-      setFailure(true);
-    } finally {
-      openingRef.current = false;
-      setOpening(false);
-    }
-  }
-
   return (
     <article className="sell-page">
-      {!active && <h1>{newDraftOperation ? t.heading : t.myListings}</h1>}
       {active ? (
         <DraftEditor
           key={active.id}
           initial={active}
           lang={lang}
-          onBack={() => {
-            setActive(undefined);
-            onChange();
-          }}
+          onBack={onBack}
         />
-      ) : newDraftOperation ? (
-        failure ? (
-          <>
-            <p role="alert">{t.openFailed}</p>
-            <button
-              type="button"
-              onClick={() => {
-                setFailure(false);
-                setAttempt(attempt + 1);
-              }}
-            >
-              {t.retry}
-            </button>
-          </>
-        ) : (
-          <p role="status">{t.loading}</p>
-        )
       ) : (
-        <section className="sell-section" aria-busy={opening}>
-          <h2>{t.drafts}</h2>
-          <button type="button" disabled={opening} onClick={() => void open()}>
-            {t.start}
-          </button>
-          <ul>
-            {drafts.map((draft) => (
-              <li key={draft.id}>
-                <button
-                  type="button"
-                  disabled={opening}
-                  onClick={() => void open(draft.id)}
-                >
-                  {draft.proposed_fields.title || t.untitled}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {failure && <p role="alert">{t.openFailed}</p>}
-        </section>
+        <>
+          <h1>{t.heading}</h1>
+          {failure ? (
+            <>
+              <p role="alert">{t.openFailed}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setFailure(false);
+                  setAttempt(attempt + 1);
+                }}
+              >
+                {t.retry}
+              </button>
+            </>
+          ) : (
+            <p role="status">{t.loading}</p>
+          )}
+        </>
+      )}
+    </article>
+  );
+}
+
+/** The listing editor in edit mode: the existing draft with its photos. */
+export function EditListingPage({
+  lang,
+  id,
+  onBack,
+}: {
+  lang: Lang;
+  id: string;
+  onBack: () => void;
+}) {
+  const t = copy[lang];
+  const draft = useQuery({
+    queryKey: ['listing-edit', id],
+    queryFn: () => readDraft(id),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  return (
+    <article className="sell-page">
+      {draft.data ? (
+        <DraftEditor
+          key={draft.data.id}
+          initial={draft.data}
+          lang={lang}
+          editing
+          onBack={onBack}
+        />
+      ) : (
+        <>
+          <h1>{t.editHeading}</h1>
+          {draft.isPending ? (
+            <p role="status">{t.loading}</p>
+          ) : (
+            <>
+              <p role="alert">
+                {draft.error instanceof SupplyError &&
+                draft.error.status === 404
+                  ? t.editMissing
+                  : t.openFailed}
+              </p>
+              <button type="button" onClick={onBack}>
+                {t.back}
+              </button>
+            </>
+          )}
+        </>
       )}
     </article>
   );
@@ -544,10 +551,12 @@ type AssistState = {
 function DraftEditor({
   initial,
   lang,
+  editing = false,
   onBack,
 }: {
   initial: SupplyDraft;
   lang: Lang;
+  editing?: boolean;
   onBack: () => void;
 }) {
   const t = copy[lang];
@@ -1226,7 +1235,7 @@ function DraftEditor({
     >
       <header className="le-header">
         <h1 ref={headingRef} tabIndex={-1}>
-          {t.heading}
+          {editing ? t.editHeading : t.heading}
         </h1>
         <button
           className="le-back"

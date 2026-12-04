@@ -121,3 +121,67 @@ with override_settings(MARKETPLACE_SUPPLY_ENABLED=True):
     assert result(q="oak desk")["items"] == []
 """
     )
+
+
+def test_search_inventory_metadata_is_signed_and_tombstones_hidden_rows():
+    run_probe(
+        """
+import json
+
+from django.test import RequestFactory, override_settings
+from kapo.models import Listing, ListingRevision
+from kapo.search_inventory import DELETED_VERSION, search_inventory
+from kapo.supply_catalog import SUPPLY_FIXTURE_IDS
+from kapo.urls import listings
+from kapo_support.auth import sign_context
+
+factory = RequestFactory()
+key = "marketplace-catalog-search-fixture-key"
+listing = Listing.objects.create(seller_id=seller, category=category)
+revision = ListingRevision.objects.create(
+    listing=listing, revision_number=1, title="Wooden desk", description="Fixture",
+    price_cents=1000, condition="used", location="Bratislava",
+    moderation_state="approved", fulfillment_options=["pickup"],
+)
+Listing.objects.filter(pk=listing.pk).update(published_revision=revision, visibility="public")
+fixture = Listing.objects.create(pk=SUPPLY_FIXTURE_IDS[0], seller_id=seller, category=category)
+fixture_revision = ListingRevision.objects.create(
+    listing=fixture, revision_number=1, title="Seeded desk", description="Synthetic",
+    price_cents=1000, condition="used", location="Bratislava",
+    moderation_state="approved", fulfillment_options=["pickup"],
+)
+Listing.objects.filter(pk=fixture.pk).update(
+    published_revision=fixture_revision, visibility="public",
+)
+
+def request(payload, token):
+    return search_inventory(factory.post(
+        "/internal/v1/marketplace/search-inventory", payload, content_type="application/json",
+        headers={"X-Kapo-Context": token},
+    ))
+
+with override_settings(MARKETPLACE_SUPPLY_ENABLED=True, MARKETPLACE_AI_KEY=key):
+    token = sign_context(key=key, issuer="ai-search", audience="marketplace", actor=None)
+    assert request({"categories": True}, "").status_code == 401
+    metadata = json.loads(request({"categories": True}, token).content)
+    assert metadata["categories"][str(category.pk)]["labels"]["en"] == "Furniture"
+    ids = {"snapshot_ids": [str(listing.pk)]}
+    assert json.loads(request(ids, token).content)["items"][0]["eligible"] is True
+    test_ids = {"snapshot_ids": [str(fixture.pk)]}
+    assert json.loads(request(test_ids, token).content)["items"] == [{
+        "listing_id": str(fixture.pk), "source_version": DELETED_VERSION, "eligible": False,
+    }]
+    classic = listings(factory.get("/api/v1/listings", {"q": "seeded"}))
+    assert json.loads(classic.content)["items"] == []
+    with override_settings(KAPO_TEST_FIXTURES=True):
+        assert json.loads(request(test_ids, token).content)["items"][0]["eligible"] is True
+    Listing.objects.filter(pk=listing.pk).update(visibility="private", version=2)
+    assert json.loads(request(ids, token).content)["items"] == [{
+        "listing_id": str(listing.pk), "source_version": 2, "eligible": False,
+    }]
+    assert json.loads(request({"listing_ids": [str(listing.pk)]}, token).content)["items"] == []
+    assert json.loads(request({"snapshot_ids": [str(seller)]}, token).content)["items"] == [{
+        "listing_id": str(seller), "source_version": DELETED_VERSION, "eligible": False,
+    }]
+"""
+    )

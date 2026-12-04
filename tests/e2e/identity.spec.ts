@@ -10,8 +10,8 @@ test("deployed account supports registration, recovery, profile and favorites", 
 }) => {
   test.skip(process.env.KAPO_E2E_LIVE_IDENTITY !== "1", "Requires local Identity and Mailpit");
   test.setTimeout(90000);
-  const origin = "http://localhost:8080";
-  const mailpit = "http://localhost:8025";
+  const origin = "http://localhost:18080";
+  const mailpit = "http://localhost:18025";
   const address = `identity-e2e-${randomUUID()}@kapo.invalid`;
   const password = randomUUID();
   const replacement = randomUUID();

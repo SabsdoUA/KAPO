@@ -1,37 +1,15 @@
-"""Hard-filtered exact retrieval and PostgreSQL relevance ordering."""
+"""Hard-filtered hybrid retrieval with stable relevance ordering."""
 
-import re
+from datetime import timedelta
 
-from django.contrib.postgres.search import SearchQuery, SearchRank, SearchVector
 from django.db import connection
-from django.db.models import Case, F, IntegerField, OuterRef, Q, Subquery, When
-from django.db.models.fields.json import KeyTransform
-from django.db.models.functions import Lower
-from pgvector.django import L2Distance
+from django.db.models import Case, IntegerField, When
+from django.utils import timezone
 
+from .candidates import rank
 from .indexing import normalize_filter
-from .models import ListingEmbedding, ListingProjection, SearchCriteria
-from .models.search import SearchSort
-from .providers.offline import folded
-
-# Shared lexical aliases for product terminology across marketplace languages.
-PRODUCT_TERMS = {
-    "mouse": ("mice", "mys", "mysi", "mysou", "mysiam"),
-    "gaming": ("herna", "herny", "herne", "hernu", "hernych", "hernym"),
-    "wireless": (
-        "bezdrotova",
-        "bezdrotovy",
-        "bezdrotove",
-        "bezdrotovu",
-        "bezdrotovych",
-        "bezdrotovym",
-    ),
-}
-ALIASES = {alias: name for name, forms in PRODUCT_TERMS.items() for alias in forms}
-
-
-def _tokens(text):
-    return [ALIASES.get(token, token) for token in re.findall(r"\w+", folded(text))]
+from .lexical import SearchIntent
+from .models import ListingProjection, SearchCriteria
 
 
 def hard_filtered(criteria: SearchCriteria, *, previews=False):
@@ -50,9 +28,13 @@ def hard_filtered(criteria: SearchCriteria, *, previews=False):
         filters["price_cents__lte"] = criteria.price_max_cents
     if criteria.condition_set:
         filters["condition__in"] = criteria.condition_set
+    if days := getattr(criteria, "published_within_days", None):
+        filters["created_at__gte"] = timezone.now() - timedelta(days=days)
     rows = ListingProjection.objects.filter(eligible=True, is_preview=previews, **filters)
     if criteria.validated_attributes and connection.vendor == "postgresql":
         return rows.filter(verified_attributes__contains=criteria.validated_attributes)
+    from django.db.models.fields.json import KeyTransform
+
     for index, (name, value) in enumerate(criteria.validated_attributes.items()):
         alias = f"typed_attribute_{index}"
         rows = rows.alias(**{alias: KeyTransform(name, "verified_attributes")}).filter(
@@ -61,132 +43,81 @@ def hard_filtered(criteria: SearchCriteria, *, previews=False):
     return rows
 
 
-def exact_listings(
+def _ordered(rows, ids):
+    if not ids:
+        return rows.none()
+    order = Case(
+        *(When(pk=pk, then=index) for index, pk in enumerate(ids)), output_field=IntegerField()
+    )
+    return rows.filter(pk__in=ids).order_by(order)
+
+
+def ranked_listings(
     criteria: SearchCriteria,
     *,
     text: str = "",
     model_version: str = "",
     vector: list[float] | None = None,
     listing_ids=None,
-    require_text: bool = False,
     preferred_ids=(),
     previews=False,
-    semantic_cutoff=0.85,
 ):
-    """Rank only listings satisfying every hard constraint, with stable ties."""
+    """All candidates that fit the product, best first, with any unverified details."""
     rows = hard_filtered(criteria, previews=previews)
     if listing_ids is not None:
         rows = rows.filter(pk__in=listing_ids)
-    order = [F("created_at").desc(nulls_last=True)] if criteria.sort == SearchSort.NEWEST else []
-    if preferred_ids:
-        order.append(
-            Case(
-                *(When(pk=pk, then=index) for index, pk in enumerate(preferred_ids)),
-                default=len(preferred_ids),
-                output_field=IntegerField(),
-            )
+    single = isinstance(listing_ids, (list, tuple)) and len(listing_ids) == 1
+    if not text.strip():
+        # Filter-only browsing has no relevance signal, so it is newest first.
+        ids = list(
+            rows.order_by("-created_at", "listing_id").values_list("pk", "source_version")[:200]
         )
-    if connection.vendor == "sqlite":
-        terms = set(_tokens(text))
-        if not terms:
-            return rows.order_by(*order, "listing_id")
-        ranked = []
-        for item in rows.only("listing_id", "title", "description"):
-            title = set(_tokens(item.title))
-            description = set(_tokens(item.description))
-            rank = 3 * len(terms & title) + len(terms & description)
-            if terms <= (title | description) or not require_text:
-                ranked.append((item.pk, rank))
-        if not ranked:
-            return rows.none()
-        ordering = Case(
-            *(When(pk=pk, then=rank) for pk, rank in ranked), output_field=IntegerField()
-        )
-        return rows.filter(pk__in=[pk for pk, _ in ranked]).order_by(
-            *order, ordering.desc(), "listing_id"
-        )
-    if text.strip():
-        terms = list(dict.fromkeys(_tokens(text)))[:16]
-        if not terms:
-            return rows.none() if require_text else rows.order_by(*order, "listing_id")
-        query = SearchQuery(terms[0], config="simple")
-        for term in terms[1:]:
-            query |= SearchQuery(term, config="simple")
-        document = SearchVector(_normalized("title"), config="simple", weight="A") + SearchVector(
-            _normalized("description"), config="simple", weight="B"
-        )
-        rows = rows.annotate(lexical_score=SearchRank(document, query))
-        order.append("-lexical_score")
-    if vector is not None:
-        if not model_version or not vector:
-            raise ValueError("Semantic ranking requires a model version and vector.")
-        embedding = (
-            ListingEmbedding.objects.filter(
-                listing_id=OuterRef("pk"),
-                revision_id=OuterRef("approved_revision_id"),
+        result = [(pk, version, ()) for pk, version in ids]
+    else:
+        result = [
+            (item.pk, item.version, item.unmet)
+            for item in rank(
+                rows,
+                SearchIntent.parse(text),
+                sort=criteria.sort,
+                vector=vector,
                 model_version=model_version,
-                dimensions=len(vector),
+                single=single,
             )
-            .annotate(distance=L2Distance("vector", vector))
-            .values("distance")[:1]
-        )
-        rows = rows.annotate(semantic_distance=Subquery(embedding))
-        order.append(F("semantic_distance").asc(nulls_last=True))
-    if require_text and text.strip():
-        all_terms = SearchQuery(" ".join(terms), config="simple", search_type="plain")
-        rows = rows.annotate(lexical_document=document)
-        matches = Q(lexical_document=all_terms)
-        if vector is not None:
-            matches |= Q(semantic_distance__lte=semantic_cutoff)
-        rows = rows.filter(matches)
-    return rows.order_by(*order, "listing_id")
+        ]
+    if preferred_ids:
+        position = {pk: index for index, pk in enumerate(preferred_ids)}
+        result.sort(key=lambda item: position.get(item[0], len(position)))
+    return result
 
 
-def _normalized(field):
-    from django.db.models import Func, TextField, Value
-
-    accents = "áäčďéěíĺľňóôŕřšťúůýž"
-    value = Func(
-        Lower(field),
-        Value(accents),
-        Value(folded(accents)),
-        function="translate",
-        output_field=TextField(),
-    )
-    for term, forms in PRODUCT_TERMS.items():
-        value = Func(
-            value,
-            Value(r"\m(" + "|".join(forms) + r")\M"),
-            Value(term),
-            Value("g"),
-            function="regexp_replace",
-            output_field=TextField(),
-        )
-    return value
+def exact_listings(criteria: SearchCriteria, **options):
+    """Listings that satisfy every hard constraint and every verifiable buyer detail."""
+    ranked = ranked_listings(criteria, **options)
+    rows = hard_filtered(criteria, previews=options.get("previews", False))
+    return _ordered(rows, [pk for pk, _, unmet in ranked if not unmet])
 
 
 def conversational_listings(criteria, *, limit, **options):
-    """Use the same lexical and strong semantic matches first, then try a wider semantic range."""
-    matches = list(exact_listings(criteria, **options)[:limit])
-    if not matches and options.get("vector") is not None and options.get("text"):
-        matches = list(exact_listings(criteria, semantic_cutoff=0.96, **options)[:limit])
-    return matches
+    return list(exact_listings(criteria, **options)[:limit])
 
 
 def near_matches(criteria, *, text, listing_ids, vector=None, model_version="", previews=False):
-    """Relax structured constraints only, and derive the differences from indexed facts."""
-    candidates = conversational_listings(
+    """Relax structured constraints, and report details the listing does not state."""
+    ranked = ranked_listings(
         SearchCriteria(category=criteria.category),
         text=text,
         listing_ids=listing_ids,
-        require_text=True,
         vector=vector,
         model_version=model_version,
         previews=previews,
-        limit=100,
-    )
+    )[:100]
+    rows = ListingProjection.objects.in_bulk([pk for pk, _, _ in ranked])
     alternatives = []
-    for row in candidates:
+    for pk, _, details in ranked:
+        row = rows.get(pk)
+        if row is None:
+            continue
         unmet = []
         for field in ("brand", "color", "geography", "shipping", "pickup"):
             expected = getattr(criteria, field)
@@ -203,12 +134,18 @@ def near_matches(criteria, *, text, listing_ids, vector=None, model_version="", 
             unmet.append("max_cents")
         if criteria.price_min_cents is not None and row.price_cents < criteria.price_min_cents:
             unmet.append("min_cents")
+        days = getattr(criteria, "published_within_days", None)
+        if days and (
+            row.created_at is None or row.created_at < timezone.now() - timedelta(days=days)
+        ):
+            unmet.append("published_within_days")
         for name, value in criteria.validated_attributes.items():
             if row.verified_attributes.get(name) != value:
                 unmet.append(
                     f"attributes.{name}"
                     + (" (unknown)" if name not in row.verified_attributes else "")
                 )
+        unmet.extend(f"detail: {detail}" for detail in details)
         if unmet:
             alternatives.append((row.pk, unmet))
     return sorted(alternatives, key=lambda result: len(result[1]))[:6]

@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import sys
 from math import log2
 from pathlib import Path
 from statistics import mean, median
@@ -14,6 +15,9 @@ from django.core.management import call_command
 
 FIXTURE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "search_cases.json"
 LABELS = {
+    "transport": {"en": "Cars, motorbikes & transport", "sk": "Auto, moto a doprava"},
+    "beauty": {"en": "Beauty & health", "sk": "Krása a zdravie"},
+    "music": {"en": "Musical instruments", "sk": "Hudobné nástroje"},
     "bike": {"en": "Bicycles", "sk": "Bicykle"},
     "phone": {"en": "Mobile phones", "sk": "Mobilné telefóny"},
     "chair": {"en": "Chairs", "sk": "Stoličky"},
@@ -63,6 +67,15 @@ def main():
     parser.add_argument("--samples", type=int, default=100)
     parser.add_argument("--timeout", type=int, default=8)
     parser.add_argument("--multi-turn", action="store_true")
+    parser.add_argument("--fixture", type=Path, default=FIXTURE)
+    parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument(
+        "--noise", type=int, default=0, help="Additional irrelevant indexed listings"
+    )
+    parser.add_argument(
+        "--indexed", action="store_true", help="Use the maintained projection scope"
+    )
+    parser.add_argument("--verbose", action="store_true", help="Print mismatches to stderr")
     args = parser.parse_args()
     os.environ.update(
         APP_ENV="test",
@@ -82,7 +95,7 @@ def main():
     from kapo_support.http import ApiProblem
 
     call_command("migrate", verbosity=0)
-    fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    fixture = json.loads(args.fixture.read_text(encoding="utf-8"))
     catalog = {}
     categories = {
         str(identifier(label)): {"labels": labels, "attributes": {}}
@@ -97,7 +110,9 @@ def main():
         for name, value in attributes.items():
             kind = {str: "string", int: "integer", bool: "boolean", float: "number"}[type(value)]
             categories[str(category_id)]["attributes"][name] = {"type": kind}
-        title = " ".join([listing["brand"] or "", listing["color"] or "", category, key])
+        title = listing.get(
+            "title", " ".join([listing["brand"] or "", listing["color"] or "", category, key])
+        )
         catalog[pk] = {"title": title, **listing}
         snapshots.append(
             ListingSnapshot(
@@ -106,7 +121,9 @@ def main():
                 approved_revision_id=identifier(key + "/approved"),
                 category=category_id,
                 title=title,
-                description=" ".join(f"{name} {value}" for name, value in attributes.items()),
+                description=listing.get(
+                    "description", " ".join(f"{name} {value}" for name, value in attributes.items())
+                ),
                 price_cents=listing["price_cents"],
                 condition=listing["condition"],
                 color=listing["color"] or "",
@@ -116,6 +133,24 @@ def main():
                 geography=listing["geography"],
                 verified_attributes=attributes,
                 eligible=listing["eligible"],
+                created_at=timezone.now() - timedelta(days=listing.get("age_days", 0)),
+            )
+        )
+    for i in range(args.noise):
+        key = f"noise-{i}"
+        pk = identifier(key)
+        catalog[pk] = {"title": f"Oak bookshelf {i}", "geography": "", "eligible": True}
+        snapshots.append(
+            ListingSnapshot(
+                pk,
+                1,
+                identifier(key + "/approved"),
+                identifier("chair"),
+                title=catalog[pk]["title"],
+                description="Bookshelf from a home office",
+                price_cents=5000,
+                eligible=True,
+                created_at=timezone.now(),
             )
         )
     reconcile(snapshots)
@@ -125,7 +160,7 @@ def main():
     model = Ollama(args.ollama, args.model, timeout=args.timeout) if args.model else OfflineSearch()
     rows = []
     sessions = {}
-    for case in fixture["searches"][: args.samples]:
+    for case in fixture["searches"][: args.samples] * args.repeat:
         session = SearchSession.objects.create(
             owner_user_id=actor,
             locale=case["locale"],
@@ -144,7 +179,7 @@ def main():
                 model=model,
                 category_rules=lambda pk: categories.get(str(pk), {}).get("attributes"),
                 categories=categories,
-                inventory_ids=eligible,
+                inventory_ids=None if args.indexed else eligible,
             )
         except ApiProblem as error:
             if error.status != 503:
@@ -153,6 +188,18 @@ def main():
         elapsed = (perf_counter() - start) * 1000
         sessions[case["id"]] = (session.pk, result, case["locale"])
         ids = result.exact_listing_ids if result and not result.clarification else ()
+        if args.verbose and set(ids) != expected:
+            names = {identifier(item["id"]): item["id"] for item in fixture["catalog"]}
+            print(
+                case["id"],
+                "missing",
+                sorted(names.get(pk, "?") for pk in expected - set(ids)),
+                "extra",
+                sorted(names.get(pk, "noise") for pk in set(ids) - expected),
+                "query",
+                result.query if result else None,
+                file=sys.stderr,
+            )
         baseline = [
             pk
             for pk, item in catalog.items()
@@ -177,6 +224,11 @@ def main():
             {
                 "locale": case["locale"],
                 "search": scores(ids, expected),
+                "at_10": scores(ids, expected, k=10),
+                "top_required": int("first" in case),
+                "top_correct": int(
+                    "first" in case and bool(ids) and ids[0] == identifier(case["first"])
+                ),
                 "baseline": scores(baseline, expected),
                 "exact": criteria_exact,
                 "invalid_matches": len(set(ids) - expected),
@@ -196,6 +248,9 @@ def main():
             continue
         report[locale] = {
             "cases": len(selected),
+            "recall_ndcg_at_10": [
+                round(mean(r["at_10"][index] for r in selected), 4) for index in (1, 2)
+            ],
             "extraction_exact": round(mean(r["exact"] for r in selected), 4),
             "search_p_r_ndcg_at_5": [
                 round(mean(values), 4)
@@ -207,14 +262,22 @@ def main():
             ],
             **{
                 field: sum(r[field] for r in selected)
-                for field in ("invalid_matches", "fabricated", "returned", "failed", "clarified")
+                for field in (
+                    "invalid_matches",
+                    "fabricated",
+                    "returned",
+                    "failed",
+                    "clarified",
+                    "top_required",
+                    "top_correct",
+                )
             },
             "p50_ms": round(median(r["ms"] for r in selected), 2),
             "p95_ms": round(sorted(r["ms"] for r in selected)[(95 * len(selected) - 1) // 100], 2),
         }
     followups = {}
     if args.multi_turn:
-        for case in fixture["multi_turn"]:
+        for case in fixture["multi_turn"] * args.repeat:
             saved = sessions.get(case["initial"])
             if saved is None:
                 continue
@@ -247,7 +310,7 @@ def main():
                     model=model,
                     category_rules=lambda pk: categories.get(str(pk), {}).get("attributes"),
                     categories=categories,
-                    inventory_ids=eligible,
+                    inventory_ids=None if args.indexed else eligible,
                 )
             except ApiProblem as error:
                 if error.status != 503:
@@ -261,6 +324,7 @@ def main():
         json.dumps(
             {
                 "provider": args.model or "offline",
+                "catalog_size": len(catalog),
                 "results": report,
                 "followups": followups,
             },

@@ -10,6 +10,7 @@ from kapo_support.service import readiness
 
 from . import supply_catalog
 from .api import listings as seller
+from .api import seller_dashboard
 from .api.vision import listing_photo
 from .category_cache import category_page
 from .favorites import favorites
@@ -153,6 +154,10 @@ urlpatterns = [
     path("api/v1/listing-drafts/<uuid:draft_id>/submit", seller.draft_submit),
     path("api/v1/listing-drafts/<uuid:draft_id>/assist", seller.draft_assist),
     path("api/v1/me/listings", seller.own_listings),
+    path("api/v1/me/listings/dashboard", seller_dashboard.dashboard),
+    path("api/v1/me/listings/<uuid:listing_id>", seller_dashboard.listing_delete),
+    path("api/v1/me/listings/<uuid:listing_id>/status", seller_dashboard.listing_status),
+    path("api/v1/listings/<uuid:listing_id>/views", seller_dashboard.listing_view),
     path(
         "api/v1/ops/moderation/revisions/<uuid:revision_id>/images/<uuid:image_id>",
         seller.reviewer_photo,

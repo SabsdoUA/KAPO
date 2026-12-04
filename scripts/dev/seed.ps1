@@ -13,7 +13,7 @@ $manifest = Get-Content -LiteralPath (Join-Path $root 'tests/fixtures/seed_manif
 $entries = @($manifest.scenarios[$Scenario].services | Where-Object { 'full' -in $_.profiles })
 if ($entries.Count -eq 0) { throw 'No fixtures are registered for this profile.' }
 $mode = if ($ResetSyntheticData) { 'Restore reserved synthetic rows' } else { 'Seed missing synthetic rows' }
-if (-not $PSCmdlet.ShouldProcess("$Scenario on local Docker", $mode)) { return }
+if (-not $PSCmdlet.ShouldProcess("$Scenario on the isolated test stack", $mode)) { return }
 $taskFlags = if ($ResetSyntheticData) { @('--reset-synthetic-data') } else { @() }
 
 Push-Location $root
@@ -25,13 +25,13 @@ try {
     if ($endpoint -notmatch '^(npipe:/{4}\.\/pipe\/|unix:///)') {
         throw 'Synthetic seeding requires a local Docker socket.'
     }
-    $envFile = Join-Path $root '.env'
-    if (-not (Test-Path -LiteralPath $envFile)) { throw 'Run the local full bootstrap first.' }
+    $envFile = Join-Path $root 'artifacts/test-stack/.env'
+    if (-not (Test-Path -LiteralPath $envFile)) { throw 'Run the isolated TestStack bootstrap first.' }
     if (-not (Select-String -LiteralPath $envFile -Pattern '^PROVIDER_MODE=fake$' -Quiet)) {
         throw 'Seeding requires the local fake provider profile.'
     }
     $active = (Get-Content infrastructure/compose/active-services.json -Raw | ConvertFrom-Json).services.name
-    $compose = @('compose','--env-file',$envFile,'--profile','full','-f','infrastructure/compose/compose.yml','-f','infrastructure/compose/application.yml')
+    $compose = @('compose','-p','kapo-test','--env-file',$envFile,'--profile','full','-f','infrastructure/compose/compose.yml','-f','infrastructure/compose/application.yml')
     foreach ($name in $active) { $compose += @('-f',"infrastructure/compose/$name.yml") }
     foreach ($entry in $entries) {
         if ($entry.name -notin $active) { throw "Seed service is inactive: $($entry.name)" }

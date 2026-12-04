@@ -40,7 +40,7 @@ services:
       timeout: 5s
       retries: 20
   notifications-account-worker:
-    image: kapo-local-notifications
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-notifications
     build:
       context: ../..
       dockerfile: infrastructure/docker/backend.Dockerfile

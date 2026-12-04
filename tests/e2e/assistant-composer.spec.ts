@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "../../frontend/node_modules/@playwright/test/index.mjs";
 
-const origin = "http://localhost:8080";
+const origin = "http://localhost:18080";
 const photo = "frontend/public/alpha/03cec.webp";
 const turnsUrl = "**/api/v1/search/sessions/*/turns";
 

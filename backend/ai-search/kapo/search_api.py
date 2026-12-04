@@ -2,9 +2,12 @@
 
 import logging
 from datetime import timedelta
+from hashlib import sha256
+from time import monotonic
 from uuid import UUID
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import connection
 from django.http import JsonResponse
 from django.utils import timezone
@@ -24,7 +27,7 @@ from .limits import (
     reserve,
     settle,
 )
-from .marketplace import inventory, summaries
+from .marketplace import catalog_categories, current_summaries, projection_versions
 from .models import SearchSession
 from .models.usage import AccountUsage, GuestUsage, SignalSource
 from .providers.offline import FallbackSearch, OfflineSearch
@@ -35,6 +38,10 @@ from .visual_search import analyze_photos, photo_fields
 
 COOKIE = "__Host-kapo_search_guest"
 LOGGER = logging.getLogger(__name__)
+# After an embedding failure, search skips the provider briefly so an unavailable
+# Ollama costs one timeout, not one per turn. Indexing retries on its own schedule.
+EMBED_COOLDOWN_SECONDS = 30
+_EMBED_COOLDOWN = {"until": 0.0}
 
 
 def _policy():
@@ -80,6 +87,7 @@ def _criteria(criteria):
                 "brand": criteria.brand,
                 "color": criteria.color,
                 "geography": criteria.geography,
+                "published_within_days": criteria.published_within_days,
             }.items()
             if value not in (None, "")
         },
@@ -105,11 +113,18 @@ def _models():
     search_model = settings.AI_SEARCH_OLLAMA_MODEL
     try:
         embedder = (
-            Ollama(settings.AI_SEARCH_OLLAMA_URL, embedding_model) if embedding_model else None
+            Ollama(settings.AI_SEARCH_OLLAMA_URL, embedding_model, timeout=2)
+            if embedding_model
+            else None
         )
         interpreter = (
             FallbackSearch(
-                Ollama(settings.AI_SEARCH_OLLAMA_URL, search_model, timeout=90), fallback
+                Ollama(
+                    settings.AI_SEARCH_OLLAMA_URL,
+                    search_model,
+                    timeout=settings.AI_SEARCH_INTERPRET_TIMEOUT,
+                ),
+                fallback,
             )
             if search_model
             else fallback
@@ -207,14 +222,14 @@ def _turn(request, ctx, session_id):
             )
             succeeded = True
         else:
-            result, cards, versions = _search_turn(
+            result, cards, active_is_public = _search_turn(
                 request, ctx, session, guest_hash, message, photos, active
             )
             succeeded = not result.clarification
     finally:
         settle(reservation, succeeded=succeeded, actual_cost_micros=0)
 
-    if not assistant_question and succeeded and ctx.actor and active in versions:
+    if not assistant_question and succeeded and ctx.actor and active and active_is_public:
         record_signal(
             ctx.actor,
             SignalSource.CONVERSATION,
@@ -237,22 +252,50 @@ def _turn(request, ctx, session_id):
 
 
 def _search_turn(request, ctx, session, guest_hash, message, photos, active):
-    versions, categories = inventory()
-    preview_versions, preview_categories = inventory(previews=True)
-    categories = preview_categories | categories
+    categories = catalog_categories()
+    current_active = active or session.active_listing_id
+    public = current_summaries([current_active]) if current_active else {}
+    visible_active = public or (
+        current_summaries([current_active], previews=True) if current_active else {}
+    )
     visual_facts = analyze_photos(photos, categories) if photos else None
     model, ollama = _models()
     model_version = settings.AI_SEARCH_EMBEDDING_MODEL
 
     def embed(query):
-        if ollama is not None and model_version and connection.vendor == "postgresql":
-            return ollama.embed(query, model_version)
-        return None
+        if ollama is None or not model_version or connection.vendor != "postgresql":
+            return None
+        digest = sha256(f"{model_version}|{query}".encode()).hexdigest()
+        key = "search-query-vector:" + digest
+        if (vector := cache.get(key)) is not None:
+            return vector
+        if monotonic() < _EMBED_COOLDOWN["until"]:
+            return None
+        vector = ollama.embed(query, model_version)
+        if vector is None:
+            _EMBED_COOLDOWN["until"] = monotonic() + EMBED_COOLDOWN_SECONDS
+            LOGGER.warning("search_embedding_unavailable; using lexical retrieval only")
+        else:
+            cache.set(key, vector, timeout=3600)
+        return vector
 
     cards = {}
+    confirmed = {False: {}, True: {}}
+
+    def confirm_matches(rows, *, previews, limit):
+        accepted = []
+        for offset in range(0, len(rows), limit):
+            batch = rows[offset : offset + limit]
+            expected = {row.pk: row.source_version for row in batch}
+            current = current_summaries(expected, previews=previews, expected=expected)
+            confirmed[previews].update(current)
+            accepted.extend(row for row in batch if row.pk in current)
+            if len(accepted) >= limit:
+                break
+        return accepted[:limit]
 
     def validate(result):
-        cards.update(result_cards(result, versions, preview_versions))
+        cards.update(result_cards(result, confirmed=confirmed))
         return {
             **turn_reply(result, cards),
             "source_versions": {
@@ -281,28 +324,35 @@ def _search_turn(request, ctx, session, guest_hash, message, photos, active):
         category_rules=lambda pk: categories.get(str(pk), {}).get("attributes"),
         active_listing_id=active,
         categories=categories,
-        inventory_ids=versions.keys(),
-        preview_ids=preview_versions.keys(),
-        embed=embed,
+        preview_ids=None if settings.KAPO_TEST_FIXTURES else (),
+        active_scope=visible_active,
+        embed=embed if ollama is not None and connection.vendor == "postgresql" else None,
         model_version=model_version,
         validate_results=validate,
+        confirm_matches=confirm_matches,
         personalize=(lambda: recommend(ctx.actor, authorize=authorize)) if ctx.actor else None,
         visual_facts=visual_facts,
     )
-    return result, cards, versions
+    return result, cards, active in public
 
 
-def result_cards(result, versions, preview_versions):
+def result_cards(result, expected=None, *, confirmed=None):
     ids = result.exact_listing_ids + tuple(pk for pk, _ in result.alternatives)
-    visible = {
-        pk: item for pk, item in summaries(ids).items() if versions.get(pk) == item["version"]
-    }
     preview_ids = result.preview_listing_ids + tuple(pk for pk, _ in result.preview_alternatives)
-    examples = {
-        pk: item
-        for pk, item in summaries(preview_ids, previews=True).items()
-        if preview_versions.get(pk) == item["version"] and item["purchase_eligible"] is False
-    }
+    if expected is None and result.exact_versions is not None:
+        expected = (
+            projection_versions([pk for pk, _ in result.alternatives])
+            | projection_versions([pk for pk, _ in result.preview_alternatives], previews=True)
+            | result.exact_versions
+        )
+    if confirmed is None:
+        confirmed = {False: {}, True: {}}
+    visible = confirmed[False] | current_summaries(
+        [pk for pk in ids if pk not in confirmed[False]], expected=expected
+    )
+    examples = confirmed[True] | current_summaries(
+        [pk for pk in preview_ids if pk not in confirmed[True]], previews=True, expected=expected
+    )
     cards = {
         "exact_matches": [visible[pk] for pk in result.exact_listing_ids if pk in visible],
         "alternatives": []
@@ -381,9 +431,7 @@ def _comparison(request, ctx):
             _owned_session(UUID(data["session_id"]), ctx.actor, guest_hash)
     except (TypeError, ValueError, AttributeError):
         raise ApiProblem(422, "INVALID_COMPARISON", "Choose valid listings.") from None
-    versions, _ = inventory()
-    visible = summaries(ids)
-    matching = {pk for pk, item in visible.items() if versions.get(pk) == item["version"]}
+    matching = current_summaries(ids)
     return JsonResponse({"items": compare_listings(ids, inventory_ids=matching)})
 
 

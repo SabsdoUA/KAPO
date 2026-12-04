@@ -17,7 +17,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const isHome = routeKey === '/';
-  const isSeller = routeKey === '/sell' || routeKey === '/my-listings';
+  const isSeller = routeKey === '/sell' || routeKey.startsWith('/my-listings');
   const assistantPane = <Fragment key="assistant">{assistant}</Fragment>;
   const main = (
     <main key={routeKey} id="main-content" tabIndex={0}>

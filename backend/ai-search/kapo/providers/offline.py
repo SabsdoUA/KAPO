@@ -1,4 +1,4 @@
-"""Bounded bilingual extraction for the offline search profile."""
+"""Bounded local extraction of supported marketplace wording."""
 
 import re
 import unicodedata
@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from kapo_support.adapters import Outcome, ProviderResult
+
+from ..multilingual import PRODUCTS, offline_query
 
 MONEY = r"(?:€\s*)?(\d{1,9}(?:[.,]\d{1,2})?)(?!\d|[.,]\d)\s*(?:€|eur\b|euros?\b|євро\b)?"
 BUDGETS = (
@@ -20,7 +22,8 @@ BUDGETS = (
     (
         "price_max_cents",
         -1,
-        rf"\b(?:under|below|less than|pod|menej ako|lacnejsia nez|менше ніж|дешевше ніж)\s+{MONEY}",
+        rf"\b(?:under|below|less than|cheaper than|pod|menej ako|lacnejsi[ae]? (?:ako|nez)|"
+        rf"менше ніж|дешевше ніж)\s+{MONEY}",
     ),
     (
         "price_min_cents",
@@ -65,21 +68,73 @@ CLEAR_FILTERS = {
     "brand": r"any brand|lubovolna znacka|na znacke nezalezi",
     "geography": r"anywhere|any location|kdekolvek",
 }
+_AGE_PREFIX = (
+    r"(?:(?:only |iba |len )?(?:listings |items |ponuky |inzeraty |veci )?"
+    r"(?:pridane |pridanych |pridany |added |listed |posted |published |zverejnene )?"
+)
+_AGE_SPAN = r"(?:(?:tento|tomto|this|posledny|poslednom|last|za posledny|za|in the last|past) )"
+RECENCY = (
+    (_AGE_PREFIX + r"(?:dnes|today|za posledny den|in the last day))", 1),
+    (_AGE_PREFIX + r"(?:od vcera|since yesterday|yesterday|vcera))", 2),
+    (_AGE_PREFIX + _AGE_SPAN + r"?(?:tyzden|tyzdni|week|7 dni|7 days))", 7),
+    (_AGE_PREFIX + _AGE_SPAN + r"(?:mesiac|mesiaci|month|30 dni|30 days))", 30),
+    (r"(?:recently (?:added|listed|published)|newly listed|nedavno pridane|cerstvo pridane)", 7),
+)
+RECENT_DAYS = re.compile(
+    r"\b(?:(?:only |iba |len )?(?:listings |items |ponuky |inzeraty )?"
+    r"(?:pridane |added |listed |posted |published )?"
+    r"(?:za |in the )?(?:poslednych|posledne|last|past) (\d{1,3}) (?:dni|dnoch|days?))\b"
+)
+ANY_TIME = r"\b(?:any ?time|kedykolvek|bez ohladu na datum|any date|regardless of date)\b"
+SAME_ITEM = re.compile(
+    r"\b(?:(?:the )?same (?:model|one|item|thing|product)|the same|"
+    r"(?:ten |to |tie )?(?:rovnak[yaeu]|ist[yaeu]) (?:model|vec|kus|produkt|typ)|"
+    r"ten isty|to iste|tie iste|rovnaky)\b"
+)
+GENERIC = (
+    r"\b(?:veci|vec|veciach|items?|stuff|things?|something|nieco|ponuky|ponuk|inzeraty|"
+    r"inzerat|listings?|offers?|tovar)\b"
+)
+
+
+def recency_patch(text):
+    """Publication-age filters such as "added this week" or "za posledných 3 dní"."""
+    if re.search(ANY_TIME, text):
+        return {"published_within_days": None}, re.sub(ANY_TIME, " ", text)
+    if match := RECENT_DAYS.search(text):
+        days = max(1, min(365, int(match.group(1))))
+        return {"published_within_days": days}, text[: match.start()] + " " + text[match.end() :]
+    for pattern, days in RECENCY:
+        expression = rf"\b{pattern}\b"
+        if re.search(expression, text):
+            return {"published_within_days": days}, re.sub(expression, " ", text)
+    return {}, text
+
+
 STOP = re.compile(
     r"\b(?:i|am|im|looking|find|show|me|please|want|need|a|an|the|and|for|only|"
     r"hladam|najdi|ukaz|mi|prosim|chcem|potrebujem|iba|len|a|s|so|v|vo|in|with|"
     r"local|na|costing|but|ale|now|teraz|inclusive|vratane|kupeny|bought|by|od|ones|"
-    r"still|stale|it|add|pridaj cenu)\b"
+    r"still|stale|it|add|pridaj cenu|z|zo|of|from|some|any|nejaky|nejaku|nejake|my|moj|moju)\b"
 )
 COMPARISON_WORD = re.compile(
     r"\b(?:same|similar|identical|(?:podobn|rovnak|totozn|identick)"
     r"(?:y|a|e|u|ou|ych|ym|emu|ej))\b"
 )
 SHOPPING_CONTEXT = re.compile(
-    r"\b(?:to buy|buy|to get|shop for|kupit|kupim|zakupit|zohnat)\b|"
-    r"\b(?:for my|my)\s+(?:son|daughter|child|kids?|children|family|partner)\b|"
+    r"\b(?:to buy|buy|to get|shop for|si\s+kupit|kupit|kupim|zakupit|zohnat)\b|"
+    r"\b(?:for my|my)\s+(?:son|daughter|child|kids?|children|family|partner|"
+    r"girlfriend|boyfriend|wife|husband)\b|"
     r"\b(?:pre (?:mojho |moju |moje )?(?:syna|dceru|dieta|deti|rodinu)|"
     r"synovi|dcere|dietatu)\b|"
+    r"\b(?:darcek\s+)?pre\s+(?:(?:svoju|svojho|moju|mojho)\s+)?"
+    r"(?:priatelku|priatela|partnerku|partnera|manzelku|manzela)\b|"
+    r"\b(?:gift for (?:my )?(?:girlfriend|boyfriend|partner)|nieco z|something from)\b|"
+    r"\b(?:(?:(?:chcem|chci)\s+)?(?:sa|se)\s+naucit\s+hrat(?:\s+na)?|"
+    r"(?:want\s+to\s+)?learn\s+(?:how\s+)?to\s+play|"
+    r"(?:хочу\s+)?навчитися\s+грати(?:\s+на)?|"
+    r"tak\s+mi|do\s+certa|vyber(?:\s+mi)?|odporuc(?:\s+mi)?|"
+    r"pick\s+(?:me|out)|recommend\s+(?:me|some)|підбери(?:\s+мені)?)\b|"
     r"^\s*(?:something\s+(?:to|for)\s+|nieco\s+(?:na|pre)\s+)"
 )
 EXAMPLE_PHRASE = re.compile(r"\b(?:for example|e\.g\.|napriklad|napr\.)\s*[, :]?\s*")
@@ -168,6 +223,8 @@ def quick_search(message, prior_criteria):
     patch, ambiguous, remaining = budget_patch(text)
     if ambiguous:
         return None
+    recency, remaining = recency_patch(remaining)
+    patch.update(recency)
     query = LOOKUP_PREFIX.sub("", " ".join(remaining.split()).strip(" .,!?"))
     prior_query = prior_criteria.get("prior_query", "")
     if patch and not query and (prior_query or prior_criteria.get("category")):
@@ -217,7 +274,20 @@ def _attributes(text, rules):
 
 class OfflineSearch:
     def interpret_search(self, message, prior_criteria, locale):
+        message = offline_query(message)
         text = folded(message)
+        categories = prior_criteria.get("categories", {})
+        label = " ".join(text.split()).strip(" .!?")
+        for category_id, category in categories.items():
+            if any(
+                label and label == folded(offline_query(name))
+                for name in category["labels"].values()
+            ):
+                return ProviderResult(
+                    Outcome.SUCCEEDED,
+                    datetime.now(UTC),
+                    value={"query": "", "patch": {"category": category_id}, "clarify": False},
+                )
         if text.strip(" .!?") in CATALOG_BROWSE:
             return ProviderResult(
                 Outcome.SUCCEEDED,
@@ -241,6 +311,10 @@ class OfflineSearch:
                 patch[field] = None
                 text = re.sub(pattern, " ", text)
         ambiguous |= bool(re.search(r"\b(?:not|nie|ani|except|okrem)\b", text))
+        recency, text = recency_patch(text)
+        patch.update(recency)
+        same_item = bool(SAME_ITEM.search(text))
+        text = re.sub(GENERIC, " ", SAME_ITEM.sub(" ", text))
         if re.search(r"\b(?:newest|latest|najnovsie|od najnovsich)\b", text):
             patch["sort"] = "newest"
             text = re.sub(r"\b(?:newest|latest|najnovsie|od najnovsich)\b", " ", text)
@@ -254,7 +328,7 @@ class OfflineSearch:
                 "used",
                 r"used|second[- ]hand|z druhej ruky|pouzit[yaeu]|jazden[yaeu]",
             ),
-            ("new", r"new|novy|nova|nove|novu"),
+            ("new", r"new(?! balance\b)|novy|nova|nove|novu"),
         ):
             pattern = rf"\b(?:{words})\b"
             if re.search(pattern, text):
@@ -309,7 +383,6 @@ class OfflineSearch:
                 text,
             )
         )
-        categories = prior_criteria.get("categories", {})
         hits = []
         for category_id, category in categories.items():
             labels = {folded(label) for label in category["labels"].values()}
@@ -349,8 +422,11 @@ class OfflineSearch:
         for word in re.findall(r"[\w-]+", message.lower()):
             spelling.setdefault(folded(word), word)
         query = " ".join(spelling.get(word, word) for word in re.findall(r"[\w-]+", text))
+        product_words = set(query.split())
+        if len(product_words) == 1 and product_words <= PRODUCTS.keys():
+            query = next(iter(product_words))
         prior_query = prior_criteria.get("prior_query", "")
-        if not query and "category" not in patch:
+        if same_item or (not query and "category" not in patch):
             query = prior_query
         previous_category = prior_criteria.get("category")
         clarify = ambiguous or not (query or patch or previous_category)
@@ -365,10 +441,16 @@ class FallbackSearch:
     def __init__(self, primary, fallback):
         self.primary, self.fallback = primary, fallback
 
-    def interpret_search(self, message, prior_criteria, locale):
+    def interpret_search(self, message, prior_criteria, locale, *, original_message=None):
         if proposal := quick_search(message, prior_criteria):
             return ProviderResult(Outcome.SUCCEEDED, datetime.now(UTC), value=proposal)
-        result = self.primary.interpret_search(message, prior_criteria, locale)
+        local = self.fallback.interpret_search(message, prior_criteria, locale)
+        # The deterministic interpreter extracts every structured filter and keeps the
+        # remaining words for indexed and semantic retrieval. Only a request it cannot
+        # interpret is worth a bounded local-model call.
+        if local.outcome == Outcome.SUCCEEDED and not local.value["clarify"]:
+            return local
+        result = self.primary.interpret_search(original_message or message, prior_criteria, locale)
         if result.outcome == Outcome.SUCCEEDED:
             return result
-        return self.fallback.interpret_search(message, prior_criteria, locale)
+        return local

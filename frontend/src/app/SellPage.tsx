@@ -1,10 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { listDrafts, SupplyError } from './api/supply';
 import type { Lang } from './HomeChrome';
-import { MarketplaceSellPage } from './MarketplaceSellPage';
+import { EditListingPage, MarketplaceSellPage } from './MarketplaceSellPage';
+import { MyListingsPage } from './MyListingsPage';
 import { newListingOperation } from './newListingShortcut';
 import './sell.css';
+
+const editPath = /^\/my-listings\/([0-9a-fA-F-]{36})\/edit$/;
 
 export function SellPage({
   lang,
@@ -17,56 +18,33 @@ export function SellPage({
   const navigate = useNavigate();
   const creating = location.pathname === '/sell';
   const operation = creating ? newListingOperation(location.search) : null;
-  const supply = useQuery({
-    queryKey: ['supply-drafts', sessionKey],
-    enabled: !creating,
-    queryFn: ({ signal }) => listDrafts(signal),
-    retry: false,
-    gcTime: 0,
-  });
+  const editing = editPath.exec(location.pathname)?.[1];
+  const back = () => navigate('/my-listings', { replace: true });
   if (creating && !operation) return <Navigate to="/my-listings" replace />;
-  if (operation && sessionKey === 'guest') {
-    return <SignInToSell lang={lang} next="new-listing" />;
-  }
-  if (operation || supply.data) {
+  if (sessionKey === 'guest') {
     return (
-      <MarketplaceSellPage
-        key={operation ?? 'drafts'}
+      <SignInToSell
         lang={lang}
-        drafts={operation ? [] : (supply.data ?? [])}
-        newDraftOperation={operation}
-        onChange={() => {
-          if (operation) navigate('/my-listings', { replace: true });
-          else void supply.refetch();
-        }}
+        next={operation ? 'new-listing' : 'my-listings'}
       />
     );
   }
-  if (supply.error instanceof SupplyError) {
-    if (supply.error.status === 401) {
-      return <SignInToSell lang={lang} next="my-listings" />;
-    }
+  if (operation) {
+    return (
+      <MarketplaceSellPage
+        key={operation}
+        lang={lang}
+        newDraftOperation={operation}
+        onBack={back}
+      />
+    );
   }
-  return (
-    <article className="sell-page">
-      {supply.isPending ? (
-        <p role="status">
-          {lang === 'sk' ? 'Načítavajú sa koncepty…' : 'Loading drafts…'}
-        </p>
-      ) : (
-        <>
-          <p role="alert">
-            {lang === 'sk'
-              ? 'Koncepty sa nepodarilo načítať.'
-              : 'Could not load your drafts.'}
-          </p>
-          <button type="button" onClick={() => void supply.refetch()}>
-            {lang === 'sk' ? 'Skúsiť znova' : 'Try again'}
-          </button>
-        </>
-      )}
-    </article>
-  );
+  if (editing) {
+    return (
+      <EditListingPage key={editing} lang={lang} id={editing} onBack={back} />
+    );
+  }
+  return <MyListingsPage lang={lang} sessionKey={sessionKey} />;
 }
 
 function SignInToSell({

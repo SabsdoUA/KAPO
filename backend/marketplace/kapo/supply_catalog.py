@@ -1,9 +1,20 @@
 """Marketplace public catalog, including read-only Alpha examples."""
 
+from uuid import NAMESPACE_URL, uuid5
+
+from django.conf import settings
 from django.db.models import F, IntegerField, Q, Value
 from kapo_support.http import ApiProblem
 
-from .models import Category, DemoCategory, DemoListing, Listing, ModerationState, Visibility
+from .models import (
+    Category,
+    DemoCategory,
+    DemoListing,
+    InventoryState,
+    Listing,
+    ModerationState,
+    Visibility,
+)
 
 DEMO_SORT_FIELDS = {
     "relevance": "position",
@@ -11,6 +22,10 @@ DEMO_SORT_FIELDS = {
     "views": "-popularity",
     "for_you": "position",
 }
+SUPPLY_FIXTURE_IDS = tuple(
+    uuid5(NAMESPACE_URL, f"https://kapo.invalid/fixtures/supply/{label}")
+    for label in ("approved", "rejected", "pending")
+)
 
 
 def catalog_error(code, status):
@@ -18,11 +33,14 @@ def catalog_error(code, status):
 
 
 def public_rows():
-    return Listing.objects.filter(
+    rows = Listing.objects.filter(
         legacy_source_id__isnull=True,
         visibility=Visibility.PUBLIC,
         published_revision__moderation_state=ModerationState.APPROVED,
-    )
+    ).exclude(inventory_state=InventoryState.SOLD)
+    if not getattr(settings, "KAPO_TEST_FIXTURES", False):
+        rows = rows.exclude(pk__in=SUPPLY_FIXTURE_IDS)
+    return rows
 
 
 def public_categories(*, include_approved=True):
@@ -78,6 +96,8 @@ def demo_summary(row):
 def public_items(category, sort, query="", *, include_approved=True):
     """Apply the same example filters and ordering in all catalog profiles."""
     legacy = DemoListing.objects.all()
+    if not getattr(settings, "SEARCH_CATALOG_PREVIEWS", True):
+        legacy = legacy.none()
     if category is not None:
         legacy = legacy.filter(category_id=category)
     if query:

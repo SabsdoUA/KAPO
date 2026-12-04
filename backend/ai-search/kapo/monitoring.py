@@ -38,6 +38,9 @@ FULFILLMENT = {
 
 
 def validated_snapshot(data, category_rules):
+    # A monitor reports listings as they publish, so a publication-age filter is moot.
+    if isinstance(data, dict):
+        data = {key: value for key, value in data.items() if key != "published_within_days"}
     if (
         not isinstance(data, dict)
         or not REQUIRED <= data.keys()
@@ -170,7 +173,6 @@ def match_publication(event):
                 _criteria(snapshot),
                 listing_ids=[listing_id],
                 text=snapshot.get("query", ""),
-                require_text=True,
             ).exists()
         if not matches_by_snapshot[snapshot_key]:
             continue

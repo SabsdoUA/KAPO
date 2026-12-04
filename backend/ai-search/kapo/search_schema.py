@@ -10,5 +10,6 @@ CRITERIA_FIELDS = {
     "pickup",
     "validated_attributes",
     "sort",
+    "published_within_days",
     *TEXT_FILTERS,
 }

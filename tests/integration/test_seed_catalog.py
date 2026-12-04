@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -90,6 +92,10 @@ assert Favorite.objects.filter(legacy_user_id=1, listing_id=fixture.pk).exists()
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[2] / "artifacts/test-stack/.env").is_file(),
+    reason="Requires the isolated TestStack",
+)
 def test_fresh_postgres_migrations_and_catalog_seed():
     code = """
 import os
@@ -138,9 +144,9 @@ print('Fresh PostgreSQL owner migrations, category navigation and additive seed 
             "run",
             "--rm",
             "--network",
-            "kapo-local_default",
+            "kapo-test_default",
             "--env-file",
-            str(ROOT / ".env"),
+            str(ROOT / "artifacts/test-stack/.env"),
             "-e",
             "APP_ENV=test",
             "-e",
@@ -154,7 +160,7 @@ print('Fresh PostgreSQL owner migrations, category navigation and additive seed 
             "--mount",
             f"type=bind,source={ROOT / 'backend/marketplace'},"
             "target=/source/backend/marketplace,readonly",
-            "kapo-local-marketplace",
+            "kapo-test-marketplace",
             "python",
             "-c",
             code,

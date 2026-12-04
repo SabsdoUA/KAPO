@@ -6,7 +6,7 @@ import {
   type Page,
 } from "../../frontend/node_modules/@playwright/test/index.mjs";
 
-const origin = "http://localhost:8080";
+const origin = "http://localhost:18080";
 type Credentials = { role: string; email: string; password: string };
 
 async function signIn(page: Page, credentials: Credentials) {
@@ -33,7 +33,7 @@ async function signIn(page: Page, credentials: Credentials) {
 test("opens a new draft from the exact KAPO AI shortcut", async ({ page }) => {
   test.skip(process.env.KAPO_E2E_LIVE_SUPPLY !== "1", "Requires the local Supply Alpha");
   test.setTimeout(150_000);
-  const records = JSON.parse(await readFile("artifacts/identity-fixture-credentials.json", "utf8")) as Credentials[];
+  const records = JSON.parse(await readFile("artifacts/test-stack/identity-fixture-credentials.json", "utf8")) as Credentials[];
   const seller = records.find((record) => record.role === "seller-one");
   if (!seller) throw new Error("Seller fixture is required.");
   await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
@@ -94,7 +94,7 @@ test("seller submits a photo and a moderator approves only the selected revision
   );
   test.setTimeout(120000);
   const credentials = JSON.parse(
-    await readFile("artifacts/identity-fixture-credentials.json", "utf8"),
+    await readFile("artifacts/test-stack/identity-fixture-credentials.json", "utf8"),
   ) as Credentials[];
   const seller = credentials.find((record) => record.role === "seller-one");
   const moderator = credentials.find((record) => record.role === "moderator");
@@ -249,7 +249,7 @@ test.describe("Local AI moderation", () => {
   let cookies: Awaited<ReturnType<BrowserContext["cookies"]>>;
   test.beforeAll(async ({ browser }) => {
     const records = JSON.parse(
-      await readFile("artifacts/identity-fixture-credentials.json", "utf8"),
+      await readFile("artifacts/test-stack/identity-fixture-credentials.json", "utf8"),
     ) as Credentials[];
     const role = process.env.KAPO_E2E_MODERATION_SELLER ?? "seller-one";
     const seller = records.find((record) => record.role === role);

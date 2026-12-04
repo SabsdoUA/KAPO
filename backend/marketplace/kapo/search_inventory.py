@@ -9,9 +9,10 @@ from kapo_support.http import ApiProblem
 from kapo_support.private_api import caller, json_body
 
 from . import supply_catalog
-from .models import Category, DemoListing, Listing, ModerationState, Visibility
+from .models import Category, DemoListing, Listing
 
 PAGE_SIZE = 8
+DELETED_VERSION = 2**63 - 1
 
 
 def preview_snapshot(row):
@@ -77,6 +78,7 @@ def search_inventory(request):
                 "listing_ids",
                 "snapshot_ids",
                 "category_id",
+                "categories",
                 "preview_after",
                 "preview_ids",
             },
@@ -84,6 +86,15 @@ def search_inventory(request):
         if len(data) > 1:
             raise ValueError
         rows = supply_catalog.public_rows().select_related("published_revision", "category")
+        if "categories" in data:
+            return JsonResponse(
+                {
+                    "categories": {
+                        str(row.pk): supply_catalog.category_data(row)
+                        for row in supply_catalog.public_categories()
+                    }
+                }
+            )
         if "preview_after" in data or "preview_ids" in data:
             if not settings.SEARCH_CATALOG_PREVIEWS:
                 return JsonResponse({"items": [], "categories": {}, "next": None})
@@ -125,19 +136,39 @@ def search_inventory(request):
         if "snapshot_ids" in data:
             ids = _ids(data["snapshot_ids"])[:PAGE_SIZE]
             items = []
-            for row in Listing.objects.filter(pk__in=ids).select_related("published_revision"):
-                if (
-                    row.legacy_source_id is None
-                    and row.visibility == Visibility.PUBLIC
-                    and row.published_revision is not None
-                    and row.published_revision.moderation_state == ModerationState.APPROVED
-                ):
+            rows = Listing.objects.filter(pk__in=ids).select_related("published_revision")
+            public_ids = set(
+                supply_catalog.public_rows().filter(pk__in=ids).values_list("pk", flat=True)
+            )
+            found = set()
+            for row in rows:
+                found.add(row.pk)
+                if row.pk in public_ids:
                     items.append(snapshot(row))
                 else:
+                    version = row.version
+                    if row.pk in supply_catalog.SUPPLY_FIXTURE_IDS and not getattr(
+                        settings, "KAPO_TEST_FIXTURES", False
+                    ):
+                        version = DELETED_VERSION
                     items.append(
                         {
                             "listing_id": str(row.pk),
-                            "source_version": row.version,
+                            "source_version": version,
+                            "eligible": False,
+                        }
+                    )
+            # A seller deleted these listings permanently: answer with a final
+            # tombstone so Search removes them and ignores any older event.
+            demos = set(
+                DemoListing.objects.filter(pk__in=set(ids) - found).values_list("pk", flat=True)
+            )
+            for pk in ids:
+                if pk not in found and pk not in demos:
+                    items.append(
+                        {
+                            "listing_id": str(pk),
+                            "source_version": DELETED_VERSION,
                             "eligible": False,
                         }
                     )

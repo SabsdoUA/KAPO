@@ -11,9 +11,11 @@ ID = r"[0-9a-fA-F-]{36}"
 FAVORITES = re.compile(rf"/api/v1/favorites(?:/{ID})?")
 MARKETPLACE = re.compile(
     rf"/api/v1/(?:listing-drafts(?:/{ID}(?:/(?:submit|assist|images(?:/{ID}(?:/complete|/preview)?)?))?)?"
-    rf"|me/listings|listings/{ID}/withdraw(?:als/{ID})?"
+    rf"|me/listings(?:/dashboard|/{ID}(?:/status)?)?|listings/{ID}/withdraw(?:als/{ID})?"
     rf"|ops/moderation/revisions/{ID}/images/{ID})"
 )
+# Guests may also report a listing view; Marketplace counts one per visitor a day.
+LISTING_VIEWS = re.compile(rf"/api/v1/listings/{ID}/views")
 MODERATION = re.compile(
     rf"/api/v1/(?:moderation/cases/{ID}|ops/moderation/cases(?:/{ID}/decisions)?)"
 )
@@ -31,6 +33,8 @@ PHOTO_LIMIT = 10 * 1024 * 1024
 def route_for(path, *, supply_enabled):
     if FAVORITES.fullmatch(path) or (supply_enabled and MARKETPLACE.fullmatch(path)):
         return RoutePolicy("marketplace", authenticated=True)
+    if supply_enabled and LISTING_VIEWS.fullmatch(path):
+        return RoutePolicy("marketplace", guest_csrf=True)
     if supply_enabled and MODERATION.fullmatch(path):
         return RoutePolicy("moderation", authenticated=True)
     return None

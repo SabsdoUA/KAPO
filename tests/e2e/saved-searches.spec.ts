@@ -6,11 +6,11 @@ test.skip(process.env.KAPO_E2E_LIVE_MONITORS !== "1", "Requires the full local S
 
 test("publishes only eligible confirmed matches into the owner inbox and Mailpit", async ({ page }) => {
   test.setTimeout(60_000);
-  const credentials = JSON.parse(await readFile("artifacts/identity-fixture-credentials.json", "utf8")) as {
+  const credentials = JSON.parse(await readFile("artifacts/test-stack/identity-fixture-credentials.json", "utf8")) as {
     role: string; email: string; password: string;
   }[];
   const owner = credentials.find((item) => item.role === "seller-one")!;
-  const origin = "http://localhost:8080";
+  const origin = "http://localhost:18080";
   await page.goto(origin);
   const command = (path: string, method: string, data?: object, version?: number, key?: string) =>
     page.evaluate(async ({ path, method, data, version, key }) => {
@@ -82,7 +82,7 @@ with transaction.atomic():
 print(json.dumps(ids))
 `;
     const [overBudget, matches] = JSON.parse(execFileSync(
-      "docker", ["exec", "kapo-local-marketplace-1", "python", "-c", fixture, label],
+      "docker", ["exec", "kapo-test-marketplace-1", "python", "-c", fixture, label],
       { encoding: "utf8", timeout: 10_000 },
     )) as [string, string];
     fixtureIds = [overBudget, matches];
@@ -97,10 +97,10 @@ print(json.dumps(ids))
 
     await expect.poll(async () => {
       const query = encodeURIComponent("to:" + owner.email);
-      const res = await fetch("http://127.0.0.1:8025/api/v1/search?query=" + query);
+      const res = await fetch("http://127.0.0.1:18025/api/v1/search?query=" + query);
       const data = await res.json() as { messages: { ID: string; Subject: string }[] };
       for (const message of data.messages.filter((item) => /saved search|zhoda vyhľadávania/i.test(item.Subject))) {
-        const detail = await fetch("http://127.0.0.1:8025/api/v1/message/" + message.ID);
+        const detail = await fetch("http://127.0.0.1:18025/api/v1/message/" + message.ID);
         const payload = await detail.json() as { Text: string };
         if (payload.Text.includes(matches)) return true;
       }
@@ -129,7 +129,7 @@ for raw in sys.argv[1:]:
     listing = Listing.objects.get(pk=UUID(raw))
     withdraw_listing(listing.seller_id, listing.pk, str(listing.version), reason="Synthetic monitor test cleanup")
 `;
-      execFileSync("docker", ["exec", "kapo-local-marketplace-1", "python", "-c", cleanup, ...fixtureIds], {
+      execFileSync("docker", ["exec", "kapo-test-marketplace-1", "python", "-c", cleanup, ...fixtureIds], {
         encoding: "utf8", timeout: 10_000,
       });
     }

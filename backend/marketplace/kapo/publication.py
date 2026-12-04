@@ -305,6 +305,16 @@ def apply_moderation(decision_id: UUID, revision_id: UUID, *, outcome: str, vers
         listing.version += 1
         if (
             outcome == ModerationState.APPROVED
+            and listing.visibility == Visibility.PRIVATE
+            and listing.published_revision_id is not None
+        ):
+            # The seller paused this listing: approved edits replace its content
+            # but it stays out of the catalog until the seller resumes it.
+            listing.published_revision = revision
+            listing.category_id = record.category_id
+            _availability(listing)
+        elif (
+            outcome == ModerationState.APPROVED
             and listing.visibility in {Visibility.PRIVATE, Visibility.PUBLIC}
             and listing.inventory_state == InventoryState.AVAILABLE
             and listing.active_hold_id is None
@@ -364,6 +374,121 @@ def expire_moderation():
         listing.save(update_fields=["pending_revision", "version"])
         _availability(listing)
         return True
+
+
+SELLER_ACTIONS = {"pause", "resume", "mark_sold", "mark_available"}
+
+
+def change_listing_status(
+    owner: UUID, listing_id: UUID, if_match: str | None, *, action: str
+) -> Listing:
+    """Apply a seller's reversible status change to a listing they own."""
+    if action not in SELLER_ACTIONS:
+        raise ApiProblem(422, "INVALID_LISTING_ACTION", "Choose a supported listing action.")
+    with transaction.atomic():
+        listing = _listing(listing_id, owner=owner)
+        require_version(if_match, listing.version)
+        published = listing.published_revision_id is not None
+        available = (
+            listing.inventory_state == InventoryState.AVAILABLE and listing.active_hold_id is None
+        )
+        if action == "pause":
+            allowed = listing.visibility == Visibility.PUBLIC and available
+            listing.visibility = Visibility.PRIVATE
+        elif action == "resume":
+            allowed = listing.visibility == Visibility.PRIVATE and published and available
+            listing.visibility = Visibility.PUBLIC
+        elif action == "mark_sold":
+            allowed = (
+                published
+                and available
+                and listing.visibility in {Visibility.PUBLIC, Visibility.PRIVATE}
+            )
+            listing.inventory_state = InventoryState.SOLD
+            listing.seller_marked_sold = True
+        else:
+            allowed = listing.inventory_state == InventoryState.SOLD and listing.seller_marked_sold
+            listing.inventory_state = InventoryState.AVAILABLE
+            listing.seller_marked_sold = False
+        if not allowed:
+            raise ApiProblem(
+                409, "LISTING_STATUS_CONFLICT", "This listing cannot change to that status now."
+            )
+        listing.version += 1
+        listing.save(
+            update_fields=["visibility", "inventory_state", "seller_marked_sold", "version"]
+        )
+        _availability(listing)
+        return listing
+
+
+def delete_listing(owner: UUID, listing_id: UUID) -> None:
+    """Permanently remove a seller's listing, its revisions, statistics and photos."""
+    from django.db.models import Q
+
+    from .media_store import configured_store
+    from .models import Favorite, ListingView, RevisionPublication
+
+    with transaction.atomic():
+        listing = _listing(listing_id, owner=owner)
+        if listing.active_hold_id or listing.inventory_state in {
+            InventoryState.RESERVED,
+            InventoryState.PAYMENT_HOLD,
+        }:
+            raise ApiProblem(
+                409, "LISTING_RESERVED", "A reserved listing cannot be deleted right now."
+            )
+        uploads = DraftUpload.objects.filter(draft__listing=listing)
+        keys = {(original_key(upload), derivative_key(upload)) for upload in uploads}
+        images = ListingImage.objects.filter(revision__listing=listing)
+        keys.update(images.values_list("original_ref", "derivative_ref"))
+        indexed = (
+            listing.revisions.filter(
+                Q(moderation_state=ModerationState.APPROVED) | Q(pk=listing.published_revision_id)
+            )
+            .order_by("-revision_number")
+            .values_list("pk", flat=True)
+        )
+        last_revision = next(iter(indexed), None)
+        if last_revision is not None:
+            # Tell Search to drop the listing; Marketplace answers later snapshot
+            # requests for a missing listing with a final ineligible tombstone.
+            _event(
+                "listing.availability_changed",
+                listing.pk,
+                listing.version + 1,
+                {
+                    "listing_id": str(listing.pk),
+                    "revision_id": str(last_revision),
+                    "state": "unavailable",
+                    "version": listing.version + 1,
+                },
+            )
+        Listing.objects.filter(pk=listing.pk).update(
+            published_revision=None, pending_revision=None, visibility=Visibility.PRIVATE
+        )
+        Favorite.objects.filter(listing_id=listing.pk).delete()
+        ListingView.objects.filter(listing=listing).delete()
+        images.delete()
+        RevisionPublication.objects.filter(revision__listing=listing).delete()
+        ListingRevision.objects.filter(listing=listing).delete()
+        ListingWithdrawal.objects.filter(listing=listing).delete()
+        uploads.delete()
+        Draft.objects.filter(listing=listing).delete()
+        Listing.objects.filter(pk=listing.pk).delete()
+
+        def purge():
+            import logging
+
+            store = configured_store()
+            for original, derivative in sorted(keys):
+                try:
+                    store.delete_upload(original, derivative)
+                except Exception:  # noqa: BLE001 - the rows are gone; log orphaned media.
+                    logging.getLogger(__name__).warning("Could not delete media %s", original)
+
+        if keys:
+            transaction.on_commit(purge)
 
 
 def withdraw_listing(

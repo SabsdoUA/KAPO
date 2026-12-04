@@ -105,9 +105,7 @@ export function SearchTranscript({
                 <p>{reply.answer || reply.clarification}</p>
               ) : (
                 <>
-                  {reply.suggestion && reply.match_count > 0 && (
-                    <p>{reply.suggestion}</p>
-                  )}
+                  {reply.suggestion && <p>{reply.suggestion}</p>}
                   <p>{resultSummary(reply, sk)}</p>
                   <details>
                     <summary>

@@ -8,6 +8,7 @@ from uuid import UUID
 from django.db import transaction
 from django.utils import timezone
 
+from .lexical import lexical_fields
 from .models import ListingEmbedding, ListingProjection
 from .providers.offline import folded
 
@@ -47,14 +48,17 @@ def normalize_filter(value: str) -> str:
     return folded(value.strip())
 
 
-def search_facets(rows):
+def search_facets(rows, names):
     facets = {"brand": {}, "geography": {}}
-    for category, brand, geography in rows:
-        for name, value in (("brand", brand), ("geography", geography)):
-            if value:
-                groups = facets[name].setdefault(normalize_filter(value), [])
-                if str(category) not in groups:
-                    groups.append(str(category))
+    for name in facets:
+        pairs = (
+            rows.filter(**{name + "__in": names})
+            .order_by(name, "category")
+            .values_list("category", name)
+            .distinct()[:256]
+        )
+        for category, value in pairs:
+            facets[name].setdefault(value, []).append(str(category))
     return facets
 
 
@@ -62,6 +66,9 @@ def search_facets(rows):
 def apply_snapshot(snapshot: ListingSnapshot) -> bool:
     fields = asdict(snapshot)
     fields.pop("listing_id")
+    fields.update(
+        lexical_fields(snapshot.title, snapshot.description, snapshot.verified_attributes)
+    )
     for name in ("brand", "color", "geography"):
         fields[name] = normalize_filter(fields[name])
     row, created = ListingProjection.objects.select_for_update().get_or_create(
@@ -79,6 +86,10 @@ def apply_snapshot(snapshot: ListingSnapshot) -> bool:
         for name in ("brand", "color", "geography"):
             old = getattr(row, name)
             if old != fields[name] and normalize_filter(old) == fields[name]:
+                setattr(row, name, fields[name])
+                changed.append(name)
+        for name in ("lexical_title", "lexical_description", "lexical_model"):
+            if getattr(row, name) != fields[name]:
                 setattr(row, name, fields[name])
                 changed.append(name)
         if any(getattr(row, key) != value for key, value in fields.items()):

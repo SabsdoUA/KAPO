@@ -47,8 +47,10 @@ try {
         $oldSupply = [Environment]::GetEnvironmentVariable('KAPO_TEST_SUPPLY')
         try {
             if ($Suite -eq 'integration') {
-                $env:KAPO_TEST_MAILPIT = '1'
                 $env:KAPO_TEST_SUPPLY = '1'
+                if (Test-Path 'artifacts/test-stack/.env' -PathType Leaf) {
+                    $env:KAPO_TEST_MAILPIT = '1'
+                }
             }
             Run $python @('-m','pytest',"tests/$Suite",'--junitxml',"$artifactDir/junit.xml")
         } finally {

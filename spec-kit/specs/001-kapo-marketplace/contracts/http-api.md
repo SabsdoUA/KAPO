@@ -65,6 +65,10 @@ Withdrawal of conversation opt-in prevents further use of both stored and newly 
 | GET /listing-drafts | Owner | → saved drafts with version and last update |
 | GET /listing-drafts/{id} | Owner | → recoverable Draft and image validation state |
 | GET /me/listings | Seller | state/cursor → own drafts, published, pending-review, withdrawn and sold listing summaries |
+| GET /me/listings/dashboard | Seller | cursor → own listings with current content, cover photo, status and 30 days of daily views and favorites |
+| POST /me/listings/{id}/status | Owner + If-Match | action pause/resume/mark_sold/mark_available → listing version; invalid transition 409 |
+| DELETE /me/listings/{id} | Owner | → 204; permanently removes revisions, statistics, favorites and photos; reserved listing 409 |
+| POST /listings/{id}/views | Guest/user | → 204; one view per visitor and day for a visible listing, seller excluded |
 | PATCH /listing-drafts/{id} | Owner + If-Match | editable fields/confirmed values → Draft; autosave conflict retains user's unsaved text |
 | POST /listing-drafts/{id}/images | Owner | validated upload metadata → short-lived restricted upload URL and image ID |
 | POST /listing-drafts/{id}/images/{image_id}/complete | Owner | → validation pending; bytes decoded/scanned before usable |

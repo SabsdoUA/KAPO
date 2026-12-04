@@ -22,8 +22,12 @@ class Command(BaseCommand):
     help = "Create approved, rejected and pending candidates for local testing."
 
     def handle(self, *args, **options):
-        if os.environ.get("APP_ENV") != "local" or os.environ.get("PROVIDER_MODE") != "fake":
-            raise CommandError("Supply fixtures require the local fake-provider profile.")
+        if (
+            os.environ.get("APP_ENV") != "local"
+            or os.environ.get("PROVIDER_MODE") != "fake"
+            or os.environ.get("KAPO_TEST_FIXTURES") != "1"
+        ):
+            raise CommandError("Supply fixtures require the isolated TestStack profile.")
         store = configured_store()
         seller = uuid5(NAMESPACE_URL, "https://kapo.invalid/fixtures/identity/seller-one")
         category, _ = Category.objects.get_or_create(

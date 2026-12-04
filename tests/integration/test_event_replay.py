@@ -156,6 +156,10 @@ def test_reconcile_versions_before_applying_and_ignore_older_events(owner_databa
     assert state.request_hash == "2"
 
 
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[2] / "artifacts/test-stack/.env").is_file(),
+    reason="Requires the isolated TestStack",
+)
 def test_postgres_kafka_crash_replay():
     root = Path(__file__).resolve().parents[2]
     probe = Path(__file__).with_name("event_replay_probe.py")
@@ -166,9 +170,9 @@ def test_postgres_kafka_crash_replay():
             "run",
             "--rm",
             "--network",
-            "kapo-local_default",
+            "kapo-test_default",
             "--env-file",
-            str(root / ".env"),
+            str(root / "artifacts/test-stack/.env"),
             "--env",
             "PYTHONPATH=/source",
             "--mount",
@@ -177,7 +181,7 @@ def test_postgres_kafka_crash_replay():
             f"type=bind,source={probe},target=/probe.py,readonly",
             "--mount",
             f"type=bind,source={schema},target=/contract.json,readonly",
-            "kapo-backend:local",
+            "kapo-backend:test",
             "python",
             "/probe.py",
         ],

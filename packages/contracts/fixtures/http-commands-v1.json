@@ -60,6 +60,9 @@
   "withdrawListing": {
     "reason": "fixture"
   },
+  "changeOwnListingStatus": {
+    "action": "pause"
+  },
   "createSearchSession": {
     "locale": "sk"
   },

@@ -11,9 +11,10 @@ from django.http.multipartparser import MultiPartParserError
 from kapo_support.http import ApiProblem
 from kapo_support.images import sanitize_image
 
+from .lexical import tokens as _tokens
 from .providers.offline import COMPARISON_WORD, STOP, folded
 from .providers.ollama import Ollama
-from .search import _tokens, conversational_listings
+from .search import conversational_listings
 
 MAX_PHOTOS = 3
 MAX_PHOTO_BYTES = 4 * 1024 * 1024
@@ -193,12 +194,11 @@ def analyze_photos(photos, categories):
 
 def visual_matches(criteria, facts, *, text, vector, model_version, listing_ids, previews=False):
     """Keep explicit filters and classify identity only with catalog evidence."""
-    if not listing_ids:
+    if listing_ids is not None and not listing_ids:
         return (), ()
     options = {
         "listing_ids": listing_ids,
         "previews": previews,
-        "require_text": True,
         "limit": 100,
     }
     rows = {}

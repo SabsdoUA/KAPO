@@ -68,7 +68,7 @@ jobs:
       - name: Bootstrap local dependencies
         if: inputs.suite != 'unit' && inputs.suite != 'contract'
         shell: pwsh
-        run: ./scripts/dev/bootstrap.ps1 -Profile full -Providers fake -Supply
+        run: ./scripts/dev/bootstrap.ps1 -Profile full -Providers fake -Supply -TestStack
       - name: Install browser for the requested E2E suite
         if: inputs.suite == 'e2e'
         run: node frontend/node_modules/@playwright/test/cli.js install --with-deps chromium

@@ -109,16 +109,17 @@ export function Alpha() {
     restoredId === null || (!!owner && searchResult?.session_id === restoredId);
   const waitingForSession =
     !sessionReady &&
-    [
-      '/profile',
-      '/account/settings',
-      '/sell',
-      '/my-listings',
-      '/review-queue',
-      '/favorites',
-      '/saved-searches',
-      '/saved-searches/alerts',
-    ].includes(loc.pathname);
+    (/^\/my-listings\/[^/]+\/edit$/.test(loc.pathname) ||
+      [
+        '/profile',
+        '/account/settings',
+        '/sell',
+        '/my-listings',
+        '/review-queue',
+        '/favorites',
+        '/saved-searches',
+        '/saved-searches/alerts',
+      ].includes(loc.pathname));
   const [notice, setNotice] = useState('');
   const favorites = useFavorites(
     account?.email,
@@ -339,6 +340,7 @@ export function Alpha() {
           <Route path="/categories" element={<Categories {...props} />} />
           <Route path="/sell" element={sellRoute} />
           <Route path="/my-listings" element={sellRoute} />
+          <Route path="/my-listings/:id/edit" element={sellRoute} />
           <Route
             path="/review-queue"
             element={

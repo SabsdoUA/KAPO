@@ -80,6 +80,7 @@ class SearchCriteria(models.Model):
     geography = models.CharField(max_length=160, blank=True)
     validated_attributes = models.JSONField(default=dict, blank=True)
     sort = models.CharField(max_length=9, choices=SearchSort.choices, default=SearchSort.RELEVANCE)
+    published_within_days = models.PositiveSmallIntegerField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -105,6 +106,9 @@ class ListingProjection(models.Model):
     category = models.UUIDField(null=True, blank=True)
     title = models.TextField(blank=True)
     description = models.TextField(blank=True)
+    lexical_title = models.TextField(blank=True, default="")
+    lexical_description = models.TextField(blank=True, default="")
+    lexical_model = models.TextField(blank=True, default="")
     price_cents = models.PositiveBigIntegerField(null=True, blank=True)
     condition = models.CharField(max_length=32, blank=True)
     color = models.CharField(max_length=120, blank=True)
@@ -134,7 +138,12 @@ class ListingProjection(models.Model):
                 name="search_eligible_has_approved_facts",
             ),
         ]
-        indexes = [models.Index(fields=["eligible", "category", "price_cents"])]
+        indexes = [
+            models.Index(fields=["eligible", "category", "price_cents"]),
+            models.Index(fields=["eligible", "brand", "category"], name="search_brand_facet"),
+            models.Index(fields=["eligible", "geography", "category"], name="search_geo_facet"),
+            models.Index(fields=["eligible", "created_at"], name="search_recent_listings"),
+        ]
 
 
 class VectorDimensions(models.Func):

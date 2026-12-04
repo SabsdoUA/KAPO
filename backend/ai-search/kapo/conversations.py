@@ -14,21 +14,26 @@ from kapo_support.http import ApiProblem, require_version
 from kapo_support.listing_content import matches_category_attribute
 
 from .indexing import search_facets
+from .lexical import MODEL_SUFFIXES, SearchIntent, extract_details, extract_turn_parts
+from .lexical import tokens as _tokens
 from .models import ListingProjection, SearchCriteria, SearchSession, SearchTurn
 from .models.search import SearchSort
-from .providers.offline import PREFERENCE, OfflineSearch, budget_patch, folded, is_model_query
-from .search import _tokens, conversational_listings, hard_filtered, near_matches
+from .providers.offline import (
+    LOCATION_FORMS,
+    PREFERENCE,
+    FallbackSearch,
+    OfflineSearch,
+    budget_patch,
+    folded,
+    quick_search,
+)
+from .refinement import refinement_hint
+from .search import conversational_listings, hard_filtered, near_matches
 from .search_schema import CRITERIA_FIELDS, TEXT_FILTERS
 from .visual_search import PHOTO_LOOKUP_PREFIX, PHOTO_REFERENCES, visual_matches, visual_query
 
 MAX_CENTS = 2**63 - 1
 ACCOUNT_HISTORY_TTL = timedelta(days=90)
-PHONE_PURCHASE = re.compile(
-    r"(?:(?:i want to buy|i(?:'m| am) looking for) (?:a )?(?:mobile )?(?:phone|smartphone)"
-    r"|(?:chcem kupit|hladam) (?:mobil|telefon|smartfon)"
-    r"|chcem (?:mobil|telefon|smartfon) kupit"
-    r"|хочу (?:купити (?:телефон|смартфон)|(?:телефон|смартфон) купити))"
-)
 
 
 def _save_turn(session, message, result, validate_results):
@@ -65,6 +70,7 @@ class TurnResult:
     visual_search: bool = False
     answer: str = ""
     suggestion: str = ""
+    exact_versions: dict[UUID, int] | None = None
 
 
 def save_answer(session_id, *, user_id, guest_hash, if_match, message, answer, validate_results):
@@ -134,6 +140,11 @@ def apply_patch(
         ):
             raise InvalidPatch("Invalid item condition.")
         values["condition_set"] = sorted(set(conditions or []))
+    if "published_within_days" in patch:
+        days = patch["published_within_days"]
+        if days is not None and (type(days) is not int or not 1 <= days <= 365):
+            raise InvalidPatch("Choose a publication age from 1 to 365 days.")
+        values["published_within_days"] = days
     if "sort" in patch:
         sort = SearchSort.RELEVANCE if patch["sort"] is None else patch["sort"]
         if sort not in SearchSort.values:
@@ -241,6 +252,8 @@ def _interpret(
 ):
     if len(message.strip()) == 0 or len(message) > 65535:
         raise InvalidPatch("Invalid search message.")
+    previous_intent = SearchIntent.parse(prior_query)
+    product_query = " ".join(previous_intent.product)
     public_criteria = _criteria_values(criteria)
     if criteria.category is not None:
         public_criteria["category"] = str(criteria.category)
@@ -251,14 +264,33 @@ def _interpret(
         )[0]
     if categories is not None:
         public_criteria["categories"] = categories
-        public_criteria["prior_query"] = prior_query
-        public_criteria["facets"] = search_facets(
-            ListingProjection.objects.filter(pk__in=inventory_ids, eligible=True).values_list(
-                "category",
-                "brand",
-                "geography",
-            )
-        )
+        public_criteria["prior_query"] = product_query
+        words = re.findall(r"[^\W_]+", folded(message))
+        names = {
+            " ".join(words[start : start + size])
+            for start in range(len(words))
+            for size in range(1, min(5, len(words) - start) + 1)
+        }
+        names.update(name for name, inflection in LOCATION_FORMS.items() if inflection in names)
+        scope = ListingProjection.objects.filter(eligible=True, is_preview=False)
+        if inventory_ids is not None:
+            scope = scope.filter(pk__in=inventory_ids)
+        public_criteria["facets"] = search_facets(scope, names)
+    original_message = message
+    clauses, preferred = extract_turn_parts(folded(message))
+    details = ()
+    if categories is not None and not photo_context:
+        terms = []
+        details = preferred
+        for clause in clauses:
+            _, ambiguous, clean = budget_patch(clause)
+            if ambiguous:
+                raise InvalidPatch("The price limits need clarification.")
+            clean, required = extract_details(clean)
+            terms.append(clean.strip(" ,.!?"))
+            details += required
+        if details or len(clauses) > 1:
+            message = " ".join(term for term in terms if term)
     response = None
     if photo_context:
         # Clear refinements can reuse the recognized product without letting a text
@@ -268,27 +300,68 @@ def _interpret(
             has_new_photo or set(_tokens(local.value["query"])) <= set(_tokens(prior_query))
         ):
             response = local
-    if response is None:
-        response = model.interpret_search(message, public_criteria, session.locale)
-    if response.outcome != Outcome.SUCCEEDED:
-        raise TimeoutError("Search provider did not return a usable result.")
-    value = response.value
+    if response is None and not message and details:
+        message = product_query or ("all listings" if criteria.category else "")
+    if (
+        categories is not None
+        and not photo_context
+        and (proposal := quick_search(message, public_criteria))
+    ):
+        value = proposal
+    else:
+        if response is None:
+            if isinstance(model, FallbackSearch):
+                response = model.interpret_search(
+                    message, public_criteria, session.locale, original_message=original_message
+                )
+            elif isinstance(model, OfflineSearch):
+                response = model.interpret_search(message, public_criteria, session.locale)
+            else:
+                response = model.interpret_search(original_message, public_criteria, session.locale)
+        if response.outcome != Outcome.SUCCEEDED:
+            raise TimeoutError("Search provider did not return a usable result.")
+        value = response.value
     if not isinstance(value, dict) or set(value) - {"patch", "query", "clarify", "suggestion"}:
         raise InvalidPatch("Unknown search provider response.")
     if type(value.get("clarify", False)) is not bool or value.get("clarify"):
         raise InvalidPatch("The request needs clarification.")
     patch = value.get("patch", {})
     if categories is not None:
-        text = folded(message)
+        text = " ".join(clauses)
         if not PREFERENCE.search(text):
             budgets, ambiguous, _ = budget_patch(text)
             if ambiguous or not isinstance(patch, dict):
                 raise InvalidPatch("The price limits need clarification.")
             patch = {**patch, **budgets}
-    updated = apply_patch(criteria, patch, category_rules)
-    query = value.get("query", prior_query)
+    query = value.get("query", product_query)
     if not isinstance(query, str) or len(query) > 300:
         raise InvalidPatch("Invalid search terms.")
+    if categories is not None and not photo_context:
+        translated_intent = SearchIntent.parse(query)
+        product = translated_intent.product
+        prior = previous_intent.product
+        suffix = bool(
+            prior and product and set(product) <= MODEL_SUFFIXES | {"version", "verzia", "verziu"}
+        )
+        if suffix:
+            product = tuple(word for word in prior if word not in MODEL_SUFFIXES) + tuple(
+                word for word in product if word in MODEL_SUFFIXES
+            )
+        new_category = "category" in patch and patch["category"] not in (
+            None,
+            public_criteria.get("category"),
+        )
+        new_product = product and product != prior and not suffix
+        reset = bool(prior or criteria.category) and (new_category or new_product)
+        if reset:
+            criteria = SearchCriteria()
+        if suffix or details or previous_intent.details:
+            retained = () if reset else previous_intent.details
+            merged = {
+                detail.words: detail for detail in (*retained, *translated_intent.details, *details)
+            }
+            query = SearchIntent(product, tuple(merged.values())).query()
+    updated = apply_patch(criteria, patch, category_rules)
     suggestion = value.get("suggestion", "")
     return (
         updated,
@@ -309,10 +382,12 @@ def refine(
     active_listing_id: UUID | None = None,
     inventory_ids=None,
     preview_ids=(),
+    active_scope=None,
     categories=None,
     embed=None,
     model_version: str = "",
     validate_results=None,
+    confirm_matches=None,
     personalize=None,
     visual_facts=None,
 ) -> TurnResult:
@@ -329,7 +404,10 @@ def refine(
         "Vyhľadávanie podľa fotky" if session.locale == "sk" else "Photo search"
     )
     active = active_listing_id if active_listing_id is not None else session.active_listing_id
-    context_ids = set(inventory_ids) | set(preview_ids) if inventory_ids is not None else None
+    context_ids = active_scope
+    if context_ids is None and inventory_ids is not None:
+        context_ids = set(inventory_ids) | set(preview_ids or ())
+    catalog_search = categories is not None or inventory_ids is not None
     if active is not None:
         try:
             compare_listings([active], inventory_ids=context_ids, allow_previews=True)
@@ -337,12 +415,7 @@ def refine(
             if active_listing_id is not None or error.status != 404:
                 raise
             active = None
-    phone_purchase = not visual and PHONE_PURCHASE.fullmatch(
-        " ".join(folded(message).split()).rstrip(" .!?")
-    )
     try:
-        if phone_purchase:
-            raise InvalidPatch("The phone model is unspecified.")
         base = previous
         suggestion = ""
         if visual_facts:
@@ -370,7 +443,9 @@ def refine(
                 intent,
                 active,
                 categories,
-                set(inventory_ids or ()) | set(preview_ids) if visual else inventory_ids,
+                set(inventory_ids) | set(preview_ids or ())
+                if visual and inventory_ids is not None
+                else inventory_ids,
                 prior_query,
                 photo_context=bool(visual),
                 has_new_photo=bool(visual_facts),
@@ -391,18 +466,11 @@ def refine(
         else:
             updated, query = base, prior_query
     except InvalidPatch:
-        if phone_purchase:
-            question = (
-                "Aký model telefónu hľadáš?"
-                if session.locale == "sk"
-                else "Which phone model are you looking for?"
-            )
-        else:
-            question = (
-                "Čo presne chceš vyhľadať?"
-                if session.locale == "sk"
-                else "What exactly would you like to search for?"
-            )
+        question = (
+            "Čo presne chceš vyhľadať?"
+            if session.locale == "sk"
+            else "What exactly would you like to search for?"
+        )
         with transaction.atomic():
             session = _owned_session(session_id, user_id, guest_hash, lock=True)
             require_version(if_match, session.criteria_version)
@@ -412,7 +480,7 @@ def refine(
             visible = hard_filtered(previous).in_bulk(previous_ids)
             previews = [UUID(value) for value in session.context.get("preview_listing_ids", [])]
             visible_previews = hard_filtered(previous, previews=True).in_bulk(
-                [pk for pk in previews if pk in preview_ids],
+                [pk for pk in previews if preview_ids is None or pk in preview_ids],
             )
             result = TurnResult(
                 session.criteria_version,
@@ -424,12 +492,12 @@ def refine(
                 alternatives=tuple(
                     (pk, names)
                     for key, names in session.context.get("alternatives", [])
-                    if (pk := UUID(key)) in (inventory_ids or ())
+                    if (pk := UUID(key)) and (inventory_ids is None or pk in inventory_ids)
                 ),
                 preview_alternatives=tuple(
                     (pk, names)
                     for key, names in session.context.get("preview_alternatives", [])
-                    if (pk := UUID(key)) in preview_ids
+                    if (pk := UUID(key)) and (preview_ids is None or pk in preview_ids)
                 ),
                 visual_search=bool(session.context.get("visual_facts")),
             )
@@ -443,15 +511,17 @@ def refine(
         ) from error
 
     preferred_ids = []
-    if updated.sort == SearchSort.FOR_YOU and inventory_ids is not None:
+    if updated.sort == SearchSort.FOR_YOU and catalog_search:
         preferred_ids = personalize() if personalize is not None else []
         if not preferred_ids:
             updated.sort = SearchSort.RELEVANCE
-    semantic_query = f"{query} {visual['features']}" if visual else query
-    # A specific model or SKU must match the listing text. A similar product
-    # vector cannot establish model identity.
-    use_vector = visual or not is_model_query(query)
-    vector = embed(semantic_query) if embed is not None and query.strip() and use_vector else None
+    if visual:
+        vector = embed(f"{query} {visual['features']}") if embed and query.strip() else None
+    else:
+        # One bounded query embedding gives cross-language and descriptive recall. It is
+        # computed before the session lock and is optional: lexical retrieval still runs.
+        product_text = " ".join(SearchIntent.parse(query).product) if query.strip() else ""
+        vector = embed(query) if embed and product_text else None
     with transaction.atomic():
         session = _owned_session(session_id, user_id, guest_hash, lock=True)
         require_version(if_match, session.criteria_version)
@@ -489,40 +559,46 @@ def refine(
                 if len(matched_categories) == 1:
                     updated.category = matched_categories[0]
         else:
-            ids = tuple(
-                row.pk
-                for row in conversational_listings(
+
+            def retrieve():
+                matches = conversational_listings(
                     updated,
                     **retrieval,
                     listing_ids=inventory_ids,
-                    require_text=inventory_ids is not None,
                     preferred_ids=preferred_ids,
-                    limit=24,
+                    limit=48 if confirm_matches is not None else 24,
                 )
-            )
+                if confirm_matches is not None:
+                    return confirm_matches(matches, previews=False, limit=24)
+                return matches
+
+            matches = retrieve()
+            ids = tuple(row.pk for row in matches)
             alternatives = (
                 tuple(near_matches(updated, **retrieval, listing_ids=inventory_ids))
-                if not ids and inventory_ids is not None
+                if not ids and catalog_search
                 else ()
             )
             previews = ()
             preview_alternatives = ()
-            if not ids and preview_ids:
-                previews = tuple(
-                    row.pk
-                    for row in conversational_listings(
-                        updated,
-                        **retrieval,
-                        listing_ids=preview_ids,
-                        require_text=True,
-                        previews=True,
-                        limit=12,
-                    )
+            if not ids and (preview_ids is None or preview_ids):
+                preview_matches = conversational_listings(
+                    updated,
+                    **retrieval,
+                    listing_ids=preview_ids,
+                    previews=True,
+                    limit=24 if confirm_matches is not None else 12,
                 )
+                if confirm_matches is not None:
+                    preview_matches = confirm_matches(preview_matches, previews=True, limit=12)
+                matches.extend(preview_matches)
+                previews = tuple(row.pk for row in preview_matches)
                 if not previews:
                     preview_alternatives = tuple(
                         near_matches(updated, **retrieval, listing_ids=preview_ids, previews=True)
                     )
+            if not ids and not previews and catalog_search:
+                suggestion = refinement_hint(updated, query, alternatives, session.locale)
         result = TurnResult(
             session.criteria_version + 1,
             updated,
@@ -533,6 +609,7 @@ def refine(
             preview_alternatives=preview_alternatives,
             visual_search=bool(visual),
             suggestion=suggestion,
+            exact_versions=None if visual else {row.pk: row.source_version for row in matches},
         )
         result = replace(
             result, history_turn=_save_turn(session, history_message, result, validate_results)

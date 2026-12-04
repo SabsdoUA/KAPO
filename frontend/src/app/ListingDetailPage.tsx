@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { ListingDetail } from './api/generated';
 import { useListing } from './api/catalog';
+import { recordListingView } from './api/seller';
 import { listingCondition } from './listingCondition';
 import { price, Failure, ListingPhoto, type PageProps } from './listingUi';
 export function Detail(props: PageProps) {
@@ -50,6 +51,9 @@ function ListingDetails({
   const activePhoto = photoIndex < photos.length ? photoIndex : 0;
   const currentPhoto = photos[activePhoto];
   const isOwner = item.seller.id === props.accountId;
+  useEffect(() => {
+    if (!isOwner) recordListingView(item.id);
+  }, [isOwner, item.id]);
   const seller = item.seller.display_name;
   const initials = seller
     .split(/\s+/)

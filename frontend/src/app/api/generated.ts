@@ -141,6 +141,7 @@ export type SearchCriteria = {
   fulfillment: Array<string>;
   attributes: Record<string, unknown>;
   sort: 'relevance' | 'newest' | 'views' | 'for_you';
+  published_within_days?: number;
 };
 export type Alternative = {
   listing: ListingSummary;
@@ -438,6 +439,50 @@ export type ListingSummaryPage = {
   next_cursor: string | null;
 };
 export type DraftPage = { items: Array<Draft>; next_cursor: string | null };
+export type SellerListing = {
+  id: Id;
+  version: number;
+  state:
+    | 'draft'
+    | 'in_review'
+    | 'needs_changes'
+    | 'active'
+    | 'paused'
+    | 'sold'
+    | 'withdrawn'
+    | 'hidden';
+  title: string;
+  price_cents: number | null;
+  category_id: string | null;
+  condition: 'new' | 'used' | null;
+  location: string;
+  image_url: string | null;
+  photo_count: number;
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
+  review_pending: boolean;
+  moderation_status:
+    | 'unreviewed'
+    | 'pending'
+    | 'review_required'
+    | 'approved'
+    | 'rejected'
+    | 'unavailable'
+    | null;
+  unpublished_changes: boolean;
+  seller_marked_sold: boolean;
+  views_total: number;
+  views: Array<number>;
+  favorites_total: number;
+  favorites: Array<number>;
+};
+export type SellerDashboardPage = {
+  days: Array<string>;
+  items: Array<SellerListing>;
+  next_cursor: string | null;
+};
+export type ListingVersion = { id: Id; version: number };
 export type OwnListingPage = {
   items: Array<OwnListing>;
   next_cursor: string | null;
@@ -998,6 +1043,81 @@ export interface ApiOperations {
       '404': Error;
       '409': Error;
       '422': Error;
+      '429': Error;
+      '503': Error;
+    };
+  };
+  listSellerDashboard: {
+    method: 'GET';
+    path: '/me/listings/dashboard';
+    body: never;
+    pathParameters: never;
+    headerParameters: never;
+    queryParameters: { cursor?: string; limit?: number };
+    responses: {
+      '200': SellerDashboardPage;
+      '400': Error;
+      '401': Error;
+      '403': Error;
+      '404': Error;
+      '409': Error;
+      '422': Error;
+      '429': Error;
+      '503': Error;
+    };
+  };
+  deleteOwnListing: {
+    method: 'DELETE';
+    path: '/me/listings/{id}';
+    body: never;
+    pathParameters: { id: Id };
+    headerParameters: never;
+    queryParameters: never;
+    responses: {
+      '204': void;
+      '400': Error;
+      '401': Error;
+      '403': Error;
+      '404': Error;
+      '409': Error;
+      '422': Error;
+      '429': Error;
+      '503': Error;
+    };
+  };
+  changeOwnListingStatus: {
+    method: 'POST';
+    path: '/me/listings/{id}/status';
+    body: { action: 'pause' | 'resume' | 'mark_sold' | 'mark_available' };
+    pathParameters: { id: Id };
+    headerParameters: { 'If-Match': string };
+    queryParameters: never;
+    responses: {
+      '200': ListingVersion;
+      '400': Error;
+      '401': Error;
+      '403': Error;
+      '404': Error;
+      '409': Error;
+      '412': Error;
+      '422': Error;
+      '428': Error;
+      '429': Error;
+      '503': Error;
+    };
+  };
+  recordListingView: {
+    method: 'POST';
+    path: '/listings/{id}/views';
+    body: never;
+    pathParameters: { id: Id };
+    headerParameters: never;
+    queryParameters: never;
+    responses: {
+      '204': void;
+      '400': Error;
+      '401': Error;
+      '403': Error;
       '429': Error;
       '503': Error;
     };

@@ -57,16 +57,17 @@ pwsh -File scripts/test/check.ps1 -Suite contract
 pwsh -File scripts/test/check.ps1 -Suite integration
 ```
 
-Statická kontrola vyžaduje Node 24, aj keď je v systéme nainštalovaná novšia verzia. Integračné testy potrebujú spustený lokálny Docker profil a Mailpit. Pre kompletné prehliadačové overenie:
+Statická kontrola vyžaduje Node 24, aj keď je v systéme nainštalovaná novšia verzia. Pre integračné a prehliadačové overenie so syntetickými dátami spusti oddelený testovací profil:
 
 ```powershell
 node frontend/node_modules/@playwright/test/cli.js install chromium
+pwsh -File scripts/dev/bootstrap.ps1 -Profile full -Providers fake -Supply -TestStack
 $env:KAPO_E2E_LIVE_IDENTITY = '1'
 $env:KAPO_E2E_LIVE_SUPPLY = '1'
 pwsh -File scripts/test/check.ps1 -Suite e2e
 ```
 
-Testy vytvárajú syntetické lokálne účty a inzeráty. Počas prehliadačových testov neupravujte frontend; Vite môže obnoviť formuláre. Výsledky sú v ignorovanom `artifacts/<suite>/`; tento priečinok obsahuje aj tajné údaje, preto ho nezdieľajte celý.
+Živé testy používajú `http://localhost:18080`, osobitný Docker projekt `kapo-test` a vlastné zväzky, databázy a kľúče. Syntetické účty a inzeráty vznikajú v tomto profile. Bežná Alpha na porte 8080 pri spustení dopĺňa iba kategórie katalógu. Výsledky testov sa zapisujú do `artifacts/<suite>/`.
 
 ### Schválený frontend
 

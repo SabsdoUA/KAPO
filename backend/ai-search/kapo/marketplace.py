@@ -1,11 +1,10 @@
-"""Read the bounded Alpha inventory via the Marketplace owner's private API."""
+"""Synchronize projections and verify bounded result sets with Marketplace."""
 
 from datetime import datetime
-from time import monotonic
 from uuid import UUID
 
 from django.conf import settings
-from kapo_support.http import ApiProblem
+from django.core.cache import cache
 from kapo_support.private_api import signed_json
 
 from .indexing import ListingSnapshot, reconcile
@@ -51,45 +50,57 @@ def category_rules(pk):
     return category["attributes"] if category is not None else None
 
 
-def inventory(*, repair=False, previews=False):
-    snapshots = []
-    categories = {}
-    cursor = None
-    deadline = monotonic() + 4
-    for _ in range(125):
-        if monotonic() >= deadline:
-            break
-        page = _request({"preview_after" if previews else "after": cursor})
-        snapshots.extend(_snapshot(row) for row in page["items"])
-        categories.update(page["categories"])
-        cursor = page["next"]
-        if cursor is None:
-            reconcile(snapshots)
-            versions = {row.listing_id: row.source_version for row in snapshots}
-            if repair:
-                missing = list(
-                    ListingProjection.objects.filter(eligible=True)
-                    .exclude(
-                        pk__in=versions,
-                    )
-                    .filter(is_preview=previews)
-                    .order_by("pk")
-                    .values_list("pk", flat=True)[:96]
-                )
-                for offset in range(0, len(missing), 8):
-                    reconcile(source_snapshots(missing[offset : offset + 8]))
-            return versions, categories
-    raise ApiProblem(
-        503, "CATALOG_UNAVAILABLE", "The catalog could not be refreshed.", retryable=True
+def catalog_categories():
+    return cache.get_or_set(
+        "search-catalog-categories",
+        lambda: _request({"categories": True})["categories"],
+        timeout=30,
     )
 
 
+def catalog_page(after, *, previews=False):
+    page = _request({"preview_after" if previews else "after": after})
+    snapshots = [_snapshot(row) for row in page["items"]]
+    reconcile(snapshots)
+    return page
+
+
+def inventory(*, previews=False):
+    versions = {}
+    categories = {}
+    cursor = None
+    while True:
+        page = catalog_page(cursor, previews=previews)
+        versions.update((UUID(row["listing_id"]), row["source_version"]) for row in page["items"])
+        categories.update(page["categories"])
+        cursor = page["next"]
+        if cursor is None:
+            return versions, categories
+
+
 def summaries(ids, *, previews=False):
-    if not ids:
-        return {}
+    ids = list(dict.fromkeys(map(str, ids)))
+    key = "preview_ids" if previews else "listing_ids"
     return {
         UUID(item["id"]): item
-        for item in _request({"preview_ids" if previews else "listing_ids": list(map(str, ids))})[
-            "items"
-        ]
+        for offset in range(0, len(ids), 24)
+        for item in _request({key: ids[offset : offset + 24]})["items"]
+    }
+
+
+def projection_versions(ids, *, previews=False):
+    return dict(
+        ListingProjection.objects.filter(
+            pk__in=ids, eligible=True, is_preview=previews
+        ).values_list("pk", "source_version")
+    )
+
+
+def current_summaries(ids, *, previews=False, expected=None):
+    versions = projection_versions(ids, previews=previews) if expected is None else expected
+    return {
+        pk: item
+        for pk, item in summaries(ids, previews=previews).items()
+        if versions.get(pk) == item["version"]
+        and (not previews or item["purchase_eligible"] is False)
     }

@@ -317,10 +317,10 @@ with transaction.atomic():
         filters = SearchCriteria(category=semantic_category, price_max_cents=10000)
         scope = [item.listing_id for item in variants]
         assert not exact_listings(
-            filters, text=query, listing_ids=scope, require_text=True,
+            filters, text=query, listing_ids=scope,
         ).exists()
         semantic = exact_listings(
-            filters, text=query, listing_ids=scope, require_text=True,
+            filters, text=query, listing_ids=scope,
             vector=query_vector, model_version="bge-m3",
         )
         assert list(semantic.values_list("listing_id", flat=True)) == [bicycle.listing_id]
@@ -534,7 +534,7 @@ print("Search migration, usage constraints, replay and exact PostgreSQL ranking 
 
 
 @pytest.mark.skipif(
-    os.environ.get("KAPO_TEST_SUPPLY") != "1",
+    os.environ.get("KAPO_TEST_SUPPLY") != "1" or not (ROOT / "artifacts/test-stack/.env").is_file(),
     reason="Requires local supply PostgreSQL/pgvector",
 )
 def test_search_index_and_usage_on_postgresql():
@@ -544,9 +544,9 @@ def test_search_index_and_usage_on_postgresql():
             "run",
             "--rm",
             "--network",
-            "kapo-local_default",
+            "kapo-test_default",
             "--env-file",
-            str(ROOT / ".env"),
+            str(ROOT / "artifacts/test-stack/.env"),
             "--mount",
             f"type=bind,source={ROOT / 'backend/ai-search'},target=/source,readonly",
             "--mount",
@@ -555,7 +555,7 @@ def test_search_index_and_usage_on_postgresql():
             "PYTHONPATH=/source",
             "-e",
             "KAPO_TEST_OLLAMA",
-            "kapo-backend:local",
+            "kapo-backend:test",
             "python",
             "-c",
             PROBE,

@@ -11,7 +11,7 @@ from .providers.ollama import Ollama
 
 def index_missing(versions, *, limit=None):
     version = settings.AI_SEARCH_EMBEDDING_MODEL
-    if not version or not versions or connection.vendor != "postgresql":
+    if not version or versions == {} or connection.vendor != "postgresql":
         return 0
     provider = Ollama(settings.AI_SEARCH_OLLAMA_URL, version)
     cached = ListingEmbedding.objects.filter(
@@ -20,17 +20,13 @@ def index_missing(versions, *, limit=None):
         model_version=version,
         dimensions=1024,
     )
-    rows = (
-        ListingProjection.objects.filter(
-            eligible=True,
-            pk__in=versions,
-        )
-        .filter(~Exists(cached))
-        .order_by("is_preview", "pk")
-    )
+    rows = ListingProjection.objects.filter(eligible=True)
+    if versions is not None:
+        rows = rows.filter(pk__in=versions)
+    rows = rows.filter(~Exists(cached)).order_by("is_preview", "pk")
     indexed = 0
     for row in rows[:limit].iterator(chunk_size=32):
-        if row.source_version != versions[row.pk]:
+        if versions is not None and row.source_version != versions[row.pk]:
             continue
         vector = provider.embed(f"{row.title}\n{row.description}", version)
         if vector is None:

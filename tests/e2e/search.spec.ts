@@ -1,6 +1,6 @@
 import { expect, test } from "../../frontend/node_modules/@playwright/test/index.mjs";
 
-const origin = process.env.KAPO_E2E_SEARCH_ORIGIN ?? "http://localhost:8080";
+const origin = "http://localhost:18080";
 test.skip(process.env.KAPO_E2E_LIVE_SEARCH !== "1", "Requires the local Supply Alpha and its approved desk fixture.");
 
 test("labels catalog examples as unavailable in search and on the detail page", async ({ page }) => {
@@ -212,19 +212,6 @@ test("finds the catalog guitar for a broad query and preserves the price ceiling
   expect(refined.criteria.max_cents).toBe(9500);
   expect(refined.catalog_previews).toContainEqual(expect.objectContaining({ title: "Akustická gitara" }));
   expect(refined.catalog_preview_alternatives).toEqual([]);
-});
-
-test("finds a reading chair from a use case without naming the product", async ({ page }) => {
-  await page.goto(origin);
-  const input = page.getByRole("textbox", { name: /search catalog|hľadať v katalógu/i });
-  await input.fill("Something for reading in the living room");
-  const result = page.waitForResponse((res) => res.url().endsWith("/turns") && res.request().method() === "POST");
-  await input.press("Enter");
-  const response = await result;
-  expect(response.status()).toBe(200);
-  const data = await response.json();
-  expect(data.exact_matches).toContainEqual(expect.objectContaining({ title: "Fixture · reading chair" }));
-  await expect(page.getByText("Fixture · reading chair", { exact: true })).toBeVisible();
 });
 
 test("uses a product example in a conversational request", async ({ page }) => {

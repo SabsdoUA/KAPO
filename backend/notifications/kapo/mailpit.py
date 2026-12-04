@@ -35,7 +35,7 @@ class MailpitProvider:
     def __init__(self, *, host: str, mode: str, port: int = 1025) -> None:
         if mode not in {"local", "test"} or host not in {"mailpit", "localhost", "127.0.0.1"}:
             raise ValueError("Mailpit delivery requires an isolated local or test sink")
-        if port != 1025:
+        if port != 1025 and not (mode == "test" and host == "127.0.0.1" and port == 11025):
             raise ValueError("Mailpit must use the local submission port")
         self.host = host
         self.port = port

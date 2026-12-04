@@ -56,7 +56,7 @@ def main():
     assert queue(Kind.VERIFICATION, operation).pk == notice.pk
     job = EmailDelivery.objects.get(notification=notice)
     if "--mailpit" in sys.argv:
-        assert process_one(MailpitProvider(host="127.0.0.1", mode="test"), context)
+        assert process_one(MailpitProvider(host="127.0.0.1", port=11025, mode="test"), context)
         job.refresh_from_db()
         assert job.state == State.ACCEPTED
         assert job.provider_ref == job.stable_message_id

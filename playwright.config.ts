@@ -15,5 +15,6 @@ export default defineConfig({
     url: "http://localhost:4175",
     reuseExistingServer: false,
     timeout: 30000,
+    env: { KAPO_DEV_API_ORIGIN: "http://localhost:18080" },
   },
 });

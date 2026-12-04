@@ -5,7 +5,7 @@ import {
   type Page,
 } from "../../frontend/node_modules/@playwright/test/index.mjs";
 
-const origin = "http://localhost:8080";
+const origin = "http://localhost:18080";
 type Credentials = { role: string; email: string; password: string };
 
 test("keeps the history filter focused while clearing a search", async ({ page }) => {
@@ -211,7 +211,7 @@ test("loads the three history states, restores real turns and isolates accounts"
   await expect(composer).toBeFocused();
 
   const users = JSON.parse(
-    await readFile("artifacts/identity-fixture-credentials.json", "utf8"),
+    await readFile("artifacts/test-stack/identity-fixture-credentials.json", "utf8"),
   ) as Credentials[];
   const owner = users.find((user) => user.role === "seller-two")!;
   const stranger = users.find((user) => user.role === "buyer")!;

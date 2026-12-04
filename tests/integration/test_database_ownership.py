@@ -3,7 +3,12 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.skipif(
+    not (ROOT / "artifacts/test-stack/.env").is_file(), reason="Requires the isolated TestStack"
+)
 CHECK = """
 import os
 from urllib.parse import urlsplit, unquote
@@ -39,10 +44,10 @@ def test_seven_owner_databases_reject_cross_connections():
             "run",
             "--rm",
             "--network",
-            "kapo-local_default",
+            "kapo-test_default",
             "--env-file",
-            str(ROOT / ".env"),
-            "kapo-backend:local",
+            str(ROOT / "artifacts/test-stack/.env"),
+            "kapo-backend:test",
             "python",
             "-c",
             CHECK,
@@ -77,10 +82,10 @@ print('Owner readiness and failure redaction passed.')
             "run",
             "--rm",
             "--network",
-            "kapo-local_default",
+            "kapo-test_default",
             "--env-file",
-            str(ROOT / ".env"),
-            "kapo-backend:local",
+            str(ROOT / "artifacts/test-stack/.env"),
+            "kapo-backend:test",
             "python",
             "-c",
             code,
@@ -135,10 +140,10 @@ print('ASGI owner connections were released after 120 HTTP requests.')
             "run",
             "--rm",
             "--network",
-            "kapo-local_default",
+            "kapo-test_default",
             "--env-file",
-            str(ROOT / ".env"),
-            "kapo-backend:local",
+            str(ROOT / "artifacts/test-stack/.env"),
+            "kapo-backend:test",
             "python",
             "-c",
             code,

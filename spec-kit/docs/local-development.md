@@ -126,7 +126,7 @@ npm --prefix frontend run build
 uv run --locked --only-group dev --with uvicorn==0.54.0 --with boto3==1.43.126 python scripts/dev/alpha_search.py
 ```
 
-Open `http://localhost:8080` and use the KAPO assistant field. The launcher keeps SQLite owner databases and generated keys under `artifacts/native-search/`. On first start it supplies the legacy demo catalog for normal browsing. Conversational search uses approved Marketplace supply, which starts empty in a fresh native database. The native profile provides guest discovery. Use full Supply for accounts, listing publication, photo storage, Kafka and PostgreSQL semantic ranking.
+Open `http://localhost:8080` and use the KAPO assistant field. The launcher keeps SQLite owner databases and generated keys under `artifacts/native-search/`. It provisions only categories. Conversational search uses approved Marketplace supply, which starts empty in a fresh native database. The native profile provides guest discovery. Use full Supply for accounts, listing publication, photo storage, Kafka and PostgreSQL semantic ranking.
 
 ## Local model configuration
 
@@ -141,6 +141,8 @@ docker exec kapo-local-ai-search-1 python -m django index_embeddings
 ```
 
 The default Docker host alias is `http://host.docker.internal:11434`. Set `AI_SEARCH_OLLAMA_URL` to `http://ollama:11434` when the local runner joins the compose network at alias `ollama`. Keep `AI_SEARCH_OLLAMA_MODEL` empty for the measured Alpha setup. Set it temporarily for synthetic structured-output evaluation, or use `--ollama-model qwen3.5:4b` with the native launcher. The search request falls back to the offline parser on model failure and to lexical ranking when vectors are unavailable. The embedding command resumes across reruns and writes only vectors for current approved revisions. Re-run it after supplying new approved listings or switching model tags.
+
+For general multilingual search, set `AI_SEARCH_OLLAMA_MODEL` to a locally installed multilingual text model. The interpreter translates product terms for catalog search and passes conditions, EUR budgets and other supported requirements through the existing criteria checks. `AI_SEARCH_INTERPRET_TIMEOUT` defaults to eight seconds and accepts values from one to fifteen. Common multilingual product phrases can still use the offline index when the interpreter is disabled or unavailable. Coverage for free-form queries depends on the configured model.
 
 ## Verification commands
 
@@ -165,7 +167,7 @@ $env:KAPO_E2E_LIVE_SUPPLY = '1'
 pwsh -File scripts/test/check.ps1 -Suite e2e
 ```
 
-`PLAYWRIGHT_BROWSERS_PATH` can point to an ignored workspace cache. `KAPO_E2E_CHANNEL` can select an installed compatible browser. The suite starts Vite on port 4175 for mocked tests; deployed account and seller/moderator journeys use port 8080 and the ignored `artifacts/identity-fixture-credentials.json`. They create synthetic local test records. Do not edit frontend files while tests run: Vite reloads can reset forms and invalidate the run.
+`PLAYWRIGHT_BROWSERS_PATH` can point to an ignored workspace cache. `KAPO_E2E_CHANNEL` can select an installed compatible browser. The suite starts Vite on port 4175 for mocked tests. Live journeys use port 18080 and credentials under `artifacts/test-stack/`. Start the isolated Docker project with `pwsh -File scripts/dev/bootstrap.ps1 -Profile full -Providers fake -Supply -TestStack`. Its database, Kafka, object store, Mailpit and test fixtures use separate resources from Alpha.
 
 Suite results live in ignored `artifacts/<suite>/result.json` and `junit.xml`; Playwright failure details live in ignored `test-results/`. CI uploads only the explicit suite reports. Never upload all of `artifacts/`, because it also contains local keys and credentials. Load, recovery, live provider and release-gate suites still fail explicitly when their fixtures/workflows are absent; empty suites are not successes.
 

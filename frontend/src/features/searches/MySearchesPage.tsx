@@ -150,6 +150,17 @@ export function CriteriaSummary({
           {sk ? 'Najviac' : 'Up to'} €{criteria.max_cents / 100}
         </li>
       )}
+      {criteria.published_within_days !== undefined && (
+        <li>
+          {criteria.published_within_days === 1
+            ? sk
+              ? 'Pridané za posledný deň'
+              : 'Added in the last day'
+            : sk
+              ? `Pridané za posledných ${criteria.published_within_days} dní`
+              : `Added in the last ${criteria.published_within_days} days`}
+        </li>
+      )}
       {criteria.geography && <li>{criteria.geography}</li>}
       {criteria.brand && <li>{criteria.brand}</li>}
       {criteria.color && <li>{criteria.color}</li>}

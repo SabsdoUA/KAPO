@@ -12,7 +12,6 @@ from secrets import token_urlsafe
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACTS = ROOT / "artifacts" / "native-search"
 APPROVED_FRONTEND = ROOT / "artifacts" / "frontend-active"
-DISABLE_LISTING_SEEDS = ROOT / "artifacts" / "disable-listing-seeds"
 KEYS = (
     "MARKETPLACE_SERVICE_SECRET",
     "AI_SEARCH_SERVICE_SECRET",
@@ -105,9 +104,8 @@ def main():
                     check=True,
                 )
             if service == "marketplace":
-                seed_args = ["--categories-only"] if DISABLE_LISTING_SEEDS.is_file() else []
                 subprocess.run(
-                    [sys.executable, "-m", "django", "seed_catalog", *seed_args],
+                    [sys.executable, "-m", "django", "seed_catalog", "--categories-only"],
                     env=environment,
                     check=True,
                 )
@@ -127,6 +125,13 @@ def main():
                     env=environment,
                 )
             )
+            if service == "ai-search":
+                processes.append(
+                    subprocess.Popen(
+                        [sys.executable, "-m", "django", "work_search", "--poll"],
+                        env=environment,
+                    )
+                )
         print(
             f"Guest discovery Alpha at http://localhost:{args.port} (Ctrl+C to stop).", flush=True
         )
