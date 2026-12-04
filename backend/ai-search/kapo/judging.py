@@ -69,6 +69,10 @@ def _pool(criteria, *, text, vector, model_version, listing_ids):
     for pair in zip(dense, lexical, strict=False):
         ids.extend(pair)
     ids.extend(dense[len(lexical) :] or lexical[len(dense) :])
+    if not ids and vector is None:
+        # Without the embedding, retrieval cannot reach other languages or wording; this
+        # says nothing about whether a listing fits.
+        return None
     ids = list(dict.fromkeys(ids))[:POOL]
     found = rows.in_bulk(ids)
     return [found[pk] for pk in ids if pk in found]
@@ -91,6 +95,9 @@ def judged_listings(provider, criteria, *, request, text, vector, model_version,
     pool = _pool(
         criteria, text=text, vector=vector, model_version=model_version, listing_ids=listing_ids
     )
+    if pool is None:
+        LOGGER.warning("search_judgment_unavailable reason=NO_CANDIDATES_WITHOUT_EMBEDDING")
+        return None
     if not pool:
         return Judgment((), ())
     # The model tends to reject whatever it rates first, so the best retrieved candidate

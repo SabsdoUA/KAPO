@@ -115,7 +115,9 @@ def _models():
     search_model = settings.AI_SEARCH_OLLAMA_MODEL
     try:
         embedder = (
-            Ollama(settings.AI_SEARCH_OLLAMA_URL, embedding_model, timeout=4)
+            # A stopped runner fails at once; the limit covers reloading the embedding
+            # model after it was unloaded while idle (several seconds on CPU).
+            Ollama(settings.AI_SEARCH_OLLAMA_URL, embedding_model, timeout=15)
             if embedding_model
             else None
         )
