@@ -31,6 +31,7 @@ import './searchHistory.css';
 
 const copy = {
   sk: {
+    collection: 'Moja kolekcia',
     title: 'Moje vyhľadávania',
     newSearch: 'Nové vyhľadávanie',
     filter: 'Hľadať v histórii…',
@@ -61,6 +62,7 @@ const copy = {
     older: 'Načítať staršie',
   },
   en: {
+    collection: 'My collection',
     title: 'My searches',
     newSearch: 'New search',
     filter: 'Search history…',
@@ -265,6 +267,7 @@ export function SearchHistoryPage({
     <article className="search-history" aria-busy={history.isFetching}>
       <header className="history-bar">
         <div className="history-heading">
+          <small>{t.collection}</small>
           <h1>{t.title}</h1>
           {complete && items.length > 0 && (
             <p aria-live="polite">{conversationCount(items.length, locale)}</p>
