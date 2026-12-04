@@ -935,69 +935,38 @@ small {
   flex-direction: column;
   gap: 1rem;
 }
-.wishlist-head {
+/* One compact bar: title and count, sort, then category filters. It stays
+   reachable while scrolling a long list. */
+.wishlist-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
   gap: 0.75rem 1rem;
-  padding-bottom: 1rem;
+  margin: -0.5rem 0 0;
+  padding: 0.5rem 0 0.875rem;
+  background: var(--panel);
+  /* Covers the scroll container's top padding while the bar is stuck. */
+  box-shadow: 0 -1.5rem 0 var(--panel);
   border-bottom: 1px solid var(--divider);
 }
-.wishlist-head h1 {
-  font-size: 2.25rem;
-  font-weight: 650;
-  line-height: 1.16;
+.wishlist-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
 }
-.wishlist-head p {
-  margin-top: 0.25rem;
+.wishlist-title h1 {
+  font-size: 1.875rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.wishlist-title p {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-.wishlist-browse,
-.wishlist-filters button,
-.card-unavailable button {
-  border-radius: 0.5rem;
-  padding: 0.55rem 0.9rem;
-  background: var(--card);
-  color: var(--ink);
-  text-decoration: none;
-  border: 1px solid var(--line);
-}
-.wishlist-browse:hover,
-.wishlist-filters button:hover,
-.card-unavailable button:hover {
-  border-color: var(--muted);
-}
-.wishlist-status,
-.wishlist > [role='alert'] {
-  color: var(--muted);
-}
-.wishlist-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.wishlist-toolbar:empty {
-  display: none;
-}
-.wishlist-filters {
-  display: flex;
-  flex: 1 1 0;
-  min-width: 0;
-  gap: 0.4rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-  mask-image: linear-gradient(to left, transparent, #000 1.5rem);
-}
-.wishlist-filters button {
-  flex: none;
-  white-space: nowrap;
-}
-.wishlist-filters button[aria-pressed='true'] {
-  background: var(--selected);
-  border-color: var(--accent);
-  font-weight: 600;
 }
 .wishlist-sort {
   width: auto;
@@ -1005,11 +974,70 @@ small {
 }
 .wishlist-sort button {
   flex: none;
-  padding-inline: 0.875rem;
+  padding: 0.5rem 0.875rem;
+  font-size: 0.9375rem;
 }
-.card-unavailable > .listing-photo-placeholder {
-  height: calc(100cqi / 1.61 - 0.875rem);
+.wishlist-filters {
+  display: flex;
+  flex-basis: 100%;
+  min-width: 0;
+  gap: 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to left, transparent, #000 1.5rem);
+}
+.wishlist-filters button,
+.card-unavailable button {
+  flex: none;
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 0.4rem 0.875rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-size: 0.9375rem;
+}
+.wishlist-filters button:hover,
+.card-unavailable button:hover {
+  border-color: var(--muted);
+}
+.wishlist-filters button[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--panel);
+  font-weight: 600;
+}
+.wishlist-status,
+.wishlist > [role='alert'] {
+  color: var(--muted);
+}
+/* Two listings per row; whole photos, never cropped. */
+.wishlist .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+.wishlist .card {
+  display: flex;
+  flex-direction: column;
+}
+.wishlist .card a > img,
+.wishlist .card .listing-photo-placeholder {
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
   background: var(--selected);
+}
+.wishlist .card strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 1rem;
+  line-height: 1.4rem;
+}
+.wishlist .card b {
+  font-size: 1.375rem;
+  line-height: 1.8rem;
 }
 .card-unavailable > .listing-card-copy {
   display: grid;
@@ -1019,6 +1047,7 @@ small {
 .card-unavailable button {
   justify-self: start;
   margin-top: 0.5rem;
+  border-radius: 0.5rem;
 }
 .wishlist-empty {
   min-height: 50vh;
@@ -1063,15 +1092,92 @@ small {
   font-weight: 600;
   text-decoration: none;
 }
+/* More than five saved listings: still two per row, but each card is a
+   horizontal row (photo left, details right), roughly halving the height. */
+.wishlist .grid.wishlist-compact {
+  gap: 0.75rem;
+}
+.wishlist-compact .card a {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  flex: 1;
+}
+.wishlist-compact .card a > img,
+.wishlist-compact .card a > .listing-photo-placeholder {
+  aspect-ratio: 4 / 3;
+}
+.wishlist-compact .card a > div {
+  gap: 0.15rem;
+  padding: 0.6rem 2.75rem 0.6rem 0.85rem;
+}
+.wishlist-compact .card strong {
+  font-size: 0.9375rem;
+  line-height: 1.3rem;
+}
+.wishlist-compact .card b {
+  font-size: 1.25rem;
+  line-height: 1.6rem;
+}
+.wishlist-compact .card small {
+  font-size: 0.8125rem;
+  line-height: 1.1rem;
+}
+.wishlist-compact .card .heart {
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 0.6rem;
+}
+.wishlist-compact .card .heart img {
+  width: 1.125rem;
+}
+@media (max-width: 660px) {
+  .wishlist .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  /* Phones: two compact vertical cards per row. */
+  .wishlist-compact .card a {
+    display: block;
+    flex: none;
+  }
+  .wishlist-compact .card a > div {
+    padding: 0.4rem 0.5rem 0.45rem;
+  }
+  .wishlist-compact .card strong {
+    font-size: 0.8125rem;
+    line-height: 1.1rem;
+  }
+  .wishlist-compact .card b {
+    font-size: 1rem;
+    line-height: 1.35rem;
+  }
+  .wishlist-compact .card small {
+    font-size: 0.75rem;
+  }
+  .wishlist .preview-button {
+    position: static;
+    align-self: flex-start;
+    margin-top: auto;
+    min-height: 44px;
+    padding: 4px 8px;
+    opacity: 1;
+    background: transparent;
+    color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .wishlist-compact .preview-button {
+    min-height: 32px;
+    padding: 0 0.45rem 0.35rem;
+    font-size: 0.75rem;
+  }
+}
 @media (max-width: 550px) {
-  .wishlist-head h1 {
-    font-size: 1.875rem;
-  }
-  .wishlist-toolbar {
-    flex-wrap: wrap;
-  }
-  .wishlist-filters {
-    flex-basis: 100%;
+  .wishlist-title h1 {
+    font-size: 1.625rem;
   }
   .wishlist-sort {
     width: 100%;
@@ -1171,7 +1277,7 @@ small {
   .sort-tabs button {
     min-height: 44px;
   }
-  :is(.catalog, .wishlist) .preview-button {
+  .catalog .preview-button {
     position: static;
     align-self: flex-start;
     margin-top: auto;

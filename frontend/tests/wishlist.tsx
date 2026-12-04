@@ -59,6 +59,13 @@ const html = render([
 assert.match(html, /Headphones/);
 assert.match(html, /aria-label="Remove"/);
 assert.match(html, /1 saved listing/);
+assert.doesNotMatch(html, /wishlist-compact/);
+const many = Array.from({ length: 6 }, (_, index) => ({
+  ...row,
+  listing_id: 'id' + index,
+  listing: { ...listing, id: 'id' + index, fulfillment_options: [] },
+}));
+assert.match(render(many), /class="grid wishlist-compact"/);
 console.log(
   'Wishlist guest, empty, unavailable and saved card rendering passed.',
 );

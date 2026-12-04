@@ -52,15 +52,46 @@ export function Wishlist({
   ] as const;
   return (
     <section className="wishlist">
-      <header className="wishlist-head">
-        <div>
+      <header className="wishlist-bar">
+        <div className="wishlist-title">
           <h1>{sk ? 'Obľúbené' : 'Favorites'}</h1>
           {ready && <p aria-live="polite">{countLabel(items.length, sk)}</p>}
         </div>
-        {ready && (
-          <Link to="/" className="wishlist-browse">
-            {sk ? 'Objaviť ďalšie ponuky' : 'Browse more listings'}
-          </Link>
+        {ready && items.length > 1 && (
+          <div
+            className="sort-tabs wishlist-sort"
+            role="group"
+            aria-label={props.t.sort}
+          >
+            {sorts.map(([value, label]) => (
+              <button
+                type="button"
+                key={label}
+                aria-pressed={recent === value}
+                onClick={() => setRecent(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {ready && categories.length > 1 && (
+          <div
+            className="wishlist-filters"
+            role="group"
+            aria-label={sk ? 'Kategória' : 'Category'}
+          >
+            {['', ...categories].map((name) => (
+              <button
+                type="button"
+                key={name}
+                aria-pressed={active === name}
+                onClick={() => setCategory(name)}
+              >
+                {name || (sk ? 'Všetko' : 'All')}
+              </button>
+            ))}
+          </div>
         )}
       </header>
       {loading ? (
@@ -79,45 +110,9 @@ export function Wishlist({
         />
       ) : ready ? (
         <>
-          <div className="wishlist-toolbar">
-            {categories.length > 1 && (
-              <div
-                className="wishlist-filters"
-                role="group"
-                aria-label={sk ? 'Kategória' : 'Category'}
-              >
-                {['', ...categories].map((name) => (
-                  <button
-                    type="button"
-                    key={name}
-                    aria-pressed={active === name}
-                    onClick={() => setCategory(name)}
-                  >
-                    {name || (sk ? 'Všetko' : 'All')}
-                  </button>
-                ))}
-              </div>
-            )}
-            {items.length > 1 && (
-              <div
-                className="sort-tabs wishlist-sort"
-                role="group"
-                aria-label={props.t.sort}
-              >
-                {sorts.map(([value, label]) => (
-                  <button
-                    type="button"
-                    key={label}
-                    aria-pressed={recent === value}
-                    onClick={() => setRecent(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="grid">
+          <div
+            className={'grid' + (items.length > 5 ? ' wishlist-compact' : '')}
+          >
             {visible.map((row) =>
               row.listing ? (
                 <Card key={row.listing_id} item={row.listing} {...props} />
