@@ -30,6 +30,8 @@ class SearchSession(models.Model):
     expires_at = models.DateTimeField(db_index=True)
     history_started_at = models.DateTimeField(null=True)
     history_updated_at = models.DateTimeField(null=True)
+    # Owner-chosen name; empty means the first message titles the conversation.
+    history_title = models.CharField(max_length=120, blank=True, default="")
 
     class Meta:
         indexes = [

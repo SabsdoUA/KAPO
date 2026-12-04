@@ -3,12 +3,13 @@
 from uuid import UUID
 
 from django.conf import settings
-from django.db.models import Exists, OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce, NullIf
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from kapo_support.http import ApiProblem, CursorCodec
-from kapo_support.private_api import caller
+from kapo_support.private_api import caller, json_body
 
 from .conversations import TurnResult, _owned_session, _previous
 from .marketplace import inventory
@@ -36,7 +37,8 @@ def _list(request, owner):
     ).order_by("-history_updated_at", "-pk")
     if term:
         rows = rows.filter(
-            Exists(
+            Q(history_title__icontains=term)
+            | Exists(
                 turns.filter(
                     Q(message__icontains=term)
                     | Q(reply__clarification__icontains=term)
@@ -44,7 +46,9 @@ def _list(request, owner):
                 )
             )
         )
-    rows = rows.annotate(title=Subquery(turns.values("message")[:1]))
+    rows = rows.annotate(
+        title=Coalesce(NullIf("history_title", Value("")), Subquery(turns.values("message")[:1]))
+    )
     items, cursor = _page(request, rows, f"history:{owner}:{term}", 30)
     return JsonResponse(
         {
@@ -123,6 +127,20 @@ def _detail(request, session):
     return JsonResponse(data)
 
 
+def _rename(request, session):
+    title = json_body(request, required={"title"})["title"]
+    title = " ".join(title.split()) if isinstance(title, str) else ""
+    if not 1 <= len(title) <= 120:
+        raise ApiProblem(
+            422, "INVALID_HISTORY_TITLE", "Name the conversation in 1 to 120 characters."
+        )
+    session.history_title = title
+    session.save(update_fields=["history_title"])
+    return JsonResponse(
+        {"id": session.pk, "title": title, "updated_at": session.history_updated_at.isoformat()}
+    )
+
+
 @csrf_exempt
 def history(request, session_id=None):
     try:
@@ -131,7 +149,7 @@ def history(request, session_id=None):
         )
         if ctx.actor is None:
             raise ApiProblem(401, "AUTHENTICATION_REQUIRED", "Sign in to view search history.")
-        if request.method not in ({"GET", "DELETE"} if session_id else {"GET"}):
+        if request.method not in ({"GET", "PATCH", "DELETE"} if session_id else {"GET"}):
             raise ApiProblem(405, "METHOD_NOT_ALLOWED", "This operation is unavailable.")
         if session_id is None:
             response = _list(request, ctx.actor)
@@ -142,6 +160,8 @@ def history(request, session_id=None):
             if request.method == "DELETE":
                 session.delete()
                 response = HttpResponse(status=204)
+            elif request.method == "PATCH":
+                response = _rename(request, session)
             else:
                 response = _detail(request, session)
     except ApiProblem as error:

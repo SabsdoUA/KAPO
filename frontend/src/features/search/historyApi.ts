@@ -1,7 +1,9 @@
 import { accountCsrf } from '../../app/api/accounts';
 import type {
   SearchHistoryDetail,
+  SearchHistoryEntry,
   SearchHistoryPage,
+  SearchHistoryRename,
 } from '../../app/api/generated';
 
 const path = '/api/v1/search/history';
@@ -38,6 +40,25 @@ export async function readHistory(id: string, signal: AbortSignal) {
     cursor = next.next_cursor;
   }
   return { ...detail, turns, result: detail.result };
+}
+
+export async function renameHistory({
+  id,
+  title,
+}: {
+  id: string;
+  title: string;
+}) {
+  const response = await fetch(path + '/' + encodeURIComponent(id), {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': accountCsrf(),
+    },
+    body: JSON.stringify({ title } satisfies SearchHistoryRename),
+  });
+  if (!response.ok) throw new Error(String(response.status));
+  return (await response.json()) as SearchHistoryEntry;
 }
 
 export async function deleteHistory(id: string) {

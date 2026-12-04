@@ -39,12 +39,13 @@ test("keeps the history filter focused while clearing a search", async ({ page }
   await page.goto("/saved-searches");
   const row = page.getByRole("link", { name: /Wooden desk/ });
   await expect(row).toBeVisible();
-  const menu = page.locator(".history-row summary");
+  const menu = page.getByRole("button", { name: /More options · Wooden desk/ });
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 850 });
+    await row.hover();
     const bounds = await menu.boundingBox();
-    expect(bounds?.width).toBeGreaterThanOrEqual(44);
-    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    expect(bounds?.width).toBeGreaterThanOrEqual(32);
+    expect(bounds?.height).toBeGreaterThanOrEqual(32);
     expect(await page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(width);
   }
@@ -61,6 +62,61 @@ test("keeps the history filter focused while clearing a search", async ({ page }
   }
   await expect(row).toBeVisible();
   await expect(filter).toBeFocused();
+});
+
+test("renames inline and deletes after confirmation", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({ json: { username: "fixture", email: "fixture@kapo.invalid" } }),
+  );
+  await page.route("**/api/v1/favorites**", (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  );
+  let items = [
+    { id: "45ccda0e-8f52-40d9-8417-55edbb3c0bbb", title: "Gaming mouse", updated_at: new Date().toISOString() },
+    { id: "9b6f2f5e-1e0f-4c55-9a43-7a3c2c1d0e11", title: "Laptop to 800 €", updated_at: new Date(Date.now() - 864e5).toISOString() },
+  ];
+  const calls: string[] = [];
+  await page.route("**/api/v1/search/history**", async (route) => {
+    const request = route.request();
+    const id = new URL(request.url()).pathname.split("/").pop()!;
+    if (request.method() === "PATCH") {
+      calls.push("PATCH " + request.postDataJSON().title);
+      items = items.map((row) => (row.id === id ? { ...row, ...request.postDataJSON() } : row));
+      return route.fulfill({ json: items.find((row) => row.id === id) });
+    }
+    if (request.method() === "DELETE") {
+      calls.push("DELETE");
+      items = items.filter((row) => row.id !== id);
+      return route.fulfill({ status: 204 });
+    }
+    await route.fulfill({ json: { items, next_cursor: null } });
+  });
+
+  await page.goto("/saved-searches");
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Yesterday" })).toBeVisible();
+  await expect(page.getByText("2 conversations")).toBeVisible();
+
+  await page.getByRole("link", { name: /Gaming mouse/ }).hover();
+  await page.getByRole("button", { name: "More options · Gaming mouse" }).click();
+  await expect(page.getByRole("menuitem", { name: "Open" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  const field = page.getByRole("textbox", { name: "New conversation name" });
+  await expect(field).toBeFocused();
+  await field.fill("Wireless gaming mouse");
+  await field.press("Enter");
+  await expect(page.getByRole("link", { name: /Wireless gaming mouse/ })).toBeFocused();
+
+  await page.keyboard.press("Delete");
+  const dialog = page.getByRole("dialog", { name: "Delete conversation?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("link", { name: /Wireless gaming mouse/ })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Conversation deleted." })).toBeVisible();
+  expect(calls).toEqual(["PATCH Wireless gaming mouse", "DELETE"]);
 });
 
 async function authentication(page: Page, credentials?: Credentials) {

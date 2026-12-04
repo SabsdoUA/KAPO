@@ -148,6 +148,7 @@ export type Alternative = {
 };
 export type Usage = { remaining: number; reset_at: string };
 export type SearchHistoryEntry = { id: Id; title: string; updated_at: string };
+export type SearchHistoryRename = { title: string };
 export type SearchModels = {
   assistant: string | null;
   catalog: string | null;
@@ -1215,6 +1216,22 @@ export interface ApiOperations {
     queryParameters: { cursor?: string };
     responses: {
       '200': SearchHistoryDetail;
+      '400': Error;
+      '401': Error;
+      '404': Error;
+      '422': Error;
+      '503': Error;
+    };
+  };
+  renameSearchHistory: {
+    method: 'PATCH';
+    path: '/search/history/{id}';
+    body: SearchHistoryRename;
+    pathParameters: { id: Id };
+    headerParameters: never;
+    queryParameters: never;
+    responses: {
+      '200': SearchHistoryEntry;
       '400': Error;
       '401': Error;
       '404': Error;
