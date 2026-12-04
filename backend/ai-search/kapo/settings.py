@@ -17,6 +17,9 @@ AI_SEARCH_OLLAMA_MODEL = os.environ.get("AI_SEARCH_OLLAMA_MODEL", "")
 AI_SEARCH_INTERPRET_TIMEOUT = max(
     1, min(15, int(os.environ.get("AI_SEARCH_INTERPRET_TIMEOUT", "8")))
 )
+# The local model judges candidates for conversational requests within this budget; the
+# gateway allows a search turn 115 seconds.
+AI_SEARCH_JUDGE_TIMEOUT = max(5, min(90, int(os.environ.get("AI_SEARCH_JUDGE_TIMEOUT", "85"))))
 AI_SEARCH_ASSISTANT_MODEL = os.environ.get("AI_SEARCH_ASSISTANT_MODEL", "")
 AI_SEARCH_EMBEDDING_MODEL = os.environ.get("AI_SEARCH_EMBEDDING_MODEL", "")
 AI_SEARCH_VISION_MODEL = os.environ.get("AI_SEARCH_VISION_MODEL", "")

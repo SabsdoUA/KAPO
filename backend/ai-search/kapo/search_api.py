@@ -2,6 +2,7 @@
 
 import logging
 from datetime import timedelta
+from functools import partial
 from hashlib import sha256
 from time import monotonic
 from uuid import UUID
@@ -17,6 +18,7 @@ from kapo_support.private_api import caller, json_body
 
 from .conversations import _owned_session, compare_listings, refine, save_answer
 from .identity import authorize
+from .judging import judged_listings
 from .limits import (
     GUEST_COOKIE_AGE,
     QuotaPolicy,
@@ -40,7 +42,7 @@ COOKIE = "__Host-kapo_search_guest"
 LOGGER = logging.getLogger(__name__)
 # After an embedding failure, search skips the provider briefly so an unavailable
 # Ollama costs one timeout, not one per turn. Indexing retries on its own schedule.
-EMBED_COOLDOWN_SECONDS = 30
+EMBED_COOLDOWN_SECONDS = 10
 _EMBED_COOLDOWN = {"until": 0.0}
 
 
@@ -113,7 +115,7 @@ def _models():
     search_model = settings.AI_SEARCH_OLLAMA_MODEL
     try:
         embedder = (
-            Ollama(settings.AI_SEARCH_OLLAMA_URL, embedding_model, timeout=2)
+            Ollama(settings.AI_SEARCH_OLLAMA_URL, embedding_model, timeout=4)
             if embedding_model
             else None
         )
@@ -129,10 +131,19 @@ def _models():
             if search_model
             else fallback
         )
+        judge = (
+            Ollama(
+                settings.AI_SEARCH_OLLAMA_URL,
+                search_model,
+                timeout=settings.AI_SEARCH_JUDGE_TIMEOUT,
+            )
+            if search_model
+            else None
+        )
     except ValueError:
         LOGGER.error("Local model configuration is invalid.")
-        return fallback, None
-    return interpreter, embedder
+        return fallback, None, None
+    return interpreter, embedder, judge
 
 
 def _session(request, ctx):
@@ -259,7 +270,7 @@ def _search_turn(request, ctx, session, guest_hash, message, photos, active):
         current_summaries([current_active], previews=True) if current_active else {}
     )
     visual_facts = analyze_photos(photos, categories) if photos else None
-    model, ollama = _models()
+    model, ollama, judge_model = _models()
     model_version = settings.AI_SEARCH_EMBEDDING_MODEL
 
     def embed(query):
@@ -332,12 +343,21 @@ def _search_turn(request, ctx, session, guest_hash, message, photos, active):
         confirm_matches=confirm_matches,
         personalize=(lambda: recommend(ctx.actor, authorize=authorize)) if ctx.actor else None,
         visual_facts=visual_facts,
+        judge=(
+            partial(judged_listings, judge_model)
+            if judge_model is not None and connection.vendor == "postgresql"
+            else None
+        ),
     )
     return result, cards, active in public
 
 
 def result_cards(result, expected=None, *, confirmed=None):
-    ids = result.exact_listing_ids + tuple(pk for pk, _ in result.alternatives)
+    ids = (
+        result.exact_listing_ids
+        + tuple(pk for pk, _ in result.alternatives)
+        + result.similar_listing_ids
+    )
     preview_ids = result.preview_listing_ids + tuple(pk for pk, _ in result.preview_alternatives)
     if expected is None and result.exact_versions is not None:
         expected = (
@@ -371,6 +391,10 @@ def result_cards(result, expected=None, *, confirmed=None):
             if pk in examples
         ],
     }
+    if result.similar_listing_ids:
+        cards["similar_matches"] = [
+            visible[pk] for pk in result.similar_listing_ids if pk in visible
+        ]
     if result.visual_search:
         cards["similar_matches"] = [visible[pk] for pk, _ in result.alternatives if pk in visible]
         cards["catalog_preview_similar"] = [

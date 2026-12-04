@@ -125,7 +125,7 @@ with (
     patch("kapo.marketplace._request", side_effect=exchange),
     patch(
         "kapo.search_api._models",
-        return_value=(FallbackSearch(Unavailable(), OfflineSearch()), None),
+        return_value=(FallbackSearch(Unavailable(), OfflineSearch()), None, None),
     ),
 ):
     catalog_page(None)
@@ -180,7 +180,7 @@ with (
                 Outcome.SUCCEEDED, timezone.now(),
                 value={"query": translated, "patch": {}, "clarify": False},
             ))
-            models.return_value = (interpreter, None)
+            models.return_value = (interpreter, None, None)
             assert turn("ขอกระเป๋าถือ") == expected
 
     # The local model is consulted only when the deterministic reading needs clarification.
@@ -191,7 +191,7 @@ with (
             value={"query": "bag", "patch": {}, "clarify": False},
         ))
         with patch.object(primary, "interpret_search", wraps=primary.interpret_search) as translate:
-            models.return_value = (FallbackSearch(primary, OfflineSearch()), None)
+            models.return_value = (FallbackSearch(primary, OfflineSearch()), None, None)
             assert turn(spoken) == [str(item)]
             assert translate.call_args.args[0] == spoken
 """,
@@ -268,5 +268,143 @@ assert "€20" in cheap.suggestion, cheap.suggestion
 # A genuine zero result is not an error.
 none = ask("kayak paddle")
 assert none.exact_listing_ids == () and none.alternatives == () and not none.clarification
+""",
+    )
+
+
+def test_conversational_requests_are_judged_by_the_local_model_within_filters():
+    run(
+        "-c",
+        """
+import django
+from datetime import timedelta
+from functools import partial
+from uuid import uuid4
+
+from django.core.management import call_command
+from django.utils import timezone
+
+django.setup()
+call_command("migrate", verbosity=0)
+
+from kapo.candidates import _anchored
+from kapo.conversations import refine
+from kapo.indexing import ListingSnapshot, reconcile
+from kapo.judging import judged_listings
+from kapo.models import SearchSession
+from kapo.providers.offline import OfflineSearch
+from kapo_support.adapters import Outcome, ProviderResult
+
+category, actor, now = uuid4(), uuid4(), timezone.now()
+rows = {}
+for title, price, days in (
+    ("Leather handbag", 90000, 30),
+    ("Red lipstick", 900, 2),
+    ("Lawn mower", 20000, 2),
+    ("Desk lamp", 1500, 2),
+    ("iPhone 16 Pro 256 GB", 70000, 2),
+):
+    pk = uuid4()
+    rows[title] = pk
+    reconcile([ListingSnapshot(
+        pk, 1, uuid4(), category, title=title, description="Good condition.",
+        price_cents=price, condition="used", geography="nitra", eligible=True,
+        created_at=now - timedelta(days=days),
+    )])
+
+
+class Judge:
+    model = "fake-judge"
+
+    def __init__(self, words, outcome=Outcome.SUCCEEDED, maybe=()):
+        self.words, self.outcome, self.maybe, self.calls = words, outcome, maybe, []
+
+    def judge_listings(self, request, listings):
+        self.calls.append((request, [text for _, text in listings]))
+        good = [code for code, text in listings if any(w in text for w in self.words)]
+        maybe = [code for code, text in listings if any(w in text for w in self.maybe)]
+        return ProviderResult(self.outcome, timezone.now(), value={"good": good, "maybe": maybe})
+
+
+def ask(judge, *messages):
+    session = SearchSession.objects.create(
+        owner_user_id=actor, locale="en", expires_at=now + timedelta(minutes=5)
+    )
+    for message in messages:
+        result = refine(
+            session.pk, user_id=actor, guest_hash=None, if_match=str(session.criteria_version),
+            message=message, model=OfflineSearch(), category_rules=lambda pk: {}, categories={},
+            judge=partial(judged_listings, judge),
+        )
+        session.refresh_from_db()
+    return result
+
+
+# A purpose without a product is searched, and the model's choice becomes the result.
+gift = Judge(["handbag", "lipstick"])
+result = ask(gift, "I want to buy a gift for my girlfriend")
+assert not result.clarification
+assert set(result.exact_listing_ids) == {rows["Leather handbag"], rows["Red lipstick"]}
+assert "girlfriend" in gift.calls[0][0]
+
+# The model only sees listings that pass the hard filters, so it cannot widen a budget.
+cheap = Judge(["handbag", "lipstick"])
+result = ask(cheap, "I want to buy a gift for my girlfriend under 50 euros")
+assert result.exact_listing_ids == (rows["Red lipstick"],), (result, cheap.calls)
+assert not any("handbag" in text for text in cheap.calls[0][1])
+
+# A filter-only follow-up reuses the judgment instead of asking the model again.
+recent = Judge(["handbag", "lipstick"])
+result = ask(recent, "something nice for my girlfriend's birthday", "only listings added this week")
+assert len(recent.calls) == 1, recent.calls
+assert result.exact_listing_ids == (rows["Red lipstick"],), (result, recent.calls)
+
+# Listings the model calls a possible fit are offered as similar, not as exact matches.
+hesitant = Judge([], maybe=["Lawn mower"])
+result = ask(hesitant, "a present for my dad who loves gardening on weekends")
+assert result.exact_listing_ids == () and result.similar_listing_ids == (rows["Lawn mower"],)
+
+# When the model is unavailable the indexed result stands and the turn still answers.
+down = Judge([], outcome=Outcome.FAILED)
+result = ask(down, "a lamp for reading at my desk in the evening")
+assert down.calls and rows["Desk lamp"] in result.exact_listing_ids
+
+# A model name needs an exact match: another variant the model accepts is similar.
+variant = Judge(["iPhone"])
+result = ask(variant, "iphone 16 pro max")
+assert variant.calls, result
+assert result.exact_listing_ids == (), result
+assert result.similar_listing_ids == (rows["iPhone 16 Pro 256 GB"],), result
+
+# A short product query that the index settles is not sent to the model.
+direct = Judge(["lamp"])
+assert ask(direct, "desk lamp").exact_listing_ids == (rows["Desk lamp"],)
+assert direct.calls == []
+
+# Numbers next to a product word name a model; numbers in context do not.
+title = ["iphone", "16", "pro"]
+assert _anchored(["chcem", "iphone", "15", "pro", "max"], 2, title)
+assert not _anchored(["zahrat", "gta", "6", "nemam", "konzolu"], 2, ["playstation", "5"])
+assert _anchored(["iphone", "15"], 1, ["dell", "pro", "14"])
+""",
+    )
+
+
+def test_item_questions_search_and_site_questions_reach_the_assistant():
+    run(
+        "-c",
+        """
+import django
+
+django.setup()
+from kapo.site_assistant import wants_answer
+
+# The assistant cannot see the catalog: a question about an item is a search.
+for question in ("Prečo si kúpiť rúž", "Why buy lipstick?", "What is good for a cyclist?"):
+    assert not wants_answer(question), question
+for question in ("Ako predať bicykel?", "Why is my listing under review?", "Help me"):
+    assert wants_answer(question), question
+assert wants_answer("Describe this photo.", photo_context=True)
+assert not wants_answer("Where can I find something similar to this photo?", photo_context=True)
 """,
     )

@@ -10,6 +10,7 @@ from .candidates import rank
 from .indexing import normalize_filter
 from .lexical import SearchIntent
 from .models import ListingProjection, SearchCriteria
+from .models.search import SearchSort
 
 
 def hard_filtered(criteria: SearchCriteria, *, previews=False):
@@ -96,6 +97,16 @@ def exact_listings(criteria: SearchCriteria, **options):
     ranked = ranked_listings(criteria, **options)
     rows = hard_filtered(criteria, previews=options.get("previews", False))
     return _ordered(rows, [pk for pk, _, unmet in ranked if not unmet])
+
+
+def listings_in_order(criteria, ids, *, listing_ids=None, limit):
+    """Chosen listings that still pass every hard filter, in the given order."""
+    rows = hard_filtered(criteria)
+    if listing_ids is not None:
+        rows = rows.filter(pk__in=listing_ids)
+    if criteria.sort == SearchSort.NEWEST:
+        return list(rows.filter(pk__in=ids).order_by("-created_at", "listing_id")[:limit])
+    return list(_ordered(rows, list(ids))[:limit])
 
 
 def conversational_listings(criteria, *, limit, **options):

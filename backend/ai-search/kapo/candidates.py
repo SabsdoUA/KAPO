@@ -25,6 +25,7 @@ from .lexical import (
     INCLUSION,
     MODEL_SUFFIXES,
     NEGATION,
+    Detail,
     evidence,
     is_identifier,
     same_word,
@@ -45,6 +46,14 @@ DENSE_FLOOR = 0.45
 DENSE_MARGIN = 0.08
 DENSE_BAND = 0.06
 DENSE_STRONG = 0.62
+# Longer requests describe a need in the buyer's own words. Their similarity scores are
+# lower and closer together, so a dense hit is accepted when the best match stands out
+# from the scope (z-score) and stays near it. Calibrated on 68 labelled live queries.
+CONVERSATIONAL = 4
+LONG_QUERY = 5
+LONG_FLOOR = 0.42
+LONG_Z = 2.0
+LONG_BAND = 0.025
 SUFFIXES = MODEL_SUFFIXES
 
 
@@ -166,7 +175,11 @@ def _evaluate(row, terms, family, details, similarity, *, single_listing=False):
     description = tail + row.lexical_description.split()
     incidental_title = bool(INCIDENTAL.search(folded(row.title)))
     specs = _specs(terms)
-    identifiers = [term for term in terms if is_identifier(term) and term not in specs]
+    identifiers = [
+        term
+        for index, term in enumerate(terms)
+        if is_identifier(term) and term not in specs and _anchored(terms, index, title)
+    ]
     suffixes = [term for term in terms if term in SUFFIXES] if identifiers else []
     required_ids = identifiers + suffixes + sorted(specs)
     title_hits = description_hits = 0
@@ -192,9 +205,14 @@ def _evaluate(row, terms, family, details, similarity, *, single_listing=False):
         lexical = True
     else:
         lexical = title_hits >= 1 and (title_hits + description_hits) >= max(1, round(0.6 * count))
+        if not lexical and len(terms) >= LONG_QUERY and not incidental_title:
+            # A described need is mostly context, so ask instead whether the buyer named
+            # this item: most of its title words appear in the request.
+            lexical = title_hits >= 2 and title_hits * 2 >= len(set(head))
         if not lexical and not incidental_title:
             lexical = _described(row.description, terms, family)
-    dense = similarity is not None and similarity >= DENSE_FLOOR
+    floor = LONG_FLOOR if len(terms) >= LONG_QUERY else DENSE_FLOOR
+    dense = similarity is not None and similarity >= floor
     if not (lexical or dense or single_listing and coverage == 1):
         return None
     variant = 0
@@ -225,6 +243,21 @@ def _evaluate(row, terms, family, details, similarity, *, single_listing=False):
         + 0.2 * preferred
     )
     return (tier, round(relevance, 6), int(row.lexical_title.startswith(" ".join(terms)))), unmet
+
+
+def _anchored(terms, index, title):
+    """A model code ("ps5", "r18") always names a product. A bare number does only next to a
+    word this listing's title uses ("iphone 15", "dell 14"); otherwise it is context, such as
+    "GTA 6", "12 rokov" or "size 38", and must not exclude the listing. In a short query
+    every number is treated as part of the product name."""
+    term = terms[index]
+    if not term.isdigit() or len(terms) < CONVERSATIONAL:
+        return True
+    neighbours = terms[max(0, index - 1) : index] + terms[index + 1 : index + 2]
+    return any(
+        not is_identifier(word) and any(same_word(word, part) for part in title)
+        for word in neighbours
+    )
 
 
 ADD_ON = re.compile(r"^\s*(?:includes?|including|comes with|with|pridavam|vratane)\b")
@@ -286,12 +319,22 @@ def _contradicts(row, detail):
     return evidence(row, opposite)
 
 
-def _dense_policy(ranked, similarities):
+def _dense_policy(ranked, similarities, *, long_query=False):
     """Keep dense-only hits that are distinctive for this query within this scope."""
     lexical = [item for item in ranked if item.score[0] == 2]
     dense = [item for item in ranked if item.score[0] == 1]
     if not dense:
         return ranked
+    if long_query and len(similarities) >= 3:
+        values = list(similarities.values())
+        best = max(values)
+        middle = sorted(values)[len(values) // 2]
+        mean = sum(values) / len(values)
+        spread = (sum((value - mean) ** 2 for value in values) / len(values)) ** 0.5
+        if spread == 0 or (best - middle) / spread < LONG_Z:
+            return lexical
+        threshold = max(LONG_FLOOR, best - LONG_BAND)
+        return lexical + [item for item in dense if item.similarity >= threshold]
     if lexical:
         known = [item.similarity for item in lexical if item.similarity is not None]
         threshold = max(DENSE_STRONG, min(known) if known else DENSE_STRONG)
@@ -308,6 +351,11 @@ def rank(rows, intent, *, sort=SearchSort.RELEVANCE, vector=None, model_version=
     terms, family = _terms(intent)
     newest = sort == SearchSort.NEWEST
     details = intent.details
+    long_query = len(terms) >= LONG_QUERY
+    if long_query:
+        # In a described need, extra wording ("for a family with a dog") ranks listings
+        # instead of excluding the ones that do not repeat it.
+        details = tuple(Detail(d.words, False, d.positive) for d in details)
     if single:
         candidates = list(rows[:1])
         similarities = {}
@@ -336,7 +384,7 @@ def rank(rows, intent, *, sort=SearchSort.RELEVANCE, vector=None, model_version=
             ranked.append(
                 Ranked(row.pk, row.source_version, score, tuple(unmet), similarities.get(row.pk))
             )
-    ranked = _dense_policy(ranked, similarities)
+    ranked = _dense_policy(ranked, similarities, long_query=long_query)
     ranked.sort(key=lambda item: (item.score, -item.pk.int), reverse=True)
     if newest:
         created = {row.pk: row.created_at for row in candidates}

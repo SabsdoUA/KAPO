@@ -3,7 +3,7 @@
 from uuid import UUID
 
 from django.conf import settings
-from django.db.models import Exists, OuterRef, Q, Subquery, Value
+from django.db.models import Exists, OuterRef, Q, Subquery, TextField, Value
 from django.db.models.functions import Coalesce, NullIf
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
@@ -46,7 +46,11 @@ def _list(request, owner):
             )
         )
     rows = rows.annotate(
-        title=Coalesce(NullIf("history_title", Value("")), Subquery(turns.values("message")[:1]))
+        title=Coalesce(
+            NullIf("history_title", Value("")),
+            Subquery(turns.values("message")[:1]),
+            output_field=TextField(),
+        )
     )
     items, cursor = _page(request, rows, f"history:{owner}:{term}", 30)
     return JsonResponse(

@@ -20,6 +20,17 @@ CATALOG_REQUEST = re.compile(
     r"^(?:(?:can|could) you |(?:please|prosim|будь ласка) )?"
     r"(?:find|search for|show me|najdi|vyhladaj|знаиди|пошукаи|покажи)\b"
 )
+# Words of a question about using the site, matched on folded text (no diacritics).
+SITE_TOPIC = re.compile(
+    r"\b(?:kapo|sell\w*|listing\w*|account\w*|profile|sign(?:ed)? ?in|log ?in|register\w*|"
+    r"password|favou?rite\w*|saved|review\w*|moderat\w*|rules?|prohibit\w*|allowed|"
+    r"forbidden|photos?|upload\w*|payment\w*|pay|deliver\w*|messag\w*|site|website|app|"
+    r"predat\w*|predav\w*|inzerat\w*|uct\w*|ucet|profil\w*|prihlas\w*|registr\w*|hesl\w*|"
+    r"oblub\w*|ulozen\w*|kontrol\w*|pravidl\w*|zakazan\w*|povolen\w*|fotk\w*|foto\w*|"
+    r"platb\w*|zaplat\w*|doruc\w*|sprav\w*|strank\w*|aplikaci\w*|"
+    r"прода\w*|оголошен\w*|акаунт\w*|профіл\w*|пароль|обран\w*|перевірк\w*|правил\w*|"
+    r"заборон\w*|фото\w*|оплат\w*|доставк\w*|повідомлен\w*|сайт\w*)\b"
+)
 SELL_QUESTION = re.compile(
     r"(?:how (?:do i|can i|to) sell(?: (?:an item|something))?(?: on kapo)?"
     r"|ako (?:mam |mozem )?predat(?: (?:predmet|nieco))?(?: na kapo)?"
@@ -53,7 +64,12 @@ def wants_answer(message, *, photo_context=False):
     if photo_context and PHOTO_LOOKUP_PREFIX.match(message.lstrip()):
         return False
     text = folded(message).lstrip()
-    return bool(QUESTION.match(text) and not CATALOG_REQUEST.match(text))
+    if not QUESTION.match(text) or CATALOG_REQUEST.match(text):
+        return False
+    # The assistant cannot see the catalog, so a question about an item ("why buy a
+    # lipstick", "what is good for a cyclist") is a search; it answers questions about the
+    # photo in the conversation, about using KAPO, or a bare "help".
+    return photo_context or bool(SITE_TOPIC.search(text)) or len(text.split()) <= 2
 
 
 def direct_answer(message):

@@ -9,7 +9,16 @@ from kapo_support.adapters import Outcome, ProviderResult
 
 from ..multilingual import PRODUCTS, offline_query
 
-MONEY = r"(?:€\s*)?(\d{1,9}(?:[.,]\d{1,2})?)(?!\d|[.,]\d)\s*(?:€|eur\b|euros?\b|євро\b)?"
+# A number followed by a unit is a quantity ("aspoň 50 koní", "do 10 cm"), not a price.
+QUANTITY_UNIT = (
+    r"(?:cm|mm|m|km|kg|g|l|ml|gb|tb|mb|mp|kw|w|hz|hp|ps|kon\w*|palc\w*|inch\w*|\"|"
+    r"rok\w*|rocn\w*|years?|yrs?|mesiac\w*|months?|tyzd\w*|weeks?|dn\w*|days?|hod\w*|"
+    r"hours?|min\w*|ks|kus\w*|pcs|pieces?|%|osob\w*|people|person\w*|deti|kids|x)(?!\w)"
+)
+MONEY = (
+    r"(?:€\s*)?(\d{1,9}(?:[.,]\d{1,2})?)(?!\d|[.,]\d)(?!\s*" + QUANTITY_UNIT + r")"
+    r"\s*(?:€|eur\b|euros?\b|євро\b)?"
+)
 BUDGETS = (
     (
         "price_max_cents",
@@ -323,12 +332,20 @@ class OfflineSearch:
             text = re.sub(r"\b(?:sort for me|for you|zorad pre mna)\b", " ", text)
 
         conditions = []
+        # In a long, conversational message a bare "new" usually describes something
+        # else ("the new Spider-Man game"); only an explicit condition becomes a filter.
+        chatty = len(text.split()) >= 8
+        bare_new = r"new(?! balance\b)|novy|nova|nove|novu"
+        explicit_new = (
+            r"brand new|(?:in )?new condition|unused|unopened|v novom stave|"
+            r"nepouzit\w*|nerozbalen\w*|uplne nov[yaeu]"
+        )
         for value, words in (
             (
                 "used",
-                r"used|second[- ]hand|z druhej ruky|pouzit[yaeu]|jazden[yaeu]",
+                r"used(?! to\b)|second[- ]hand|z druhej ruky|pouzit[yaeu]|jazden[yaeu]",
             ),
-            ("new", r"new(?! balance\b)|novy|nova|nove|novu"),
+            ("new", explicit_new if chatty else f"{explicit_new}|{bare_new}"),
         ):
             pattern = rf"\b(?:{words})\b"
             if re.search(pattern, text):
@@ -393,7 +410,11 @@ class OfflineSearch:
             matches = [pattern for pattern in patterns if re.search(pattern, text)]
             if matches:
                 hits.append((category_id, matches))
-        if len(hits) == 1:
+        # In a conversational message a category word is usually context ("a dog for my
+        # kids", "practise at home"), not a request to browse that category only; it stays
+        # in the query for retrieval instead of becoming a hard filter.
+        explicit_category = re.search(r"\b(?:categor\w*|kategori\w*|категорі\w*)\b", text)
+        if len(hits) == 1 and (not chatty or explicit_category):
             patch["category"], matches = hits[0]
             for pattern in matches:
                 text = re.sub(pattern, " ", text)
@@ -413,6 +434,7 @@ class OfflineSearch:
 
         # An explicit item example is usually more useful for retrieval than
         # the preceding goal. Structured filters have already been extracted.
+        text_all = COMPARISON_WORD.sub(" ", text)
         parts = EXAMPLE_PHRASE.split(SHOPPING_CONTEXT.sub(" ", text), maxsplit=1)
         text = STOP.sub(" ", COMPARISON_WORD.sub(" ", parts[-1]))
         if len(parts) == 2 and not re.search(r"\w", text):
@@ -426,6 +448,12 @@ class OfflineSearch:
         if len(product_words) == 1 and product_words <= PRODUCTS.keys():
             query = next(iter(product_words))
         prior_query = prior_criteria.get("prior_query", "")
+        if not query and "category" not in patch and not same_item and not prior_query:
+            # A request that names a purpose or a recipient but no product ("a gift for my
+            # girlfriend") is still a search: keep the buyer's words for retrieval.
+            query = " ".join(
+                spelling.get(word, word) for word in re.findall(r"[\w-]+", STOP.sub(" ", text_all))
+            )
         if same_item or (not query and "category" not in patch):
             query = prior_query
         previous_category = prior_criteria.get("category")

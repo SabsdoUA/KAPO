@@ -101,7 +101,9 @@ def judge(case, turn):
     expected = case.get("expect", [])
     top = titles[:10]
     hits = sum(any(e.casefold() in t.casefold() for t in top) for e in expected)
-    unexpected = [t for t in top if not any(e.casefold() in t.casefold() for e in expected)]
+    # "allow" lists acceptable extra results that do not count against precision.
+    accepted = expected + case.get("allow", [])
+    unexpected = [t for t in top if not any(e.casefold() in t.casefold() for e in accepted)]
     violations = []
     for row in body.get("exact_matches", []):
         price = row.get("price", {}).get("amount_cents")

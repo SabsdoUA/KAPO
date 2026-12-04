@@ -14,6 +14,7 @@ from kapo_support.http import ApiProblem, require_version
 from kapo_support.listing_content import matches_category_attribute
 
 from .indexing import search_facets
+from .judging import Judgment, needs_judgment, settled_by_index
 from .lexical import MODEL_SUFFIXES, SearchIntent, extract_details, extract_turn_parts
 from .lexical import tokens as _tokens
 from .models import ListingProjection, SearchCriteria, SearchSession, SearchTurn
@@ -28,7 +29,13 @@ from .providers.offline import (
     quick_search,
 )
 from .refinement import refinement_hint
-from .search import conversational_listings, hard_filtered, near_matches
+from .search import (
+    conversational_listings,
+    exact_listings,
+    hard_filtered,
+    listings_in_order,
+    near_matches,
+)
 from .search_schema import CRITERIA_FIELDS, TEXT_FILTERS
 from .visual_search import PHOTO_LOOKUP_PREFIX, PHOTO_REFERENCES, visual_matches, visual_query
 
@@ -71,6 +78,8 @@ class TurnResult:
     answer: str = ""
     suggestion: str = ""
     exact_versions: dict[UUID, int] | None = None
+    # Listings the local model judged a possible but not a clear fit, shown as similar.
+    similar_listing_ids: tuple[UUID, ...] = ()
 
 
 def save_answer(session_id, *, user_id, guest_hash, if_match, message, answer, validate_results):
@@ -390,6 +399,7 @@ def refine(
     confirm_matches=None,
     personalize=None,
     visual_facts=None,
+    judge=None,
 ) -> TurnResult:
     session = _owned_session(session_id, user_id, guest_hash)
     require_version(if_match, session.criteria_version)
@@ -521,7 +531,36 @@ def refine(
         # One bounded query embedding gives cross-language and descriptive recall. It is
         # computed before the session lock and is optional: lexical retrieval still runs.
         product_text = " ".join(SearchIntent.parse(query).product) if query.strip() else ""
-        vector = embed(query) if embed and product_text else None
+        # The buyer's own sentence keeps context (who it is for, what it is used for) that
+        # the extracted product words lose; a filter-only follow-up reuses the query.
+        own_words = bool(intent.strip()) and set(_tokens(query)) <= set(_tokens(intent))
+        vector = embed(intent if own_words else query) if embed and product_text else None
+    judged = None
+    if judge is not None and catalog_search and not visual and query.strip():
+        if query == prior_query and session.context.get("judged_query") == query:
+            # A follow-up that only changes filters keeps the model's earlier choice; the
+            # new hard filters are applied to it below.
+            judged = Judgment(
+                tuple(UUID(pk) for pk in session.context.get("judged_ids", [])),
+                tuple(UUID(pk) for pk in session.context.get("judged_similar", [])),
+            )
+        else:
+            options = {"text": query, "vector": vector, "model_version": model_version}
+            indexed = list(
+                exact_listings(updated, **options, listing_ids=inventory_ids).values_list(
+                    "pk", flat=True
+                )[:24]
+            )
+            if needs_judgment(query, indexed):
+                request = intent if own_words else f"{query}. {intent}"
+                judged = judge(updated, request=request, **options, listing_ids=inventory_ids)
+                if judged is not None and settled_by_index(query):
+                    # A model name is matched exactly by the index; another model or
+                    # variant the model judged a fit is offered as similar instead.
+                    judged = Judgment(
+                        tuple(pk for pk in judged.good if pk in indexed),
+                        tuple(pk for pk in judged.good if pk not in indexed) + judged.maybe,
+                    )
     with transaction.atomic():
         session = _owned_session(session_id, user_id, guest_hash, lock=True)
         require_version(if_match, session.criteria_version)
@@ -561,19 +600,35 @@ def refine(
         else:
 
             def retrieve():
-                matches = conversational_listings(
-                    updated,
-                    **retrieval,
-                    listing_ids=inventory_ids,
-                    preferred_ids=preferred_ids,
-                    limit=48 if confirm_matches is not None else 24,
-                )
+                limit = 48 if confirm_matches is not None else 24
+                if judged is not None:
+                    matches = listings_in_order(
+                        updated, judged.good, listing_ids=inventory_ids, limit=limit
+                    )
+                else:
+                    matches = conversational_listings(
+                        updated,
+                        **retrieval,
+                        listing_ids=inventory_ids,
+                        preferred_ids=preferred_ids,
+                        limit=limit,
+                    )
                 if confirm_matches is not None:
                     return confirm_matches(matches, previews=False, limit=24)
                 return matches
 
             matches = retrieve()
             ids = tuple(row.pk for row in matches)
+            similar = (
+                listings_in_order(
+                    updated,
+                    [pk for pk in judged.maybe if pk not in ids],
+                    listing_ids=inventory_ids,
+                    limit=12,
+                )
+                if judged is not None
+                else []
+            )
             alternatives = (
                 tuple(near_matches(updated, **retrieval, listing_ids=inventory_ids))
                 if not ids and catalog_search
@@ -609,7 +664,10 @@ def refine(
             preview_alternatives=preview_alternatives,
             visual_search=bool(visual),
             suggestion=suggestion,
-            exact_versions=None if visual else {row.pk: row.source_version for row in matches},
+            exact_versions=None
+            if visual
+            else {row.pk: row.source_version for row in (*matches, *similar)},
+            similar_listing_ids=tuple(row.pk for row in similar),
         )
         result = replace(
             result, history_turn=_save_turn(session, history_message, result, validate_results)
@@ -627,6 +685,9 @@ def refine(
             "alternatives": [(str(pk), names) for pk, names in alternatives],
             "preview_alternatives": [(str(pk), names) for pk, names in preview_alternatives],
             "visual_facts": visual,
+            "judged_query": query if judged is not None else "",
+            "judged_ids": list(map(str, judged.good if judged else ())),
+            "judged_similar": list(map(str, judged.maybe if judged else ())),
         }
         session.save(update_fields=["criteria_version", "active_listing_id", "context"])
     return result
