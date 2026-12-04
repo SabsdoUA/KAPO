@@ -15,6 +15,7 @@ from .drafts import get_draft, publication_errors
 from .media import derivative_key, original_key
 from .models import (
     Draft,
+    DraftUpload,
     DraftUploadState,
     ImageState,
     InventoryState,
@@ -82,8 +83,13 @@ def _confirmation(draft, snapshot):
     )
 
 
-def confirmation_hash(draft: Draft) -> str:
-    return _confirmation(draft, _snapshot(draft, _validated_photos(draft)))
+def confirmation_hash(draft: Draft, *, uploads: list[DraftUpload] | None = None) -> str:
+    photos = (
+        _validated_photos(draft)
+        if uploads is None
+        else [photo for photo in uploads if photo.state == DraftUploadState.VALIDATED]
+    )
+    return _confirmation(draft, _snapshot(draft, photos))
 
 
 def _listing(listing_id, *, owner=None):

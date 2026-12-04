@@ -35,7 +35,7 @@ try {
         Run $python @('-m','pip_audit','-r','infrastructure/docker/requirements.lock','--require-hashes')
         Push-Location frontend
         try {
-            foreach ($step in @('api:check','lint','format:check','typecheck','test','build')) { Run $npm @('run',$step) }
+            foreach ($step in @('api:check','lint','format:check','typecheck','test','check:bundle')) { Run $npm @('run',$step) }
             Run $npm @('audit','--audit-level=moderate')
         } finally { Pop-Location }
     } elseif ($Suite -in @('unit','contract','integration','recovery')) {

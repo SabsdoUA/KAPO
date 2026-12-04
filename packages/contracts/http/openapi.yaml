@@ -2176,6 +2176,80 @@
         }
       }
     },
+    "/listing-drafts/{id}/images/{image_id}": {
+      "delete": {
+        "operationId": "removeDraftPhoto",
+        "x-actor": "Owner",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "name": "image_id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Draft"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/listing-drafts/{id}/images/{image_id}/complete": {
       "post": {
         "operationId": "completeDraftUpload",
@@ -2835,6 +2909,24 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
+        }
+      }
+    },
+    "/search/models": {
+      "get": {
+        "operationId": "getSearchModels",
+        "security": [{"session": []}],
+        "responses": {
+          "200": {
+            "description": "Configured search models",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/SearchModels"}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Error401"},
+          "503": {"$ref": "#/components/responses/Error503"}
         }
       }
     },
@@ -8983,6 +9075,16 @@
           "updated_at"
         ]
       },
+      "SearchModels": {
+        "type": "object",
+        "properties": {
+          "assistant": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "catalog": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "vision": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        },
+        "required": ["assistant", "catalog", "vision"],
+        "additionalProperties": false
+      },
       "SearchHistoryPage": {
         "type": "object",
         "properties": {
@@ -9031,6 +9133,16 @@
               "preview_count": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "suggestion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 180
+              },
+              "answer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1600
               },
               "clarification": {
                 "type": "string"
@@ -9134,6 +9246,16 @@
             "items": {
               "$ref": "#/components/schemas/Alternative"
             }
+          },
+          "suggestion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1600
           },
           "clarification": {
             "type": "string",

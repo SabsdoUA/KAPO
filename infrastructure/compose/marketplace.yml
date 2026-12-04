@@ -11,10 +11,13 @@ services:
       dockerfile: infrastructure/docker/backend.Dockerfile
       args: { SERVICE: marketplace }
     profiles: [full]
+    restart: unless-stopped
+    networks: [default, catalog-cache]
     environment:
       APP_ENV: local
       PROVIDER_MODE: ${PROVIDER_MODE:-fake}
       DJANGO_SETTINGS_MODULE: kapo.settings
+      REDIS_URL: ${REDIS_URL-redis://redis:6379/0}
       MARKETPLACE_DATABASE_URL: ${MARKETPLACE_DATABASE_URL:?Missing owner database}
       MARKETPLACE_SERVICE_SECRET: ${MARKETPLACE_SERVICE_SECRET:?Missing service secret}
       IDENTITY_MARKETPLACE_REPUTATION_KEY: ${IDENTITY_MARKETPLACE_REPUTATION_KEY:-}

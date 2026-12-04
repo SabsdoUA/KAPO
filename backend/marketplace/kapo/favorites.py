@@ -4,7 +4,6 @@ from django.http import HttpResponse, JsonResponse
 
 from . import supply_catalog
 from .api.listings import seller_api
-from .catalog_response import error, summary
 from .models import DemoListing, Favorite
 
 
@@ -37,17 +36,19 @@ def favorites(request, owner, listing_id=None):
             if "cursor" in request.GET:
                 rows = rows.filter(pk__lt=signing.loads(request.GET["cursor"], salt=salt))
         except (ValueError, signing.BadSignature):
-            return error("INVALID_PAGE", 400)
+            return supply_catalog.catalog_error("INVALID_PAGE", 400)
         batch = list(rows.order_by("-pk")[: limit + 1])
         ids = [row.listing_id for row in batch[:limit]]
-        visible = listings.in_bulk(ids)
         published = approved.in_bulk(ids) if approved is not None else {}
+        visible = listings.in_bulk(
+            [identifier for identifier in ids if identifier not in published]
+        )
         return JsonResponse(
             {
                 "items": [
                     entry(row, published[row.listing_id], supply_catalog.summary)
                     if row.listing_id in published
-                    else entry(row, visible.get(row.listing_id), summary)
+                    else entry(row, visible.get(row.listing_id), supply_catalog.demo_summary)
                     for row in batch[:limit]
                 ],
                 "next_cursor": signing.dumps(batch[limit - 1].pk, salt=salt)
@@ -60,11 +61,11 @@ def favorites(request, owner, listing_id=None):
         return HttpResponse(status=204)
     if listing_id is not None and request.method == "PUT":
         listing = approved.filter(pk=listing_id).first() if approved is not None else None
-        render = supply_catalog.summary if listing is not None else summary
+        render = supply_catalog.summary if listing is not None else supply_catalog.demo_summary
         if listing is None:
             listing = listings.filter(pk=listing_id).first()
         if listing is None:
-            return error("NOT_FOUND", 404)
+            return supply_catalog.catalog_error("NOT_FOUND", 404)
         row, _ = rows.get_or_create(user_id=owner, listing_id=listing_id)
         return JsonResponse(entry(row, listing, render))
     return HttpResponse(status=405)

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Lang } from './HomeChrome';
 import { Icon } from './HomeChrome';
 import type { Strings } from './messages';
@@ -7,20 +8,66 @@ export const price = (cents: number, lang: Lang) =>
     currency: 'EUR',
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
   }).format(cents / 100);
-export function Failure({ t, retry }: { t: Strings; retry: () => void }) {
+export function Failure({
+  t,
+  retry,
+  message = t.fail,
+}: {
+  t: Strings;
+  retry: () => void;
+  message?: string;
+}) {
   return (
     <p role="alert">
-      {t.fail} <button onClick={retry}>{t.retry}</button>
+      {message}{' '}
+      <button type="button" onClick={retry}>
+        {t.retry}
+      </button>
     </p>
   );
 }
 export type PageProps = {
   t: Strings;
   lang: Lang;
+  accountId?: string | undefined;
   favoritesLoading?: boolean;
   saved: ReadonlySet<string>;
   toggle: (id: string) => void;
 };
+export function ListingPhoto({
+  src,
+  alt,
+  lang,
+  cover,
+  lazy,
+}: {
+  src: string | undefined;
+  alt: string;
+  lang: Lang;
+  cover?: boolean;
+  lazy?: boolean;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string>();
+  return src && failedSrc !== src ? (
+    <img
+      src={src}
+      alt={alt}
+      loading={lazy ? 'lazy' : undefined}
+      data-cover={cover}
+      onError={() => setFailedSrc(src)}
+    />
+  ) : (
+    <div className="listing-photo-placeholder">
+      {lang === 'sk'
+        ? src
+          ? 'Fotku sa nepodarilo načítať'
+          : 'Bez fotografie'
+        : src
+          ? 'Photo could not be loaded'
+          : 'No photo available'}
+    </div>
+  );
+}
 export function Bookmark({
   id,
   t,

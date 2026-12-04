@@ -50,6 +50,116 @@
     }
   },
   {
+    "model": "kapo.democategory",
+    "pk": "ec718533-0f17-5ddc-8af1-8e50303b7359",
+    "fields": {
+      "labels": {
+        "sk": "Auto, moto a doprava",
+        "en": "Cars, motorbikes & transport"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "4c45f09a-bae4-5319-b9a1-08b9b25a3629",
+    "fields": {
+      "labels": {
+        "sk": "Detský tovar",
+        "en": "Kids"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "5221347a-2f13-53a4-b244-33e7d6f05c8b",
+    "fields": {
+      "labels": {
+        "sk": "Stavba a rekonštrukcia",
+        "en": "Building & renovation"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "1a3a67bf-9b8b-5fba-a5e0-42d82eeb7b6c",
+    "fields": {
+      "labels": {
+        "sk": "Krása a zdravie",
+        "en": "Beauty & health"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "03b99c21-e6b9-5d36-b7dc-b5e953c12b2d",
+    "fields": {
+      "labels": {
+        "sk": "Hry a zábava",
+        "en": "Games & entertainment"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "f971b9b6-4acd-520c-9711-e54d31ba144c",
+    "fields": {
+      "labels": {
+        "sk": "Hobby a zberateľstvo",
+        "en": "Hobbies & collecting"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "07a10bf1-716e-5129-b075-b097c5f7bafa",
+    "fields": {
+      "labels": {
+        "sk": "Chovateľské potreby",
+        "en": "Pet supplies"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "36933578-c902-5316-a56b-5c0b1afac673",
+    "fields": {
+      "labels": {
+        "sk": "Darujem zadarmo",
+        "en": "Free to give away"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "f2298546-67fe-5fe8-9399-606561af198c",
+    "fields": {
+      "labels": {
+        "sk": "Vstupenky a podujatia",
+        "en": "Tickets & events"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "83b1c077-0899-558d-a585-2bc2d5ca6d85",
+    "fields": {
+      "labels": {
+        "sk": "Potraviny a nápoje",
+        "en": "Food & drinks"
+      }
+    }
+  },
+  {
+    "model": "kapo.democategory",
+    "pk": "7ddb56ed-71c5-5f7d-8448-d37977e9e1e0",
+    "fields": {
+      "labels": {
+        "sk": "Kancelárske a školské potreby",
+        "en": "Office & school supplies"
+      }
+    }
+  },
+  {
     "model": "kapo.demolisting",
     "pk": "6a6801b2-896d-5767-9c89-5880366ae890",
     "fields": {

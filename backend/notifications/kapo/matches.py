@@ -98,11 +98,21 @@ def saved_matches(publish):
 
 def delivery_context(notice):
     try:
-        current = _eligible(
+        eligible = _eligible(
             notice.user_id, notice.subject_ref, notice.savedmatchorigin.listing_version
         )
+        if not eligible:
+            return None
+        recipient = _recipient(notice.user_id).get("recipient")
     except ApiProblem as error:
-        raise ContextUnavailable("Could not recheck saved-search match eligibility.") from error
-    if not current:
+        raise ContextUnavailable("Could not recheck saved-search email eligibility.") from error
+    if (
+        not recipient
+        or not EmailDelivery.objects.filter(notification=notice, recipient=recipient).exists()
+    ):
+        return None
+    if not NotificationPreferences.objects.filter(
+        user_id=notice.user_id, saved_search_email_enabled=True
+    ).exists():
         return None
     return {"link": f"{settings.KAPO_PUBLIC_ORIGIN}/listings/{notice.subject_ref}"}

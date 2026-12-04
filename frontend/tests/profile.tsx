@@ -15,38 +15,45 @@ const account = {
   avatar_url: null,
 };
 const noop = () => {};
-function menu(user: Account | null, avatar: string | null = null) {
+function menu(user: Account | null) {
   return renderToStaticMarkup(
     <MemoryRouter>
       <Sidebar
-        account={user && { ...user, avatar_url: avatar }}
+        account={user}
         lang="en"
         light={false}
         setLang={noop}
         setLight={noop}
-        unavailable={noop}
+        createListing={noop}
       />
     </MemoryRouter>,
   );
 }
 const guest = menu(null);
-assert.match(
-  menu(sessionAccount({ email: 'legacy@example.test' })),
-  /<summary>.*legacy.*<\/summary>/,
+assert.equal(
+  sessionAccount({ email: 'legacy@example.test' })?.username,
+  'legacy',
 );
 assert.equal(sessionAccount({ email: null }), null);
 assert.match(guest, /href="\/sign-in"/);
-assert.doesNotMatch(guest, /<summary/);
+assert.match(
+  guest,
+  /<a[^>]*href="\/account\/settings"[^>]*><span class="nav-icon"[^>]*><\/span><span>Settings<\/span><\/a>/,
+);
+assert.match(
+  guest,
+  /<button type="button" disabled=""><span class="nav-icon"[^>]*><\/span><span>Auctions<\/span>/,
+);
+assert.doesNotMatch(guest, /<small>/);
+assert.doesNotMatch(guest, /Sign out/);
 const member = menu(account);
-assert.match(member, /<summary>.*market_seller.*<\/summary>/);
 assert.match(member, /href="\/profile"/);
 assert.match(member, /href="\/account\/settings"/);
-assert.match(member, /Sign out/);
-assert.doesNotMatch(member, /private@example.test|href="\/sign-in"/);
 assert.match(
-  menu(account, '/api/v1/me/profile/avatar?v=2'),
-  /src="\/api\/v1\/me\/profile\/avatar\?v=2"/,
+  member,
+  /<\/footer><div class="sidebar-account">.*class="profile-avatar".*<strong>market_seller<\/strong><button[^>]*aria-label="Sign out"[^>]*><svg/,
 );
+assert.doesNotMatch(member, /<summary|private@example.test|href="\/sign-in"/);
 assert.match(
   renderToStaticMarkup(
     <MemoryRouter>
@@ -56,7 +63,7 @@ assert.match(
   /Loading/,
 );
 console.log(
-  'Profile navigation, guest/member state, avatars and loading checks passed.',
+  'Profile navigation, guest/member state, sign-out and loading checks passed.',
 );
 
 const saved = {

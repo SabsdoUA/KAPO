@@ -12,6 +12,7 @@ PROBE = """
 import os
 from dataclasses import replace
 from datetime import timedelta
+from unittest.mock import patch
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import django
@@ -44,9 +45,11 @@ from kapo.models import (
     GuestUsage, ListingEmbedding, RecommendationSignal, SearchCriteria, SearchSession,
 )
 from kapo.models.usage import ModelBudget
+from kapo.providers.ollama import Ollama
 from kapo.recommendations import apply_consent_event, recommend, record_signal
 from kapo.search import exact_listings, near_matches
-from kapo.visual_search import visual_matches
+from kapo.site_assistant import wants_answer
+from kapo.visual_search import _observe, visual_matches
 
 
 def rejects(action, constraint):
@@ -226,6 +229,57 @@ with transaction.atomic():
     assert exact_photo == (model_match.listing_id,)
     assert similar_photo == ((similar_match.listing_id, []),)
 
+    class UnusedTextModel:
+        def interpret_search(self, *args):
+            raise AssertionError("A clear photo refinement called the text model")
+
+    photo_session = SearchSession.objects.create(
+        guest_session_hash=guest, locale="en", expires_at=future,
+    )
+    photo_request = dict(
+        user_id=None, guest_hash=guest, model=UnusedTextModel(),
+        category_rules=lambda _: {},
+        categories={str(visual_category): {"labels": {"en": "Bicycles", "sk": "Bicykle"}}},
+        inventory_ids=visual_scope,
+    )
+    photo_facts = {**observed, "category": str(visual_category)}
+    for question in (
+        "Where can I find something similar to this photo?",
+        "Де знайти щось схоже на це?",
+    ):
+        assert not wants_answer(question, photo_context=True)
+    assert wants_answer("Describe this photo.", photo_context=True)
+    first_photo_turn = refine(
+        photo_session.pk,
+        if_match="0",
+        message="Where can I find something similar to this photo, Trek up to €1?",
+        visual_facts=photo_facts,
+        **photo_request,
+    )
+    assert first_photo_turn.visual_search and first_photo_turn.query == "bicycle"
+    assert first_photo_turn.criteria.brand.lower() == "trek"
+    assert first_photo_turn.criteria.price_max_cents == 100
+    assert not first_photo_turn.exact_listing_ids and not first_photo_turn.alternatives
+    raised_budget = refine(
+        photo_session.pk, if_match=str(first_photo_turn.version),
+        message="up to €150", **photo_request,
+    )
+    assert raised_budget.visual_search and raised_budget.query == first_photo_turn.query
+    assert raised_budget.criteria.brand == first_photo_turn.criteria.brand
+    assert raised_budget.exact_listing_ids == (model_match.listing_id,)
+
+    with (
+        patch("kapo.providers.ollama.SLOTS") as slots,
+        patch("kapo.providers.ollama.HTTPConnection") as connect,
+    ):
+        client = Ollama("http://ollama:11434", "fixture-vision")
+        response = connect.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b'{"done_reason":"stop","message":{"content":"A bicycle"}}'
+        assert _observe(client, ["fixture-image"], "What is shown?", limit=36) == "A bicycle"
+        slots.acquire.assert_called_once_with(timeout=30)
+        slots.release.assert_called_once_with()
+
     event.update(aggregate_version=3, type="listing.revision_pending")
     assert index_event(event, lambda listing_id: replace(blue, source_version=3))
     assert ListingEmbedding.objects.filter(listing_id=blue.listing_id).exists()
@@ -241,8 +295,6 @@ with transaction.atomic():
     assert ranked() == []
 
     if os.environ.get("KAPO_TEST_OLLAMA") == "1":
-        from kapo.providers.ollama import Ollama
-
         provider = Ollama("http://ollama:11434", "bge-m3", timeout=30)
         semantic_category = uuid4()
         bicycle = ListingSnapshot(uuid4(), 1, uuid4(), semantic_category, title="Child's bicycle",

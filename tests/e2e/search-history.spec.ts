@@ -8,6 +8,61 @@ import {
 const origin = "http://localhost:8080";
 type Credentials = { role: string; email: string; password: string };
 
+test("keeps the history filter focused while clearing a search", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({ json: { username: "fixture", email: "fixture@kapo.invalid" } }),
+  );
+  await page.route("**/api/v1/favorites**", (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  );
+  const entry = {
+    id: "45ccda0e-8f52-40d9-8417-55edbb3c0bbb",
+    title: "Wooden desk",
+    updated_at: new Date().toISOString(),
+  };
+  let releaseReload = () => {};
+  const reload = new Promise<void>((resolve) => {
+    releaseReload = resolve;
+  });
+  let searched = false;
+  await page.route("**/api/v1/search/history**", async (route) => {
+    const hasQuery = Boolean(new URL(route.request().url()).searchParams.get("q"));
+    if (hasQuery) searched = true;
+    else if (searched) await reload;
+    await route.fulfill({
+      json: { items: hasQuery ? [] : [entry], next_cursor: null },
+    });
+  });
+
+  await page.goto("/saved-searches");
+  const row = page.getByRole("link", { name: /Wooden desk/ });
+  await expect(row).toBeVisible();
+  const menu = page.locator(".history-row summary");
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    const bounds = await menu.boundingBox();
+    expect(bounds?.width).toBeGreaterThanOrEqual(44);
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 390, height: 850 });
+  const filter = page.getByRole("searchbox", { name: "Search history…" });
+  await filter.fill("no match");
+  await expect(page.getByRole("heading", { name: "No results" })).toBeVisible();
+  try {
+    await page.getByRole("button", { name: "Clear filter" }).click();
+    await expect(filter).toBeFocused();
+    await expect(filter).toHaveValue("");
+  } finally {
+    releaseReload();
+  }
+  await expect(row).toBeVisible();
+  await expect(filter).toBeFocused();
+});
+
 async function authentication(page: Page, credentials?: Credentials) {
   return page.evaluate(async (user) => {
     const name = "__Host-kapo_csrf=";

@@ -1,5 +1,6 @@
 """Apply explicit monitor commands and evaluate new confirmed publications."""
 
+import json
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -152,6 +153,7 @@ def match_publication(event):
     ):
         return 0
     matches = {}
+    matches_by_snapshot = {}
     active = (
         SavedSearch.objects.select_for_update()
         .filter(
@@ -161,13 +163,16 @@ def match_publication(event):
         .order_by("pk")
     )
     for row in active.iterator(chunk_size=64):
-        criteria = _criteria(row.criteria_snapshot)
-        if not exact_listings(
-            criteria,
-            listing_ids=[listing_id],
-            text=row.criteria_snapshot.get("query", ""),
-            require_text=True,
-        ).exists():
+        snapshot = row.criteria_snapshot
+        snapshot_key = json.dumps(snapshot, sort_keys=True)
+        if snapshot_key not in matches_by_snapshot:
+            matches_by_snapshot[snapshot_key] = exact_listings(
+                _criteria(snapshot),
+                listing_ids=[listing_id],
+                text=snapshot.get("query", ""),
+                require_text=True,
+            ).exists()
+        if not matches_by_snapshot[snapshot_key]:
             continue
         candidate, created = MatchCandidate.objects.get_or_create(
             saved_search=row,

@@ -10,6 +10,8 @@ services:
         condition: service_healthy
       ai-search:
         condition: service_healthy
+      notifications-api:
+        condition: service_healthy
   identity:
     environment:
       IDENTITY_CALLER_KEYS: '{"gateway":"${IDENTITY_GATEWAY_KEY}","notifications":"${IDENTITY_NOTIFICATIONS_KEY}","marketplace":"${MARKETPLACE_IDENTITY_KEY:?Missing Marketplace Identity key}","moderation":"${MODERATION_IDENTITY_KEY:?Missing Moderation Identity key}","ai-search":"${AI_SEARCH_IDENTITY_KEY:?Missing AI Search Identity key}"}'
@@ -47,6 +49,7 @@ services:
       dockerfile: infrastructure/docker/backend.Dockerfile
       args: {SERVICE: moderation}
     profiles: [full]
+    restart: unless-stopped
     environment: &moderation_supply
       APP_ENV: local
       PROVIDER_MODE: fake
@@ -82,6 +85,7 @@ services:
       dockerfile: infrastructure/docker/backend.Dockerfile
       args: {SERVICE: ai-search}
     profiles: [full]
+    restart: unless-stopped
     environment: &ai_search_supply
       APP_ENV: local
       DJANGO_SETTINGS_MODULE: kapo.settings
@@ -96,6 +100,7 @@ services:
       AI_SEARCH_OLLAMA_URL: ${AI_SEARCH_OLLAMA_URL:-http://host.docker.internal:11434}
       KAPO_OLLAMA_KEEP_RESIDENT: ${KAPO_OLLAMA_KEEP_RESIDENT:-0}
       AI_SEARCH_OLLAMA_MODEL: ${AI_SEARCH_OLLAMA_MODEL:-}
+      AI_SEARCH_ASSISTANT_MODEL: ${AI_SEARCH_ASSISTANT_MODEL:-}
       AI_SEARCH_EMBEDDING_MODEL: ${AI_SEARCH_EMBEDDING_MODEL:-}
       AI_SEARCH_VISION_MODEL: ${AI_SEARCH_VISION_MODEL:-}
       AI_SEARCH_VISION_MODE: ${AI_SEARCH_VISION_MODE:-structured}
@@ -120,13 +125,22 @@ services:
       kafka:
         condition: service_healthy
     environment: *ai_search_supply
-  notifications-web:
+  notifications-api:
     image: kapo-local-notifications
     profiles: [full]
+    restart: unless-stopped
     command: [uvicorn, "kapo.asgi:application", --host, 0.0.0.0, --port, "8000", --no-access-log]
     depends_on:
-      notifications:
-        condition: service_started
+      postgres:
+        condition: service_healthy
+    networks:
+      default:
+        aliases: [notifications-web] # Service address used by the Gateway.
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     environment: &search_notifications
       APP_ENV: local
       DJANGO_SETTINGS_MODULE: kapo.settings

@@ -1,6 +1,13 @@
 import { useFavorites } from './api/favorites';
 import { Wishlist } from './Wishlist';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Link,
   matchPath,
@@ -12,9 +19,8 @@ import {
 import { Assistant, Sidebar, type Lang } from './HomeChrome';
 import { AuthPage, authPaths } from './AuthPage';
 import { ProfilePage, sessionAccount, type Account } from './ProfilePage';
-import { SellPage } from './SellPage';
+import { DeferredRoute } from './DeferredRoute';
 import { startNewListing } from './newListingShortcut';
-import { ReviewQueue } from '../features/moderation/ReviewQueue';
 import { Catalog } from './CatalogPage';
 import { Categories } from './CategoriesPage';
 import { Detail } from './ListingDetailPage';
@@ -37,6 +43,15 @@ import {
 } from '../features/searches/MySearchesPage';
 import '../styles/tokens.css';
 import './alpha.css';
+
+const SellPage = lazy(() =>
+  import('./SellPage').then(({ SellPage }) => ({ default: SellPage })),
+);
+const ReviewQueue = lazy(() =>
+  import('../features/moderation/ReviewQueue').then(({ ReviewQueue }) => ({
+    default: ReviewQueue,
+  })),
+);
 
 export function Alpha() {
   const [account, setAccount] = useState<Account | null>(null);
@@ -76,6 +91,7 @@ export function Alpha() {
   const t = messagesFor(lang);
   const nav = useNavigate();
   const loc = useLocation();
+  const showHomeCatalog = loc.state?.showHomeCatalog === true;
   const params = new URLSearchParams(loc.search);
   const query = params.get('q') || '';
   const restoredId = loc.pathname === '/' ? params.get('conversation') : null;
@@ -85,9 +101,12 @@ export function Alpha() {
   const discovery = useConversationalSearch(sessionKey + ':' + lang, lang);
   const restore = discovery.restore;
   const composer = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (owner && restoredId) void restore(restoredId);
   }, [owner, restoredId, restore]);
+  const searchResult = discovery.state.result;
+  const canAsk =
+    restoredId === null || (!!owner && searchResult?.session_id === restoredId);
   const waitingForSession =
     !sessionReady &&
     [
@@ -107,8 +126,8 @@ export function Alpha() {
     () =>
       setNotice(
         lang === 'sk'
-          ? 'Obľúbené sa nepodarilo aktualizovať.'
-          : 'Could not update favorites.',
+          ? 'Obľúbené sa nepodarilo aktualizovať. Skús položku uložiť alebo odobrať znova.'
+          : 'Could not update favorites. Try saving or removing the item again.',
       ),
   );
   const saved = useMemo(
@@ -118,17 +137,11 @@ export function Alpha() {
   const props = {
     t,
     lang,
+    accountId: account?.id,
     saved,
     toggle: favorites.toggle,
     favoritesLoading: !sessionReady || (!!account && favorites.query.isPending),
   };
-  function unavailable(label: string) {
-    setNotice(
-      lang === 'sk'
-        ? `${label} bude dostupné v ďalšej verzii.`
-        : `${label} will be available in a future version.`,
-    );
-  }
   function search(value: string) {
     const term = value.trim();
     discovery.reset();
@@ -139,6 +152,7 @@ export function Alpha() {
     nav(startNewListing());
   }
   async function ask(value: string, listingId?: string, photos?: File[]) {
+    if (!canAsk) return;
     if (
       !photos?.length &&
       /^search\s+for\s+an\s+item[.!?]?$/i.test(value.trim())
@@ -153,6 +167,13 @@ export function Alpha() {
         restoredId ? '/?conversation=' + encodeURIComponent(restoredId) : '/',
       );
   }
+  const canWatchSearch =
+    searchResult &&
+    !searchResult.answer &&
+    !searchResult.clarification &&
+    !discovery.state.pending &&
+    !discovery.state.error &&
+    !discovery.state.catalogUnavailable;
   const discoveryFeedback = (
     <>
       <SearchFeedback
@@ -160,7 +181,6 @@ export function Alpha() {
         pending={discovery.state.pending}
         photoTurn={discovery.state.photoTurn}
         uploadProgress={discovery.state.uploadProgress}
-        clarification={discovery.state.result?.clarification}
         error={discovery.state.error}
         resetAt={discovery.state.resetAt}
         retry={() =>
@@ -175,19 +195,21 @@ export function Alpha() {
         }
         browse={() => search(discovery.state.message ?? '')}
       />
-      {account &&
-        discovery.state.result &&
-        !discovery.state.result.clarification && (
+      {canWatchSearch &&
+        (account ? (
           <SaveSearchButton
-            key={
-              discovery.state.result.session_id +
-              ':' +
-              discovery.state.result.version
-            }
-            criteria={discovery.state.result.criteria}
+            key={searchResult.session_id + ':' + searchResult.version}
+            criteria={searchResult.criteria}
             locale={lang}
+            offerAlert={searchResult.exact_matches.length === 0}
           />
-        )}
+        ) : searchResult.exact_matches.length === 0 ? (
+          <Link to={authPaths.login}>
+            {lang === 'sk'
+              ? 'Prihlásiť sa na odber upozornení'
+              : 'Sign in to get alerts'}
+          </Link>
+        ) : null)}
     </>
   );
   const authMode = matchPath(authPaths.login, loc.pathname)
@@ -209,6 +231,11 @@ export function Alpha() {
       />
     );
   }
+  const sellRoute = (
+    <DeferredRoute t={t}>
+      <SellPage key={sessionKey} lang={lang} sessionKey={sessionKey} />
+    </DeferredRoute>
+  );
   return (
     <AppShell
       routeKey={loc.pathname}
@@ -221,7 +248,6 @@ export function Alpha() {
           setLang={setLang}
           setLight={setLight}
           createListing={createListing}
-          unavailable={unavailable}
         />
       }
       assistant={
@@ -244,11 +270,11 @@ export function Alpha() {
               <SearchTranscript
                 locale={lang}
                 turns={discovery.state.turns ?? []}
-                pending={!sessionReady || (discovery.state.pending ?? false)}
+                pending={!sessionReady || (discovery.state.restoring ?? false)}
                 error={
-                  sessionReady && !account
+                  restoredId && sessionReady && !account
                     ? 'AUTHENTICATION_REQUIRED'
-                    : discovery.state.error
+                    : discovery.state.restoreError
                 }
                 unavailable={discovery.state.catalogUnavailable ?? false}
                 showHistoryLink={!!restoredId}
@@ -261,7 +287,7 @@ export function Alpha() {
           search={(value, photos) => void ask(value, undefined, photos)}
           createListing={createListing}
           reset={() => search('')}
-          pending={discovery.state.pending ?? false}
+          pending={!canAsk || (discovery.state.pending ?? false)}
           feedback={discoveryFeedback}
         />
       }
@@ -285,7 +311,7 @@ export function Alpha() {
             element={
               <Catalog
                 {...props}
-                discovery={discovery.state.result}
+                discovery={showHomeCatalog ? undefined : searchResult}
                 resetDiscovery={discovery.reset}
               />
             }
@@ -293,43 +319,36 @@ export function Alpha() {
           <Route
             path="/profile"
             element={
-              <ProfilePage key={sessionKey} lang={lang} onSave={setAccount} />
+              <ProfilePage
+                key={sessionKey}
+                lang={lang}
+                onSave={(updated) =>
+                  setAccount((previous) =>
+                    previous?.email === updated.email
+                      ? { ...previous, ...updated }
+                      : updated,
+                  )
+                }
+              />
             }
           />
           <Route
             path="/account/settings"
-            element={
-              <PrivacySettings
-                key={sessionKey}
-                locale={lang}
-                onPresentation={(prefs) => {
-                  setLang(prefs.locale);
-                  setLight(prefs.theme === 'light');
-                }}
-              />
-            }
+            element={<PrivacySettings key={sessionKey} locale={lang} />}
           />
           <Route path="/categories" element={<Categories {...props} />} />
-          <Route
-            path="/sell"
-            element={
-              <SellPage key={sessionKey} lang={lang} sessionKey={sessionKey} />
-            }
-          />
-          <Route
-            path="/my-listings"
-            element={
-              <SellPage key={sessionKey} lang={lang} sessionKey={sessionKey} />
-            }
-          />
+          <Route path="/sell" element={sellRoute} />
+          <Route path="/my-listings" element={sellRoute} />
           <Route
             path="/review-queue"
             element={
-              <ReviewQueue
-                key={sessionKey}
-                lang={lang}
-                sessionKey={sessionKey}
-              />
+              <DeferredRoute t={t}>
+                <ReviewQueue
+                  key={sessionKey}
+                  lang={lang}
+                  sessionKey={sessionKey}
+                />
+              </DeferredRoute>
             }
           />
           <Route

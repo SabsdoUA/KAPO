@@ -22,11 +22,14 @@ The command generates `.env` only when absent, validates it without printing val
 | `http://localhost:8025` | Mailpit inbox for synthetic account email |
 | `127.0.0.1:1025` | Local SMTP sink |
 | `127.0.0.1:5432` | PostgreSQL; service-owned credentials |
-| `127.0.0.1:6379` | Redis, transient storage only |
 | `127.0.0.1:19092` | Host Kafka listener; containers use `kafka:9092` |
 | `127.0.0.1:8333` | Authenticated local S3 interface |
 
 The Compose project is `kapo-local`, with network `kapo-local_default`. Named volumes `postgres-data`, `kafka-data` and `object-data` hold persistent state. Kafka also creates anonymous configuration/secret mounts. Do not prune images or volumes, use `down -v`, or remove a database to fix startup. Inspect resource ownership and preserve data first. Rebuild/restart through bootstrap after source changes; container images do not hot-reload repository code.
+
+Compose names containers `kapo-local-<service>-1`. Notifications runs as `notifications-account-worker` for account mail, `notifications-search-worker` for saved search matches, and `notifications-api` for browser APIs. The API keeps the internal `notifications-web` alias used by the Gateway. The local services restart with Docker unless they were explicitly stopped.
+
+The full profile runs Redis on a private Docker network shared with Marketplace. Redis has no host port and stores the first public category page for up to 30 seconds. PostgreSQL owns the category data and serves requests directly when the Redis cache is unavailable. Redis uses a 64 MiB eviction budget and keeps its cache in memory.
 
 ## Frontend development
 
@@ -36,7 +39,7 @@ Keep Docker Alpha running on port 8080, then run:
 npm --prefix frontend run dev
 ```
 
-Vite uses its development port and proxies `/api` to `http://127.0.0.1:8080`. `KAPO_DEV_API_ORIGIN` overrides that development proxy only. Account mutations and signed S3 photo uploads require the configured public origin; use **`http://localhost:8080` for end-to-end authentication and selling**. Vite is primarily for presentation development and mocked browser tests. Production assets are served by the gateway image from `frontend/dist`.
+Vite previews the approved files in `artifacts/frontend-active/` and proxies `/api` to `http://127.0.0.1:8080`. `KAPO_DEV_API_ORIGIN` overrides that proxy. Account mutations and signed S3 photo uploads require the configured public origin. Use **`http://localhost:8080` for end-to-end authentication and selling**. Docker and the native launcher use the same files pinned by `frontend/approved-build.sha256`. Restore the approved snapshot before bootstrapping a fresh checkout. Playwright uses `test:serve` for isolated source tests.
 
 ## Secrets and environment settings
 
@@ -51,7 +54,8 @@ Vite uses its development port and proxies `/api` to `http://127.0.0.1:8080`. `K
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional real Google Web application configuration, passed only to Identity. An unconfigured start request returns a safe 503. |
 | `GOOGLE_REDIRECT_URI` | Template value documents the callback. The local Identity Compose overlay derives the effective callback from its public origin, normally `http://localhost:8080/api/v1/auth/google/callback`. Register that exact URI with Google. |
 | `SMTP_*`, sender/reply settings | Retained provider configuration foundations. The active worker uses the local Mailpit adapter; these settings do not enable real email. |
-| `KAFKA_BOOTSTRAP_SERVERS`, `REDIS_URL` | Infrastructure foundations. The current supply worker uses the fixed local `kafka:9092` transport. Redis is not yet used by the active product slice. |
+| `KAFKA_BOOTSTRAP_SERVERS` | Infrastructure setting. The current supply worker uses the fixed local `kafka:9092` transport. |
+| `REDIS_URL` | Marketplace category cache. Compose defaults to `redis://redis:6379/0`; an empty value disables caching. |
 | `AI_SEARCH_OLLAMA_MODEL`, `AI_SEARCH_EMBEDDING_MODEL`, `AI_SEARCH_VISION_MODEL`, `AI_SEARCH_OLLAMA_URL` | Local Ollama model tags and origin. Empty tags select the offline SK/EN parser and lexical retrieval, or disable photo analysis for the vision tag. |
 | `AI_SEARCH_VISION_MODE` | Use `caption` for SmolVLM on a CPU or `structured` for a model that can reliably produce structured photo evidence. The default is `structured`. |
 | `AI_MODEL`, `AI_SEARCH_LISTING_MODEL` | `rules` extracts explicitly supplied attributes from seller text and uses approved Marketplace asking prices for comparisons. `fake` selects synthetic pricing for designated fixture tests. `ollama` with a local vision tag adds scoped photo proposals and requires the evaluation in the [provider decision](decisions/ai-provider.md). |
@@ -115,7 +119,7 @@ Saved searches match new approved, purchase-eligible publications by current typ
 
 ## Native guest discovery
 
-Build the frontend with Node 24, then launch the native profile from the workspace root. Use a free port if the Docker Alpha already owns 8080.
+Verify the approved frontend with Node 24, then launch the native profile from the workspace root. Use a free port if the Docker Alpha already owns 8080.
 
 ```powershell
 npm --prefix frontend run build

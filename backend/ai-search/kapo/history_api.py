@@ -37,7 +37,11 @@ def _list(request, owner):
     if term:
         rows = rows.filter(
             Exists(
-                turns.filter(Q(message__icontains=term) | Q(reply__clarification__icontains=term))
+                turns.filter(
+                    Q(message__icontains=term)
+                    | Q(reply__clarification__icontains=term)
+                    | Q(reply__answer__icontains=term)
+                )
             )
         )
     rows = rows.annotate(title=Subquery(turns.values("message")[:1]))
@@ -55,12 +59,19 @@ def _list(request, owner):
 
 def _restore(session):
     context = session.context
-    saved = session.turns.exclude(reply__has_key="clarification").order_by("-pk").first()
+    latest_reply = session.turns.order_by("-pk").values_list("reply", flat=True).first() or {}
+    saved = (
+        session.turns.filter(reply__has_key="source_versions")
+        .exclude(reply__has_key="clarification")
+        .order_by("-pk")
+        .first()
+    )
     expected = saved.reply.get("source_versions", {}) if saved else {}
     result = TurnResult(
         session.criteria_version,
         _previous(session),
         tuple(UUID(pk) for pk in context.get("exact_listing_ids", [])),
+        clarification=latest_reply.get("clarification", ""),
         alternatives=tuple((UUID(pk), names) for pk, names in context.get("alternatives", [])),
         query=context.get("query", ""),
         visual_search=bool(context.get("visual_facts")),

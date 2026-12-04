@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type { Locale } from '../locales';
 
 export function AppShell({
@@ -16,8 +16,20 @@ export function AppShell({
   notice: ReactNode;
   children: ReactNode;
 }) {
+  const isHome = routeKey === '/';
+  const isSeller = routeKey === '/sell' || routeKey === '/my-listings';
+  const assistantPane = <Fragment key="assistant">{assistant}</Fragment>;
+  const main = (
+    <main key={routeKey} id="main-content" tabIndex={0}>
+      {children}
+    </main>
+  );
   return (
-    <div className="shell">
+    <div
+      className={
+        isHome ? 'shell shell-home' : isSeller ? 'shell shell-seller' : 'shell'
+      }
+    >
       <a
         className="skip-link"
         href="#main-content"
@@ -32,10 +44,7 @@ export function AppShell({
         {locale === 'sk' ? 'Preskočiť na obsah' : 'Skip to content'}
       </a>
       {sidebar}
-      <main key={routeKey} id="main-content" tabIndex={0}>
-        {children}
-      </main>
-      {assistant}
+      {isHome ? [assistantPane, main] : [main, assistantPane]}
       {notice}
     </div>
   );

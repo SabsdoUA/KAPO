@@ -4,7 +4,17 @@ import type { Account } from './ProfilePage';
 import type { useFavorites } from './api/favorites';
 import { Card } from './CatalogPage';
 import { Failure, type PageProps } from './listingUi';
-import { Icon } from './HomeChrome';
+
+function countLabel(count: number, sk: boolean) {
+  if (!sk) return count + ' saved ' + (count === 1 ? 'listing' : 'listings');
+  const noun =
+    count === 1
+      ? 'uložená ponuka'
+      : count >= 2 && count <= 4
+        ? 'uložené ponuky'
+        : 'uložených ponúk';
+  return new Intl.NumberFormat('sk').format(count) + ' ' + noun;
+}
 
 export function Wishlist({
   account,
@@ -33,69 +43,105 @@ export function Wishlist({
     (row) => !active || row.category?.[props.lang] === active,
   );
   if (!recent) visible.reverse();
+  const loading = props.favoritesLoading || (!!account && query.isPending);
+  const failed = !!account && query.isError;
+  const ready = !loading && !failed && items.length > 0;
+  const sorts = [
+    [true, sk ? 'Naposledy uložené' : 'Recently saved'],
+    [false, sk ? 'Najstaršie' : 'Oldest first'],
+  ] as const;
   return (
     <section className="wishlist">
-      <header className="collection-heading">
-        <small>{sk ? 'Moja kolekcia' : 'My collection'}</small>
-        <h1>{sk ? 'Obľúbené' : 'Favorites'}</h1>
-        <p>
-          {items.length
-            ? sk
-              ? new Intl.NumberFormat('sk').format(items.length) +
-                ' ' +
-                (items.length === 1
-                  ? 'uložená ponuka'
-                  : items.length < 5
-                    ? 'uložené ponuky'
-                    : 'uložených ponúk')
-              : items.length +
-                ' saved ' +
-                (items.length === 1 ? 'listing' : 'listings')
-            : sk
-              ? 'Zatiaľ bez uložených ponúk'
-              : 'No saved listings yet'}
-        </p>
-        <Link to="/">{sk ? 'Objaviť ponuky' : 'Browse listings'}</Link>
+      <header className="wishlist-head">
+        <div>
+          <h1>{sk ? 'Obľúbené' : 'Favorites'}</h1>
+          {ready && <p aria-live="polite">{countLabel(items.length, sk)}</p>}
+        </div>
+        {ready && (
+          <Link to="/" className="wishlist-browse">
+            {sk ? 'Objaviť ďalšie ponuky' : 'Browse more listings'}
+          </Link>
+        )}
       </header>
-      {props.favoritesLoading || (account && query.isPending) ? (
-        <p role="status">{props.t.loading}</p>
-      ) : account && query.isError ? (
-        <Failure t={props.t} retry={() => void query.refetch()} />
-      ) : items.length ? (
+      {loading ? (
+        <p role="status" className="wishlist-status">
+          {props.t.loading}
+        </p>
+      ) : failed ? (
+        <Failure
+          t={props.t}
+          message={
+            sk
+              ? 'Obľúbené sa nepodarilo načítať.'
+              : 'Could not load your favorites.'
+          }
+          retry={() => void query.refetch()}
+        />
+      ) : ready ? (
         <>
           <div className="wishlist-toolbar">
-            {['', ...categories].map((name) => (
-              <button
-                key={name}
-                aria-pressed={active === name}
-                onClick={() => setCategory(name)}
+            {categories.length > 1 && (
+              <div
+                className="wishlist-filters"
+                role="group"
+                aria-label={sk ? 'Kategória' : 'Category'}
               >
-                {name || (sk ? 'Všetko' : 'All')}
-              </button>
-            ))}
-            <button onClick={() => setRecent(!recent)}>
-              ↕{' '}
-              {recent
-                ? sk
-                  ? 'Naposledy uložené'
-                  : 'Recently saved'
-                : sk
-                  ? 'Najskôr uložené'
-                  : 'Oldest saved'}
-            </button>
+                {['', ...categories].map((name) => (
+                  <button
+                    type="button"
+                    key={name}
+                    aria-pressed={active === name}
+                    onClick={() => setCategory(name)}
+                  >
+                    {name || (sk ? 'Všetko' : 'All')}
+                  </button>
+                ))}
+              </div>
+            )}
+            {items.length > 1 && (
+              <div
+                className="sort-tabs wishlist-sort"
+                role="group"
+                aria-label={props.t.sort}
+              >
+                {sorts.map(([value, label]) => (
+                  <button
+                    type="button"
+                    key={label}
+                    aria-pressed={recent === value}
+                    onClick={() => setRecent(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="grid">
             {visible.map((row) =>
               row.listing ? (
                 <Card key={row.listing_id} item={row.listing} {...props} />
               ) : (
-                <article className="card" key={row.listing_id}>
-                  <p>
-                    {sk ? 'Ponuka už nie je dostupná' : 'Listing unavailable'}
-                  </p>
-                  <button onClick={() => props.toggle(row.listing_id)}>
-                    {props.t.remove}
-                  </button>
+                <article className="card card-unavailable" key={row.listing_id}>
+                  <div className="listing-photo-placeholder" aria-hidden="true">
+                    {sk ? 'Bez fotografie' : 'No photo available'}
+                  </div>
+                  <div className="listing-card-copy">
+                    <strong>
+                      {sk ? 'Ponuka už nie je dostupná' : 'Listing unavailable'}
+                    </strong>
+                    <small>
+                      {sk
+                        ? 'Predajca ju stiahol alebo bola predaná.'
+                        : 'The seller removed it or it has been sold.'}
+                    </small>
+                    <button
+                      type="button"
+                      onClick={() => props.toggle(row.listing_id)}
+                    >
+                      {sk ? 'Odobrať z obľúbených' : 'Remove from favorites'}
+                    </button>
+                  </div>
                 </article>
               ),
             )}
@@ -103,14 +149,24 @@ export function Wishlist({
         </>
       ) : (
         <div className="wishlist-empty">
-          <Icon name="0a994" />
+          <span className="wishlist-empty-icon" aria-hidden="true" />
           <h2>
-            {sk ? 'Čo si odložíš ako prvé?' : 'What will you save first?'}
+            {account
+              ? sk
+                ? 'Čo si odložíš ako prvé?'
+                : 'What will you save first?'
+              : sk
+                ? 'Prihlás sa a uvidíš svoje obľúbené'
+                : 'Sign in to see your favorites'}
           </h2>
           <p>
-            {sk
-              ? 'Ponuku uložíš srdcom na jej karte.'
-              : 'Save a listing with the heart on its card.'}
+            {account
+              ? sk
+                ? 'Ťukni na srdce na karte ponuky a nájdeš ju tu.'
+                : 'Tap the heart on any listing and it will appear here.'
+              : sk
+                ? 'Uložené ponuky máš k dispozícii na každom zariadení.'
+                : 'Your saved listings are available on every device.'}
           </p>
           <Link to={account ? '/' : '/sign-in'}>
             {account

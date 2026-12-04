@@ -18,6 +18,7 @@ services:
       dockerfile: infrastructure/docker/backend.Dockerfile
       args: {SERVICE: identity}
     profiles: [full]
+    restart: unless-stopped
     command: [uvicorn, "kapo.asgi:application", --host, 0.0.0.0, --port, "8000", --no-access-log]
     environment:
       APP_ENV: local
@@ -38,7 +39,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-  notifications:
+  notifications-account-worker:
     image: kapo-local-notifications
     build:
       context: ../..

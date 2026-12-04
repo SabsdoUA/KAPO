@@ -5,6 +5,7 @@ import { accountCsrf } from './api/accounts';
 import './profile.css';
 
 export type Account = {
+  id?: string;
   username: string;
   email: string;
   avatar_url: string | null;
@@ -19,6 +20,7 @@ export function sessionAccount(value: unknown): Account | null {
   )
     return null;
   return {
+    ...('id' in value && typeof value.id === 'string' ? { id: value.id } : {}),
     email: value.email,
     username:
       'username' in value &&
@@ -95,17 +97,33 @@ export function ProfilePage({
   }, [attempt]);
   if (!profile)
     return (
-      <section className="profile-page">
+      <section className="profile-page profile-state">
         <h1>{t('Môj profil', 'My profile')}</h1>
         {failure === 401 ? (
-          <Link to="/sign-in">{t('Prihlásiť sa', 'Sign in')}</Link>
+          <>
+            <p>
+              {t(
+                'Prihlás sa, aby si mohol upraviť svoj profil a doručovaciu adresu.',
+                'Sign in to edit your profile and shipping address.',
+              )}
+            </p>
+            <Link className="profile-button profile-save" to="/sign-in">
+              {t('Prihlásiť sa', 'Sign in')}
+            </Link>
+          </>
         ) : failure ? (
-          <button onClick={() => retry(attempt + 1)}>
-            {t(
-              'Načítanie zlyhalo. Skúsiť znova',
-              'Could not load profile. Retry',
-            )}
-          </button>
+          <>
+            <p role="alert">
+              {t('Profil sa nepodarilo načítať.', 'Could not load profile.')}
+            </p>
+            <button
+              type="button"
+              className="profile-button"
+              onClick={() => retry(attempt + 1)}
+            >
+              {t('Skúsiť znova', 'Retry')}
+            </button>
+          </>
         ) : (
           <p role="status">{t('Načítava sa…', 'Loading…')}</p>
         )}
@@ -144,11 +162,13 @@ export function ProfileEditor({
   const [message, setMessage] = useState('');
   const [bad, setBad] = useState<Field | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
   const current = profile;
   async function change(url: string, options: RequestInit, form = false) {
     setBusy(true);
     setMessage('');
     setBad(null);
+    setError(false);
     try {
       const headers = new Headers(options.headers);
       headers.set('X-CSRF-Token', accountCsrf());
@@ -183,6 +203,7 @@ export function ProfileEditor({
           ),
         };
         setBad(data.field);
+        setError(true);
         setMessage(
           errors[data.code] ||
             (data.field
@@ -198,6 +219,7 @@ export function ProfileEditor({
       if (form) setDraft({});
       setMessage(t('Zmeny boli uložené.', 'Changes saved.'));
     } catch {
+      setError(true);
       setMessage(
         t('Uloženie zlyhalo. Skús znova.', 'Could not save. Please retry.'),
       );
@@ -220,20 +242,26 @@ export function ProfileEditor({
       true,
     );
   }
-  function inputs(keys: Field[]) {
+  const keys = Object.keys(fields) as Field[];
+  const dirty = keys.some((k) => k in draft && draft[k] !== current[k]);
+  const filled = keys.filter((k) => current[k]?.trim()).length;
+  function inputs(group: Field[]) {
     return (
       <div className="profile-fields">
-        {keys.map((k) => (
+        {group.map((k) => (
           <label key={k}>
-            {fields[k][sk ? 0 : 1]}
+            <span>{fields[k][sk ? 0 : 1]}</span>
             <input
               autoComplete={fields[k][2]}
               type={k === 'phone' ? 'tel' : 'text'}
-              value={draft[k] ?? current[k]}
+              inputMode={k === 'phone' ? 'tel' : undefined}
+              value={draft[k] ?? current[k] ?? ''}
               aria-invalid={bad === k}
+              aria-describedby={bad === k ? 'profile-message' : undefined}
               onChange={(e) => {
                 setDraft({ ...draft, [k]: e.target.value });
                 setMessage('');
+                if (bad === k) setBad(null);
               }}
             />
           </label>
@@ -242,15 +270,72 @@ export function ProfileEditor({
     );
   }
   return (
-    <article className="profile-page">
-      <header>
+    <article className="profile-page profile-editor">
+      <header className="profile-header">
         <Avatar account={profile} />
-        <div>
+        <div className="profile-identity">
           <h1>{profile.username}</h1>
           <span>{profile.email}</span>
+          <div className="profile-progress">
+            <meter
+              min={0}
+              max={keys.length}
+              value={filled}
+              aria-label={t('Vyplnenie profilu', 'Profile completeness')}
+            />
+            <small>
+              {filled === keys.length
+                ? t('Profil je kompletný', 'Profile complete')
+                : t(
+                    `Vyplnené ${filled} z ${keys.length} údajov`,
+                    `${filled} of ${keys.length} details filled in`,
+                  )}
+            </small>
+          </div>
+        </div>
+        <div className="profile-photo">
+          <div className="photo-actions">
+            <label className="profile-button photo-picker">
+              {profile.avatar_url
+                ? t('Nahradiť fotku', 'Replace picture')
+                : t('Nahrať fotku', 'Upload picture')}
+              <input
+                type="file"
+                disabled={busy}
+                accept="image/png,image/jpeg,image/webp"
+                aria-describedby="profile-photo-requirements"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file)
+                    void change('/avatar', {
+                      method: 'PUT',
+                      body: file,
+                      headers: { 'If-Match': String(profile.revision) },
+                    });
+                }}
+              />
+            </label>
+            {profile.avatar_url && (
+              <button
+                type="button"
+                className="profile-button profile-remove"
+                disabled={busy}
+                onClick={() =>
+                  void change('/avatar', {
+                    method: 'DELETE',
+                    headers: { 'If-Match': String(profile.revision) },
+                  })
+                }
+              >
+                {t('Odstrániť', 'Remove')}
+              </button>
+            )}
+          </div>
+          <p id="profile-photo-requirements">JPEG, PNG, WebP · 4 MiB</p>
         </div>
       </header>
-      <nav className="profile-tabs">
+      <nav className="profile-tabs" aria-label={t('Účet', 'Account')}>
         <Link aria-current="page" to="/profile">
           {t('Môj profil', 'My profile')}
         </Link>
@@ -258,68 +343,73 @@ export function ProfileEditor({
           {t('Nastavenia účtu', 'Account settings')}
         </Link>
       </nav>
-      <section>
-        <h2>{t('Profilová fotografia', 'Profile picture')}</h2>
-        <p>JPEG, PNG, WebP · 4 MiB</p>
-        <div className="photo-actions">
-          <label className="photo-picker">
-            {profile.avatar_url
-              ? t('Nahradiť fotku', 'Replace picture')
-              : t('Nahrať fotku', 'Upload picture')}
-            <input
-              type="file"
-              disabled={busy}
-              accept="image/png,image/jpeg,image/webp"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file)
-                  void change('/avatar', {
-                    method: 'PUT',
-                    body: file,
-                    headers: { 'If-Match': String(profile.revision) },
-                  });
-              }}
-            />
-          </label>
-          {profile.avatar_url && (
-            <button
-              disabled={busy}
-              onClick={() =>
-                void change('/avatar', {
-                  method: 'DELETE',
-                  headers: { 'If-Match': String(profile.revision) },
-                })
-              }
-            >
-              {t('Odstrániť', 'Remove')}
-            </button>
-          )}
-        </div>
-      </section>
       <form onSubmit={save}>
         <fieldset disabled={busy}>
-          <section>
-            <h2>{t('Osobné údaje', 'Personal information')}</h2>
-            {inputs(['username', 'phone', 'first_name', 'last_name'])}
-          </section>
-          <section>
-            <h2>{t('Doručovacia adresa', 'Shipping address')}</h2>
-            {inputs(['shipping_address', 'city', 'postal_code', 'country'])}
-          </section>
-          <button
-            className="profile-save"
-            disabled={!Object.keys(draft).length}
-          >
-            {busy
-              ? t('Ukladá sa…', 'Saving…')
-              : t('Uložiť zmeny', 'Save changes')}
-          </button>
+          <div className="profile-panels">
+            <section aria-labelledby="profile-personal">
+              <div className="profile-section-head">
+                <h2 id="profile-personal">
+                  {t('Osobné údaje', 'Personal information')}
+                </h2>
+                <p>
+                  {t(
+                    'Meno a kontakt pre komunikáciu s kupujúcimi.',
+                    'Your name and contact details for buyers.',
+                  )}
+                </p>
+              </div>
+              {inputs(['first_name', 'last_name', 'username', 'phone'])}
+            </section>
+            <section aria-labelledby="profile-shipping">
+              <div className="profile-section-head">
+                <h2 id="profile-shipping">
+                  {t('Doručovacia adresa', 'Shipping address')}
+                </h2>
+                <p>
+                  {t(
+                    'Kam ti doručíme zakúpené predmety.',
+                    'Where the items you buy are delivered.',
+                  )}
+                </p>
+              </div>
+              {inputs(['shipping_address', 'city', 'postal_code', 'country'])}
+            </section>
+          </div>
+          <div className="profile-form-footer">
+            <p
+              id="profile-message"
+              role="status"
+              className={error ? 'profile-error' : undefined}
+            >
+              {message ||
+                (dirty
+                  ? t('Máš neuložené zmeny.', 'You have unsaved changes.')
+                  : '')}
+            </p>
+            <button
+              type="button"
+              className="profile-button"
+              disabled={!Object.keys(draft).length}
+              onClick={() => {
+                setDraft({});
+                setBad(null);
+                setMessage('');
+              }}
+            >
+              {t('Zrušiť', 'Discard')}
+            </button>
+            <button
+              type="submit"
+              className="profile-button profile-save"
+              disabled={!dirty}
+            >
+              {busy
+                ? t('Ukladá sa…', 'Saving…')
+                : t('Uložiť zmeny', 'Save changes')}
+            </button>
+          </div>
         </fieldset>
       </form>
-      <p role="status" aria-live="polite">
-        {message}
-      </p>
     </article>
   );
 }

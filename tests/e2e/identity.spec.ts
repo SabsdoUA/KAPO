@@ -81,7 +81,7 @@ test("deployed account supports registration, recovery, profile and favorites", 
     canvas.width = canvas.height = 8;
     return canvas.toDataURL("image/png").split(",")[1];
   });
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.getByLabel("Upload picture", { exact: true }).setInputFiles({
     name: "avatar.png",
     mimeType: "image/png",
     buffer: Buffer.from(image, "base64"),
@@ -189,7 +189,32 @@ test("privacy changes send distinct consent and preference commands", async ({
     expect(route.request().method()).toBe("DELETE");
     return route.fulfill({ status: 202, json: { state: "pending" } });
   });
+  await page.route("**/api/v1/search/models", (route) =>
+    route.fulfill({
+      json: { assistant: "qwen3.5:9b", catalog: null, vision: null },
+    }),
+  );
+  let emailPreference = { saved_search_email_enabled: false, version: 0 };
+  await page.route("**/api/v1/me/notification-preferences", (route) => {
+    if (route.request().method() === "PATCH") {
+      expect(route.request().headers()["if-match"]).toBe(String(emailPreference.version));
+      emailPreference = {
+        ...route.request().postDataJSON(),
+        version: emailPreference.version + 1,
+      };
+    }
+    return route.fulfill({ json: emailPreference });
+  });
   await page.goto("/account/settings");
+  const settings = page.getByRole("main");
+  await expect(settings.getByRole("link", { name: "My profile" })).toHaveCount(0);
+  await expect(settings.getByRole("combobox")).toHaveCount(0);
+  await expect(settings.getByText("qwen3.5:9b", { exact: true })).toBeVisible();
+  await expect(settings.getByText("Local processing", { exact: true })).toBeVisible();
+  const emailMatches = settings.getByRole("checkbox", { name: "Email me new matches" });
+  await emailMatches.click();
+  await expect(emailMatches).toBeChecked();
+  expect(emailPreference.saved_search_email_enabled).toBe(true);
   const personalization = page.getByRole("checkbox", {
     name: "Allow personalized recommendations",
   });

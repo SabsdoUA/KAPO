@@ -253,7 +253,7 @@ def main():
                 if error.status != 503:
                     raise
                 continue
-            group["clarified"] += int(result.clarification)
+            group["clarified"] += int(bool(result.clarification))
             group["exact_sets"] += int(
                 set(result.exact_listing_ids) == {identifier(key) for key in case["exact"]}
             )

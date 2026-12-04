@@ -13,10 +13,11 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
-from kapo_support.http import ApiProblem
+from kapo_support.http import ApiProblem, require_version
 from kapo_support.images import sanitize_image
 
-from .models import Draft, DraftUpload
+from .drafts import get_draft
+from .models import Draft, DraftUpload, ListingImage
 from .models import DraftUploadState as UploadState
 
 FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
@@ -87,7 +88,7 @@ def grant_upload(
         draft = Draft.objects.select_for_update().filter(pk=draft_id, owner_id=owner).first()
         if draft is None:
             raise ApiProblem(404, "DRAFT_NOT_FOUND", "This draft is unavailable.")
-        used = set(draft.uploads.values_list("position", flat=True))
+        used = set(draft.uploads.exclude(state=UploadState.CLEANUP).values_list("position", flat=True))
         position = next(
             (candidate for candidate in range(MAX_PHOTOS) if candidate not in used), None
         )
@@ -126,6 +127,28 @@ def complete_upload(owner: UUID, draft_id: UUID, image_id: UUID) -> DraftUpload:
             upload.state = UploadState.PENDING
             upload.save(update_fields=["state"])
     return upload
+
+
+def remove_upload(owner: UUID, draft_id: UUID, image_id: UUID, if_match: str | None) -> Draft:
+    with transaction.atomic():
+        draft = get_draft(owner, draft_id, lock=True)
+        require_version(if_match, draft.draft_version)
+        active = draft.uploads.exclude(state=UploadState.CLEANUP)
+        upload = active.select_for_update().filter(pk=image_id).first()
+        if upload is None:
+            return draft
+        upload.state = UploadState.CLEANUP
+        # A validating worker may still be writing a derivative after removal.
+        upload.upload_deadline = max(upload.upload_deadline, timezone.now())
+        upload.save(update_fields=["state", "upload_deadline"])
+        later = active.filter(position__gt=upload.position).order_by("position")
+        for following in later:
+            following.position -= 1
+            following.save(update_fields=["position"])
+        draft.draft_version += 1
+        draft.updated_at = timezone.now()
+        draft.save(update_fields=["draft_version", "updated_at"])
+        return draft
 
 
 def _derivative(upload: DraftUpload, store: MediaStore, scan: Callable[[bytes], bool]) -> bytes:
@@ -203,6 +226,10 @@ def clean_one_orphan(store: MediaStore) -> bool:
             return False
         upload.state = UploadState.CLEANUP
         upload.save(update_fields=["state"])
-    store.delete_upload(original_key(upload), derivative_key(upload))
+    # Submitted revisions own their snapshot, even after the seller edits the draft.
+    if not ListingImage.objects.filter(
+        revision__listing_id=upload.draft_id, original_ref=original_key(upload)
+    ).exists():
+        store.delete_upload(original_key(upload), derivative_key(upload))
     DraftUpload.objects.filter(pk=upload.pk, state=UploadState.CLEANUP).delete()
     return True

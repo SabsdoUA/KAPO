@@ -4,6 +4,40 @@ import type { SearchHistoryTurn } from '../../app/api/generated';
 import type { Locale } from '../../locales';
 import { CriteriaSummary } from '../searches/MySearchesPage';
 
+function resultSummary(reply: SearchHistoryTurn['reply'], sk: boolean) {
+  const parts: string[] = [];
+  if (reply.match_count > 0) {
+    parts.push(
+      `${sk ? 'Zodpovedajúce ponuky' : 'Matching listings'} · ${reply.match_count}`,
+    );
+  }
+  if (reply.alternative_count > 0) {
+    parts.push(
+      `${sk ? 'Alternatívy' : 'Alternatives'} · ${reply.alternative_count}`,
+    );
+  }
+  if (reply.preview_count > 0) {
+    const label =
+      reply.preview_count === 1
+        ? sk
+          ? 'Ukážka z katalógu'
+          : 'Catalog example'
+        : sk
+          ? 'Ukážky z katalógu'
+          : 'Catalog examples';
+    const availability = sk
+      ? reply.preview_count === 1
+        ? 'Nie je na predaj'
+        : 'Nie sú na predaj'
+      : 'Not for sale';
+    parts.push(`${label} · ${reply.preview_count} · ${availability}`);
+  }
+  return (
+    parts.join(' · ') ||
+    (sk ? 'Momentálne bez presnej zhody.' : 'No exact matches right now.')
+  );
+}
+
 export function SearchTranscript({
   turns,
   locale,
@@ -67,26 +101,14 @@ export function SearchTranscript({
             </li>
             <li>
               <strong>KAPO AI</strong>
-              {reply.clarification ? (
-                <p>{reply.clarification}</p>
+              {reply.answer || reply.clarification ? (
+                <p>{reply.answer || reply.clarification}</p>
               ) : (
                 <>
-                  <p>
-                    {sk ? 'Zodpovedajúce ponuky' : 'Matching listings'} ·{' '}
-                    {reply.match_count}
-                  </p>
-                  {reply.alternative_count > 0 && (
-                    <p>
-                      {sk ? 'Alternatívy' : 'Alternatives'} ·{' '}
-                      {reply.alternative_count}
-                    </p>
+                  {reply.suggestion && reply.match_count > 0 && (
+                    <p>{reply.suggestion}</p>
                   )}
-                  {reply.preview_count > 0 && (
-                    <p>
-                      {sk ? 'Ukážky z katalógu' : 'Catalog examples'} ·{' '}
-                      {reply.preview_count}
-                    </p>
-                  )}
+                  <p>{resultSummary(reply, sk)}</p>
                   <details>
                     <summary>
                       {sk ? 'Podmienky vyhľadávania' : 'Search criteria'}

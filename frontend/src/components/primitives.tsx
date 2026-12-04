@@ -1,11 +1,4 @@
-import type { ComponentPropsWithoutRef, ReactNode } from 'react';
-
-export function Button({
-  type = 'button',
-  ...props
-}: ComponentPropsWithoutRef<'button'>) {
-  return <button type={type} {...props} />;
-}
+import type { ReactNode } from 'react';
 
 export function StatusNotice({
   children,
@@ -19,9 +12,9 @@ export function StatusNotice({
   return (
     <div className="notice">
       <span role="status">{children}</span>
-      <Button aria-label={dismissLabel} onClick={onDismiss}>
+      <button type="button" aria-label={dismissLabel} onClick={onDismiss}>
         ×
-      </Button>
+      </button>
     </div>
   );
 }

@@ -80,6 +80,7 @@ def check(origin):
         "/favorites",
         "/categories",
         "/sell",
+        "/my-listings",
         "/profile",
         "/account/settings",
         "/link-google",

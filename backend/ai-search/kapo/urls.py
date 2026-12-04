@@ -4,11 +4,12 @@ from kapo_support.service import readiness
 from .history_api import history
 from .listing_api import listing_assistance
 from .monitor_api import match_eligibility, saved_searches
-from .search_api import search_api
+from .search_api import search_api, search_models
 
 urlpatterns = [
     path("health/ready", readiness),
     path("internal/v1/ai/listing-assistance", listing_assistance),
+    path("api/v1/search/models", search_models),
     path("api/v1/search/sessions", search_api, {"action": "session"}),
     path("api/v1/search/sessions/<uuid:session_id>/turns", search_api, {"action": "turn"}),
     path("api/v1/search/comparisons", search_api, {"action": "comparison"}),

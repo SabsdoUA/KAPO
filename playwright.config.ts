@@ -11,7 +11,7 @@ export default defineConfig({
       : {}),
   },
   webServer: {
-    command: "npm --prefix frontend run dev -- --host localhost --port 4175",
+    command: "npm --prefix frontend run test:serve -- --host localhost --port 4175",
     url: "http://localhost:4175",
     reuseExistingServer: false,
     timeout: 30000,

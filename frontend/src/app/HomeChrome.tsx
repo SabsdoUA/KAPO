@@ -7,8 +7,20 @@ import { SearchComposer } from '../features/search/SearchComposer';
 
 export type { Locale as Lang } from '../locales';
 import type { Locale as Lang } from '../locales';
+import './sidebar.css';
 export function Icon({ name }: { name: string }) {
   return <img className="chrome-icon" src={'/alpha/' + name + '.svg'} alt="" />;
+}
+
+/* Masked so the glyph takes the text colour of its row in both themes. */
+function NavIcon({ name }: { name: string }) {
+  return (
+    <span
+      className="nav-icon"
+      aria-hidden="true"
+      style={{ '--icon': `url(/alpha/${name}.svg)` } as React.CSSProperties}
+    />
+  );
 }
 
 const navGroups = [
@@ -34,7 +46,7 @@ const navGroups = [
     [
       ['Prehľad účtu', 'Account overview', '61845'],
       ['Správy', 'Messages', '6549d'],
-      ['Moje inzeráty', 'My listings', '22487', '/my-listings'],
+      ['Moje inzeráty', 'My listings', '4ad5f', '/my-listings'],
       ['Moje nákupy', 'My purchases', 'e2e76'],
     ],
   ],
@@ -42,7 +54,7 @@ const navGroups = [
     '',
     '',
     [
-      ['Nastavenia', 'Settings', '2c37c'],
+      ['Nastavenia', 'Settings', '2c37c', '/account/settings'],
       ['Pomoc a podpora', 'Help and support', '25d9d'],
     ],
   ],
@@ -55,7 +67,6 @@ export function Sidebar({
   setLang,
   setLight,
   createListing,
-  unavailable,
 }: {
   account: Account | null;
   lang: Lang;
@@ -63,24 +74,91 @@ export function Sidebar({
   setLang: (value: Lang) => void;
   setLight: (value: boolean) => void;
   createListing: () => void;
-  unavailable: (label: string) => void;
 }) {
-  const menu = useRef<HTMLDetailsElement>(null);
+  const mobileMenuButton = useRef<HTMLButtonElement>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const sk = lang === 'sk';
   const sell = sk ? 'Predať predmet' : 'Sell an item';
   const signIn = sk ? 'Prihlásiť sa' : 'Sign in';
+  const signOutLabel = sk ? 'Odhlásiť sa' : 'Sign out';
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      const response = await fetch('/api/v1/auth/logout', {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': accountCsrf() },
+      });
+      if (!response.ok) throw new Error();
+      window.location.assign('/');
+    } catch {
+      setSigningOut(false);
+      window.alert(
+        sk
+          ? 'Odhlásenie zlyhalo. Skús znova.'
+          : 'Sign-out failed. Please retry.',
+      );
+    }
+  }
+
   return (
-    <aside className="sidebar">
-      <Link className="brand" aria-label="KAPO" to="/">
+    <aside
+      className="sidebar"
+      data-menu-open={mobileMenuOpen || undefined}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && mobileMenuOpen) {
+          setMobileMenuOpen(false);
+          mobileMenuButton.current?.focus();
+        }
+      }}
+    >
+      <Link
+        className="brand"
+        aria-label="KAPO"
+        to="/"
+        state={{ showHomeCatalog: true }}
+        onClick={() => setMobileMenuOpen(false)}
+      >
         kapo.
       </Link>
-      <button type="button" className="sell" onClick={createListing}>
-        <Icon name="85e69" />
+      <button
+        type="button"
+        className="sell"
+        onClick={() => {
+          setMobileMenuOpen(false);
+          createListing();
+        }}
+      >
+        <NavIcon name="85e69" />
         {sell}
       </button>
-      <nav aria-label={sk ? 'Hlavné menu' : 'Main menu'}>
-        {navGroups.map(([slovak, english, entries]) => (
-          <div className="nav-group" key={english}>
+      <button
+        ref={mobileMenuButton}
+        type="button"
+        className="mobile-menu-toggle"
+        aria-label={sk ? 'Hlavné menu' : 'Main menu'}
+        aria-expanded={mobileMenuOpen}
+        aria-controls="primary-navigation sidebar-preferences"
+        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+      >
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          aria-hidden="true"
+        >
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+      <nav
+        id="primary-navigation"
+        aria-label={sk ? 'Hlavné menu' : 'Main menu'}
+      >
+        {navGroups.map(([slovak, english, entries], index) => (
+          <div className="nav-group" key={english || index}>
             {english && <p>{sk ? slovak : english}</p>}
             {entries.map(([skLabel, enLabel, icon, route]) => {
               const label = sk ? skLabel : enLabel;
@@ -88,33 +166,43 @@ export function Sidebar({
                 route ??
                 (account && enLabel === 'Account overview'
                   ? '/profile'
-                  : account && enLabel === 'Settings'
-                    ? '/account/settings'
-                    : undefined);
+                  : undefined);
               const content = (
                 <>
-                  <Icon name={icon} />
-                  {label}
+                  <NavIcon name={icon} />
+                  <span>{label}</span>
                 </>
               );
               return destination ? (
-                <NavLink key={enLabel} to={destination}>
+                <NavLink
+                  key={enLabel}
+                  to={destination}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
                   {content}
                 </NavLink>
-              ) : (
+              ) : enLabel === 'Account overview' ? (
                 <button
                   type="button"
                   key={enLabel}
-                  onClick={() => unavailable(label)}
+                  onClick={() => window.location.assign(authPaths.login)}
                 >
                   {content}
+                </button>
+              ) : (
+                <button type="button" key={enLabel} disabled>
+                  <NavIcon name={icon} />
+                  <span>{label}</span>
+                  <span className="sr-only">
+                    {sk ? ' (zatiaľ nedostupné)' : ' (not available yet)'}
+                  </span>
                 </button>
               );
             })}
           </div>
         ))}
       </nav>
-      <footer>
+      <footer id="sidebar-preferences">
         <div
           className="preference"
           role="group"
@@ -143,7 +231,7 @@ export function Sidebar({
             aria-pressed={!light}
             onClick={() => setLight(false)}
           >
-            <Icon name="185fa" />
+            <NavIcon name="185fa" />
             {sk ? 'Tmavá' : 'Dark'}
           </button>
           <button
@@ -151,75 +239,45 @@ export function Sidebar({
             aria-pressed={light}
             onClick={() => setLight(true)}
           >
-            <Icon name="6626b" />
+            <NavIcon name="6626b" />
             {sk ? 'Svetlá' : 'Light'}
           </button>
         </div>
-        {account ? (
-          <details
-            className="account-menu"
-            ref={menu}
-            onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget))
-                e.currentTarget.open = false;
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && menu.current) {
-                menu.current.open = false;
-                menu.current.querySelector('summary')?.focus();
-              }
-            }}
-          >
-            <summary>
-              <Avatar account={account} />
-              <strong>{account.username}</strong>
-            </summary>
-            <div className="account-links">
-              <Link
-                to="/profile"
-                onClick={() => {
-                  if (menu.current) menu.current.open = false;
-                }}
-              >
-                {sk ? 'Môj profil' : 'My profile'}
-              </Link>
-              <Link
-                to="/account/settings"
-                onClick={() => {
-                  if (menu.current) menu.current.open = false;
-                }}
-              >
-                {sk ? 'Nastavenia účtu' : 'Account settings'}
-              </Link>
-              <button
-                onClick={async () => {
-                  try {
-                    const result = await fetch('/api/v1/auth/logout', {
-                      method: 'POST',
-                      headers: { 'X-CSRF-Token': accountCsrf() },
-                    });
-                    if (!result.ok) throw new Error();
-                    window.location.assign('/');
-                  } catch {
-                    window.alert(
-                      sk
-                        ? 'Odhlásenie zlyhalo. Skús znova.'
-                        : 'Sign-out failed. Please retry.',
-                    );
-                  }
-                }}
-              >
-                {sk ? 'Odhlásiť sa' : 'Sign out'}
-              </button>
-            </div>
-          </details>
-        ) : (
+        {!account && (
           <Link to={authPaths.login} className="sign-in">
-            <Icon name="bd66d" />
-            {signIn}
+            <NavIcon name="bd66d" />
+            <span>{signIn}</span>
           </Link>
         )}
       </footer>
+      {account && (
+        <div className="sidebar-account">
+          <Avatar account={account} />
+          <strong>{account.username}</strong>
+          <button
+            type="button"
+            className="sign-out"
+            aria-label={signOutLabel}
+            title={signOutLabel}
+            disabled={signingOut}
+            onClick={() => void signOut()}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 4H5v16h5m5-12 4 4-4 4m4-4H9" />
+            </svg>
+          </button>
+        </div>
+      )}
     </aside>
   );
 }
@@ -291,11 +349,13 @@ export function Assistant({
   const [term, setTerm] = useState(query);
   const [photos, setPhotos] = useState<File[]>([]);
   const [composerVersion, setComposerVersion] = useState(0);
+  const [mobileExpanded, setMobileExpanded] = useState<boolean>();
   const hideSuggestions =
     !!term || photos.length > 0 || activeConversation || pending;
   const input = composer;
   const isCategories = useMatch('/categories') !== null;
   const isHome = useMatch('/') !== null;
+  const expanded = mobileExpanded ?? activeConversation;
   const isListing = useMatch('/listings/:id') !== null;
   const showDiscoveryGreeting = isHome || isCategories || isListing;
   const mascot = historyScreen
@@ -317,12 +377,17 @@ export function Assistant({
         ? ['Ahoj! Môžem ti', 'pomôcť?']
         : ['Hi! Can I', 'help?'];
   function submit(value = term, images = photos) {
+    if (isHome) setMobileExpanded(true);
     search(value, images);
     setTerm('');
     setPhotos([]);
   }
   return (
-    <aside className="assistant" aria-label="KAPO AI">
+    <aside
+      className="assistant"
+      aria-label="KAPO AI"
+      data-expanded={expanded || undefined}
+    >
       <header className="assistant-title">
         <strong>KAPO AI</strong>
         <Icon name="6ae3e" />
@@ -335,8 +400,26 @@ export function Assistant({
         >
           {sk ? 'Pripravený' : 'Ready'}
         </small>
+        {isHome && (
+          <button
+            type="button"
+            className="assistant-toggle"
+            aria-expanded={expanded}
+            aria-controls="assistant-suggestions assistant-conversation"
+            onClick={() => setMobileExpanded(!expanded)}
+          >
+            {expanded
+              ? sk
+                ? 'Zbaliť asistenta'
+                : 'Collapse assistant'
+              : sk
+                ? 'Rozbaliť asistenta'
+                : 'Expand assistant'}
+          </button>
+        )}
         <button
           type="button"
+          className="assistant-reset"
           aria-label={sk ? 'Nové vyhľadávanie' : 'New search'}
           onClick={() => {
             setTerm('');
@@ -358,6 +441,7 @@ export function Assistant({
         </p>
       </div>
       <div
+        id="assistant-suggestions"
         className="assistant-welcome"
         data-hidden={hideSuggestions || undefined}
         inert={hideSuggestions}
@@ -434,7 +518,9 @@ export function Assistant({
           </div>
         </div>
       </div>
-      {transcript}
+      <div id="assistant-conversation" className="assistant-conversation">
+        {transcript}
+      </div>
       <footer className="assistant-footer">
         {feedback}
         <SearchComposer

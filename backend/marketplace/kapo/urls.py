@@ -2,7 +2,6 @@ from uuid import UUID, uuid5
 
 from django.conf import settings
 from django.core import signing
-from django.db.models import Q
 from django.http import JsonResponse
 from django.urls import path
 from django.views.decorators.cache import never_cache
@@ -12,25 +11,14 @@ from kapo_support.service import readiness
 from . import supply_catalog
 from .api import listings as seller
 from .api.vision import listing_photo
-from .catalog_response import error, summary
+from .category_cache import category_page
 from .favorites import favorites
-from .models import DemoCategory, DemoListing
+from .models import DemoListing
 from .reputation import profile_reputation
 from .search_inventory import search_inventory
 
 
-def category_view(category):
-    return dict(
-        id=str(category.pk),
-        parent_id=None,
-        labels=category.labels,
-        attribute_schema_version=1,
-        attributes={},
-        fulfillment_options=["pickup", "shipping"],
-    )
-
-
-def page(request, rows, render, scope, *, batch_renderer=False):
+def page(request, rows, render, scope, *, batch_renderer=False, cache_first_page=False):
     try:
         limit = int(request.GET.get("limit", 24))
         offset = 0
@@ -42,67 +30,57 @@ def page(request, rows, render, scope, *, batch_renderer=False):
         if not 1 <= limit <= 100 or offset < 0:
             raise ValueError
     except (ValueError, signing.BadSignature, IndexError, TypeError):
-        return error("INVALID_PAGE", 400)
-    batch = list(rows[offset : offset + limit + 1])
-    cursor = (
-        signing.dumps([scope, offset + limit], salt="alpha.catalog") if len(batch) > limit else None
+        return supply_catalog.catalog_error("INVALID_PAGE", 400)
+
+    def load():
+        batch = list(rows[offset : offset + limit + 1])
+        items = render(batch[:limit]) if batch_renderer else [render(row) for row in batch[:limit]]
+        return items, len(batch) > limit
+
+    items, has_next = (
+        category_page(scope, load)
+        if cache_first_page and request.method == "GET" and not request.GET
+        else load()
     )
-    items = render(batch[:limit]) if batch_renderer else [render(row) for row in batch[:limit]]
+    cursor = signing.dumps([scope, offset + limit], salt="alpha.catalog") if has_next else None
     return JsonResponse({"items": items, "next_cursor": cursor})
 
 
 @require_safe
 def categories(request):
-    if getattr(settings, "MARKETPLACE_SUPPLY_ENABLED", False):
-        return page(
-            request,
-            supply_catalog.public_categories(),
-            supply_catalog.category_data,
-            "supply.categories",
-        )
-    return page(request, DemoCategory.objects.order_by("pk"), category_view, "categories")
+    include_approved = getattr(settings, "MARKETPLACE_SUPPLY_ENABLED", False)
+    return page(
+        request,
+        supply_catalog.public_categories(include_approved=include_approved),
+        supply_catalog.category_data if include_approved else supply_catalog.demo_category_data,
+        "supply.categories" if include_approved else "categories",
+        cache_first_page=True,
+    )
 
 
 @require_safe
 def listings(request):
     query = request.GET.get("q", "").strip()
     if len(query) > 200:
-        return error("INVALID_QUERY", 400)
+        return supply_catalog.catalog_error("INVALID_QUERY", 400)
     sort = request.GET.get("sort", "relevance")
-    order = {
-        "relevance": "position",
-        "newest": "-created_at",
-        "views": "-popularity",
-        "for_you": "position",
-    }
-    if sort not in order:
-        return error("INVALID_SORT", 400)
-    rows = DemoListing.objects.select_related("alphapublication").order_by(
-        order[sort], "-created_at", "pk"
-    )
-    if query:
-        rows = rows.filter(Q(title__icontains=query) | Q(location__icontains=query))
+    if sort not in supply_catalog.DEMO_SORT_FIELDS:
+        return supply_catalog.catalog_error("INVALID_SORT", 400)
     category = request.GET.get("category", "")
     category_id = None
     if category:
         try:
             category_id = UUID(category)
-            rows = rows.filter(category_id=category_id)
         except ValueError:
-            return error("INVALID_CATEGORY", 400)
-    if getattr(settings, "MARKETPLACE_SUPPLY_ENABLED", False):
-        return page(
-            request,
-            supply_catalog.public_items(category_id, sort, query),
-            supply_catalog.render_items,
-            f"supply.listings:{category}:{sort}" + (f":q:{query}" if query else ""),
-            batch_renderer=True,
-        )
+            return supply_catalog.catalog_error("INVALID_CATEGORY", 400)
+    include_approved = getattr(settings, "MARKETPLACE_SUPPLY_ENABLED", False)
+    prefix = "supply.listings" if include_approved else "listings"
     return page(
         request,
-        rows,
-        summary,
-        f"listings:{category}:{sort}" + (f":q:{query}" if query else ""),
+        supply_catalog.public_items(category_id, sort, query, include_approved=include_approved),
+        lambda batch: supply_catalog.render_items(batch, include_approved=include_approved),
+        f"{prefix}:{category}:{sort}" + (f":q:{query}" if query else ""),
+        batch_renderer=True,
     )
 
 
@@ -135,16 +113,16 @@ def detail(request, listing_id):
     try:
         item = DemoListing.objects.select_related("category", "alphapublication").get(pk=listing_id)
     except DemoListing.DoesNotExist:
-        return error("NOT_FOUND", 404)
+        return supply_catalog.catalog_error("NOT_FOUND", 404)
     publication = getattr(item, "alphapublication", None)
     gallery = [dict(id=str(uuid5(item.pk, "image")), url=item.image, position=0)]
     return JsonResponse(
         dict(
-            **summary(item),
+            **supply_catalog.demo_summary(item),
             description=item.description,
             attributes=publication.attributes if publication else {},
             gallery=gallery,
-            category=category_view(item.category),
+            category=supply_catalog.demo_category_data(item.category),
             seller_reputation=dict(review_count=0, completed_sales=0),
             shipping_available=publication.shipping if publication else False,
             pickup_available=publication.pickup if publication else True,
@@ -163,6 +141,7 @@ urlpatterns = [
     path("api/v1/listing-drafts", seller.draft_collection),
     path("api/v1/listing-drafts/<uuid:draft_id>", seller.draft_resource),
     path("api/v1/listing-drafts/<uuid:draft_id>/images", seller.upload_grant),
+    path("api/v1/listing-drafts/<uuid:draft_id>/images/<uuid:image_id>", seller.upload_remove),
     path(
         "api/v1/listing-drafts/<uuid:draft_id>/images/<uuid:image_id>/complete",
         seller.upload_complete,

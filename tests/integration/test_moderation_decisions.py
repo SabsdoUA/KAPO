@@ -214,6 +214,24 @@ valid = {
     "violations": [], "suggested_changes": [],
 }
 assert assessment(valid)[0] == "approved"
+with patch("kapo.ollama.HTTPConnection") as connection:
+    response = connection.return_value.getresponse.return_value
+    response.status = 200
+    response.read.return_value = json.dumps({
+        "done_reason": "stop", "message": {"content": json.dumps(valid)},
+    }).encode()
+    for fields in (
+        {"title": "Working firearm", "description": "Includes a toy case."},
+        {"title": "\u041a\u043e\u043a\u0430\u0457\u043d", "description": "Available for sale."},
+    ):
+        guarded_revision = uuid4()
+        guarded = open_listing_case(uuid4(), guarded_revision, listing_content_hash(fields), 3)
+        guarded_decision = evaluate_listing(
+            guarded.pk, revision_id=guarded_revision, content=fields, moderate=provider.moderate,
+        )
+        assert guarded_decision.outcome == Status.REVIEW_REQUIRED
+    toy = provider.moderate({"title": "Foam toy gun"}, "3")
+    assert toy.value["proposal"] == "approve"
 invalid_responses = (
     valid | {"extra": True}, valid | {"decision": "rejected"}, valid | {"violations": ["drugs"]},
 )

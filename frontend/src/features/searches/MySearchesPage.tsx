@@ -5,12 +5,12 @@ import { accountCsrf } from '../../app/api/accounts';
 import { useCategories } from '../../app/api/catalog';
 import type {
   NotificationPage,
-  NotificationPreferences,
   SavedSearch,
   SavedSearchPage,
   SearchCriteria,
 } from '../../app/api/generated';
 import type { Locale } from '../../locales';
+import { useNotificationPreference } from './notificationPreference';
 
 async function request<T>(
   path: string,
@@ -35,9 +35,11 @@ async function request<T>(
 export function SaveSearchButton({
   criteria,
   locale,
+  offerAlert = false,
 }: {
   criteria: SearchCriteria;
   locale: Locale;
+  offerAlert?: boolean;
 }) {
   const sk = locale === 'sk';
   const client = useQueryClient();
@@ -52,6 +54,42 @@ export function SaveSearchButton({
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: ['saved-searches'] }),
   });
+  if (offerAlert) {
+    return (
+      <div>
+        {save.isSuccess ? (
+          <p role="status">
+            {sk ? 'Upozornenia sú zapnuté.' : 'Alerts are on.'}{' '}
+            <Link to="/saved-searches/alerts">
+              {sk ? 'Otvoriť schránku' : 'Open inbox'}
+            </Link>
+          </p>
+        ) : (
+          <>
+            <p>
+              {sk
+                ? 'Keď sa objaví zodpovedajúca ponuka, pošleme ti upozornenie do schránky KAPO.'
+                : 'When a matching listing appears, we’ll send an alert to your KAPO inbox.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => save.mutate()}
+              disabled={save.isPending}
+            >
+              {sk ? 'Áno, upozorni ma' : 'Yes, notify me'}
+            </button>
+            {save.isError && (
+              <p role="alert">
+                {sk
+                  ? 'Upozornenia sa nepodarilo zapnúť. Skús znova.'
+                  : 'Could not turn on alerts. Try again.'}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <details>
       <summary>
@@ -235,7 +273,7 @@ export function MySearchesPage({
   const client = useQueryClient();
   const listKey = ['saved-searches', owner];
   const inboxKey = ['match-inbox', owner, locale];
-  const preferenceKey = ['match-preference', owner];
+  const { preference, update } = useNotificationPreference(owner);
   const [cursor, setCursor] = useState<string | null>(null);
   const [noticeCursor, setNoticeCursor] = useState<string | null>(null);
   const list = useQuery({
@@ -256,11 +294,6 @@ export function MySearchesPage({
         undefined,
         { 'Accept-Language': locale },
       ),
-  });
-  const preference = useQuery({
-    queryKey: preferenceKey,
-    queryFn: () =>
-      request<NotificationPreferences>('me/notification-preferences'),
   });
   const mutate = useMutation({
     mutationFn: ({
@@ -284,7 +317,6 @@ export function MySearchesPage({
       Promise.all([
         client.invalidateQueries({ queryKey: listKey }),
         client.invalidateQueries({ queryKey: inboxKey }),
-        client.invalidateQueries({ queryKey: preferenceKey }),
       ]),
   });
   return (
@@ -296,7 +328,8 @@ export function MySearchesPage({
       {(list.isError ||
         inbox.isError ||
         preference.isError ||
-        mutate.isError) && (
+        mutate.isError ||
+        update.isError) && (
         <p role="status">
           {sk
             ? 'Zmeny sa nepodarilo načítať alebo uložiť.'
@@ -341,15 +374,8 @@ export function MySearchesPage({
           <input
             type="checkbox"
             checked={preference.data.saved_search_email_enabled}
-            disabled={mutate.isPending}
-            onChange={(event) =>
-              mutate.mutate({
-                path: 'me/notification-preferences',
-                method: 'PATCH',
-                version: preference.data!.version,
-                data: { saved_search_email_enabled: event.target.checked },
-              })
-            }
+            disabled={update.isPending}
+            onChange={(event) => update.mutate(event.target.checked)}
           />
           {sk ? 'Posielať zhody aj e-mailom' : 'Email me new matches'}
         </label>

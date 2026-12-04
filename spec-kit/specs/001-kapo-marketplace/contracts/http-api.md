@@ -68,6 +68,7 @@ Withdrawal of conversation opt-in prevents further use of both stored and newly 
 | PATCH /listing-drafts/{id} | Owner + If-Match | editable fields/confirmed values → Draft; autosave conflict retains user's unsaved text |
 | POST /listing-drafts/{id}/images | Owner | validated upload metadata → short-lived restricted upload URL and image ID |
 | POST /listing-drafts/{id}/images/{image_id}/complete | Owner | → validation pending; bytes decoded/scanned before usable |
+| DELETE /listing-drafts/{id}/images/{image_id} | Owner | If-Match → updated draft; submitted revisions keep their photos |
 | POST /listing-drafts/{id}/assist | Owner | message,photo IDs,draft_version → proposed Draft; no publication |
 | POST /listing-drafts/{id}/submit | Owner + If-Match | confirmed_revision_hash,explicit_confirmation=true → moderation case; missing fields 422, active reservation 409 |
 | POST /listings/{id}/withdraw | Owner + If-Match | reason → withdrawn or cancellation-pending if payment hold exists |
@@ -77,6 +78,7 @@ Withdrawal of conversation opt-in prevents further use of both stored and newly 
 | POST /search/sessions | Guest/user | locale → owned session/version/guest allowance |
 | POST /search/sessions/{id}/turns | Session owner + version | message,active_listing_id? → SearchResult or explicit clarification; model timeout retains last result |
 | POST /search/comparisons | Guest/user | listing_ids (max 4),session_id? → verified fact comparison with unknowns labeled |
+| GET /search/models | Signed-in user | Configured search and listing assistant models |
 | GET /search/history | Signed-in owner | q?, cursor? → conversation titles and last activity, newest first |
 | GET /search/history/{id} | Signed-in owner | cursor? → ordered message and reply pairs, plus current search context on the first page |
 | DELETE /search/history/{id} | Signed-in owner | Remove the conversation, criteria and messages |

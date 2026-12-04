@@ -9,7 +9,6 @@ from kapo_support.http import ApiProblem
 from kapo_support.private_api import caller, json_body
 
 from . import supply_catalog
-from .catalog_response import summary as demo_summary
 from .models import Category, DemoListing, Listing, ModerationState, Visibility
 
 PAGE_SIZE = 8
@@ -95,7 +94,7 @@ def search_inventory(request):
                 return JsonResponse(
                     {
                         "items": [
-                            demo_summary(row)
+                            supply_catalog.demo_summary(row)
                             for row in previews.filter(pk__in=_ids(data["preview_ids"]))
                         ]
                     }

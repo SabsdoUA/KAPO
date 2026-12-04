@@ -14,9 +14,9 @@ from django.utils import timezone
 from PIL import Image, PngImagePlugin
 from kapo.media import (
     CLEANUP_GRACE, StorageUnavailable, clean_one_orphan, complete_upload, derivative_key,
-    grant_upload, original_key, validate_one,
+    grant_upload, original_key, remove_upload, validate_one,
 )
-from kapo.models import Draft, DraftUpload, DraftUploadState as State, Listing
+from kapo.models import Draft, DraftUpload, DraftUploadState as State, Listing, ListingImage
 
 
 class MemoryStore:
@@ -115,5 +115,32 @@ while clean_one_orphan(store):
 assert list(DraftUpload.objects.values_list("state", flat=True)) == [State.VALIDATED]
 assert list(store.originals) == [key]
 assert list(store.derivatives) == [derivative_key(upload)]
+
+# Draft removal must spare photos already snapshotted for moderation and free a slot.
+revision = draft.listing.revisions.create(
+    revision_number=1, title="Desk", description="Oak desk.", price_cents=4250,
+    condition="used", location="Bratislava",
+)
+ListingImage.objects.create(
+    revision=revision, original_ref=key, derivative_ref=derivative_key(upload),
+    mime=upload.mime, bytes=upload.size, checksum=upload.checksum,
+    position=0, validation_state="validated",
+)
+other = DraftUpload.objects.get(pk=request(data).image_id)
+version = str(draft.draft_version)
+problem(404, lambda: remove_upload(uuid4(), draft.pk, upload.pk, version))
+problem(412, lambda: remove_upload(seller, draft.pk, upload.pk, "0"))
+removed = remove_upload(seller, draft.pk, upload.pk, version)
+assert removed.draft_version == draft.draft_version + 1
+other.refresh_from_db()
+assert other.position == 0
+assert DraftUpload.objects.get(pk=request(data).image_id).position == 1
+DraftUpload.objects.filter(pk=upload.pk).update(
+    upload_deadline=timezone.now() - CLEANUP_GRACE - timedelta(seconds=1)
+)
+assert clean_one_orphan(store)
+assert not DraftUpload.objects.filter(pk=upload.pk).exists()
+assert store.originals[key] == ("image/png", data)
+assert store.derivatives[derivative_key(upload)] == clean
 """
     )

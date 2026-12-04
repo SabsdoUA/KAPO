@@ -14,7 +14,6 @@
     "S3_PRIVATE_BUCKET",
     "S3_DERIVATIVE_BUCKET",
     "KAFKA_BOOTSTRAP_SERVERS",
-    "REDIS_URL",
     "SESSION_SECRET",
     "CSRF_SECRET",
     "SERVICE_SIGNING_SECRET",
@@ -273,6 +272,9 @@
     "AI_SEARCH_OLLAMA_MODEL": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9_./:-]{0,160}$"
+    },
+    "AI_SEARCH_ASSISTANT_MODEL": {
+      "type": "string"
     },
     "AI_SEARCH_EMBEDDING_MODEL": {
       "type": "string",

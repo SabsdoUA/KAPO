@@ -229,25 +229,32 @@ def _verify_publish(owner, draft_id):
 def _draft_data(draft):
     from ..publication import confirmation_hash
 
-    photos = [
-        _photo_data(upload)
-        for upload in draft.uploads.exclude(state=DraftUploadState.CLEANUP).order_by("position")
-    ]
-    errors = drafts.publication_errors(draft)
-    if not any(photo["state"] == "validated" for photo in photos):
+    uploads = getattr(draft, "visible_uploads", None)
+    if uploads is None:
+        uploads = list(draft.uploads.exclude(state=DraftUploadState.CLEANUP).order_by("position"))
+    listing = draft.listing
+    latest = getattr(listing, "latest_revisions", None)
+    errors = drafts.publication_errors(
+        draft, category=listing.category if latest is not None else None
+    )
+    if not any(upload.state == DraftUploadState.VALIDATED for upload in uploads):
         errors["photos"] = ["Add at least one validated photo."]
     detail = {
         "id": draft.pk,
         "version": draft.draft_version,
-        "photos": photos,
+        "photos": [_photo_data(upload) for upload in uploads],
         "proposed_fields": draft.proposed_content,
         "confirmed_fields": draft.confirmed_fields,
         "missing_required": list(errors),
         "pricing_advice": [],
         "updated_at": draft.updated_at,
-        "confirmation_hash": confirmation_hash(draft),
+        "confirmation_hash": confirmation_hash(draft, uploads=uploads),
     }
-    revision = draft.listing.revisions.order_by("-revision_number").first()
+    revision = (
+        listing.revisions.order_by("-revision_number").first()
+        if latest is None
+        else next(iter(latest), None)
+    )
     if revision is not None:
         detail["moderation"] = {
             "revision_id": revision.pk,
@@ -426,6 +433,12 @@ def upload_complete(request, owner, draft_id, image_id):
     upload = media.complete_upload(owner, draft_id, image_id)
     photo = _photo_data(upload)
     return JsonResponse(photo, status=202 if photo["state"] == "pending" else 200)
+
+
+@seller_api("DELETE")
+def upload_remove(request, owner, draft_id, image_id):
+    draft = media.remove_upload(owner, draft_id, image_id, request.headers.get("If-Match"))
+    return JsonResponse(_draft_data(draft))
 
 
 @seller_api("GET")

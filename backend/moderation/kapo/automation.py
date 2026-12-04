@@ -15,7 +15,7 @@ from .models.cases import ModerationCase, Status
 from .ollama import OllamaModeration
 
 LOGGER = logging.getLogger(__name__)
-RULE_VERSION = 2
+RULE_VERSION = 3
 MAX_ATTEMPTS = 2
 
 

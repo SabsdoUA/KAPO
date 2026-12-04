@@ -52,6 +52,8 @@ ASGI services use `CONN_MAX_AGE=0` so request completion closes their database c
 
 Each service migrates its own models. Historical `AlphaPublication`, `AlphaPhoto`, legacy favorites and the preservation migrations contain compatibility data without transaction authority.
 
+The full Supply profile and native discovery use the same Marketplace and AI/Search entry points. Native discovery uses service-owned SQLite databases and exposes guest routes. Marketplace applies one catalog query path across profiles. The catalog-only profile selects demo data, and Supply includes approved revisions alongside read-only demo listings. Existing cursor scopes, example metadata and favorite IDs remain supported.
+
 ## Request and event paths
 
 Anonymous category/catalog/detail reads reach Marketplace without an Identity dependency. Registered private routes require a valid session; an unavailable Identity resolver returns 503 rather than treating the request as authenticated. Domain services recheck ownership and, where required, Identity grants. Signed photo PUTs use the exact bounded object key, checksum, MIME type, length and public origin; Marketplace validates/re-encodes photos before exposing sanitized derivatives.

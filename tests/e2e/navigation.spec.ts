@@ -61,6 +61,13 @@ for (const width of [1440, 1280, 1024, 768, 390]) {
             exact: true,
           }),
         ).toHaveValue(profile.first_name);
+        if (width <= 660) {
+          await page
+            .getByRole("button", {
+              name: locale === "sk" ? "Hlavné menu" : "Main menu",
+            })
+            .click();
+        }
         const navigation = page.getByRole("navigation", {
           name: locale === "sk" ? "Hlavné menu" : "Main menu",
         });
@@ -155,9 +162,133 @@ test("existing selling shortcuts open the seller page", async ({ page }) => {
   await expect(page).toHaveURL(/\/my-listings$/);
 });
 
+test("mobile home keeps search visible while the menus are collapsed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({ status: 401, json: {} }),
+  );
+  await page.route(/\/api\/v1\/(categories|listings)(\?|$)/, (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  );
+  await page.goto("/");
+
+  const search = page.getByRole("textbox", { name: "Search catalog" });
+  const suggestions = page.getByRole("heading", { name: "How can I help?" });
+  await expect(search).toBeInViewport();
+  await expect(suggestions).toBeHidden();
+  await page.getByRole("button", { name: "Expand assistant" }).click();
+  await expect(suggestions).toBeVisible();
+  await page.getByRole("button", { name: "Collapse assistant" }).click();
+  await expect(suggestions).toBeHidden();
+  await expect(search).toBeInViewport();
+
+  const menu = page.getByRole("button", { name: "Main menu" });
+  const settings = page.getByRole("link", { name: "Settings", exact: true });
+  await expect(settings).toBeHidden();
+  await menu.click();
+  await expect(settings).toBeVisible();
+  await settings.focus();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await expect(settings).toBeHidden();
+});
+
+test("home keeps sorting in the catalog banner and the AI composer below the action cards", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "sk"));
+  await page.route(/\/api\/v1\/(categories|listings)(\?|$)/, (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  );
+  await page.goto("/");
+
+  const banner = page.locator(".catalog .hero");
+  await expect(banner.getByRole("heading")).toHaveText(
+    "Tvoje prianie. AI nájde to pravé.",
+  );
+  await expect(
+    banner.getByRole("button", { name: "Najnovšie" }),
+  ).toBeVisible();
+  const assistant = page.getByRole("complementary", { name: "KAPO AI" });
+  const actions = assistant.locator(".quick-actions");
+  await expect(actions.getByRole("button", { name: /Pomôcť predať/ })).toBeVisible();
+  const cards = await actions.locator(":scope > *").evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().toJSON()),
+  );
+  expect(cards[0].y).toBe(cards[1].y);
+  expect(cards[0].x).toBeLessThan(cards[1].x);
+  const composer = await assistant.getByRole("textbox").boundingBox();
+  expect(composer!.y).toBeGreaterThan(cards[3].bottom);
+});
+
+test("the KAPO logo returns to the home catalog and keeps the conversation", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({ status: 401, json: {} }),
+  );
+  const sessionId = "a160a582-457e-49d5-8860-cc10bda8d8bc";
+  const usage = { remaining: 9, reset_at: "2026-12-04T00:00:00Z" };
+  await page.route("**/api/v1/search/sessions", (route) =>
+    route.fulfill({ json: { session_id: sessionId, version: 0, usage } }),
+  );
+  await page.route(`**/api/v1/search/sessions/${sessionId}/turns`, (route) => {
+    const version = Number(route.request().headers()["if-match"]);
+    return route.fulfill({
+      json: {
+        session_id: sessionId,
+        version: version + 1,
+        usage,
+        criteria: { condition: [], fulfillment: [], attributes: {}, sort: "relevance" },
+        exact_matches: [],
+        alternatives: [],
+      },
+    });
+  });
+
+  await page.goto("/");
+  const logo = page.getByRole("link", { name: "KAPO", exact: true });
+  const composer = page.getByRole("textbox", { name: "Search catalog" });
+  const conversation = page.getByRole("list").filter({
+    hasText: "Looking for an iPhone 13",
+  });
+  const hero = page.getByRole("heading", { name: "Your wish. AI finds the right match." });
+  await composer.fill("Looking for an iPhone 13");
+  await composer.press("Enter");
+  await expect(conversation).toBeVisible();
+  await expect(hero).toBeHidden();
+
+  await logo.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(hero).toBeVisible();
+  await expect(conversation).toBeVisible();
+
+  await page.getByRole("link", { name: "My searches", exact: true }).click();
+  await expect(page).toHaveURL(/\/saved-searches$/);
+  await logo.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(hero).toBeVisible();
+  await expect(conversation).toBeVisible();
+
+  const nextTurn = page.waitForRequest((request) =>
+    request.url().endsWith(`/search/sessions/${sessionId}/turns`),
+  );
+  await composer.fill("Under €300");
+  await composer.press("Enter");
+  expect((await nextTurn).headers()["if-match"]).toBe("1");
+  await expect(conversation.getByText("Under €300", { exact: true })).toBeVisible();
+  await expect(hero).toBeHidden();
+});
+
 test("private profile waits for session resolution before accepting an avatar", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
   let resolveSession = () => {};
   const session = new Promise<void>((resolve) => {
@@ -193,8 +324,12 @@ test("private profile waits for session resolution before accepting an avatar", 
   await expect(page.getByLabel("First name", { exact: true })).toHaveValue(
     profile.first_name,
   );
+  await expect(page.getByLabel("Country", { exact: true })).toBeInViewport();
+  await expect(
+    page.getByRole("button", { name: "Save changes", exact: true }),
+  ).toBeInViewport();
   const readsBeforeUpload = profileReads;
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.getByLabel("Upload picture", { exact: true }).setInputFiles({
     name: "avatar.png",
     mimeType: "image/png",
     buffer: Buffer.from("synthetic upload"),

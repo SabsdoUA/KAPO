@@ -1,10 +1,16 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ListingById } from './ListingDetailPage';
 import { listingCondition } from './listingCondition';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { ListingSummary, SearchResult } from './api/generated';
 import { useCatalog, useCategories } from './api/catalog';
-import { price, Bookmark, Failure, type PageProps } from './listingUi';
+import {
+  price,
+  Bookmark,
+  Failure,
+  ListingPhoto,
+  type PageProps,
+} from './listingUi';
 import { ListingComparison } from '../features/search/ListingComparison';
 
 function constraintLabel(reason: string, sk: boolean) {
@@ -30,12 +36,21 @@ export function Card({
 }: { item: ListingSummary; verifiedFacts?: boolean } & PageProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (open && dialog.current && !dialog.current.open)
+      dialog.current.showModal();
+  }, [open]);
   return (
     <article className="card">
       <Link to={'/listings/' + item.id}>
-        <img loading="lazy" src={item.image_url} alt="" />
-        <div>
+        <ListingPhoto src={item.image_url} alt="" lang={props.lang} lazy />
+        <div className="listing-card-copy">
           <strong>{item.title}</strong>
+          {(item.review_pending || !item.purchase_eligible) && (
+            <small className="listing-unavailable">
+              {item.review_pending ? props.t.reviewPending : props.t.notForSale}
+            </small>
+          )}
           <b>{price(item.price.amount_cents, props.lang)}</b>
           <small>
             {listingCondition(item, props)} · {item.location}
@@ -44,21 +59,24 @@ export function Card({
       </Link>
       <button
         className="preview-button"
-        onClick={() => {
-          setOpen(true);
-          dialog.current?.showModal();
-        }}
+        type="button"
+        onClick={() => setOpen(true)}
       >
         {props.lang === 'sk' ? 'Rýchly náhľad' : 'Quick view'}
       </button>
       <dialog
         ref={dialog}
         className="listing-preview"
+        aria-label={item.title}
         onClose={() => setOpen(false)}
       >
         {open && (
           <>
-            <button autoFocus onClick={() => dialog.current?.close()}>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => dialog.current?.close()}
+            >
               {props.lang === 'sk' ? 'Zavrieť' : 'Close'}
             </button>
             <Link to={'/listings/' + item.id}>
@@ -98,7 +116,7 @@ export function Catalog(
     previewSimilar.length
   );
   const items = activeSearch?.exact_matches ?? list.data;
-  const count = (items?.length ?? 0) + similar.length;
+  const count = items?.length ?? 0;
   function change(k: string, v: string) {
     props.resetDiscovery();
     const next = new URLSearchParams(params);
@@ -107,49 +125,66 @@ export function Catalog(
     set(next);
   }
   const isSk = lang === 'sk';
+  const few = count >= 2 && count <= 4;
+  const countLabel = isSk
+    ? activeSearch
+      ? count === 1
+        ? 'presná zhoda'
+        : few
+          ? 'presné zhody'
+          : 'presných zhôd'
+      : count === 1
+        ? 'položka'
+        : few
+          ? 'položky'
+          : 'položiek'
+    : activeSearch
+      ? count === 1
+        ? 'exact match'
+        : 'exact matches'
+      : count === 1
+        ? 'item'
+        : 'items';
   const sorts = [
     ['relevance', isSk ? 'Pre teba' : 'For you'],
     ['newest', isSk ? 'Najnovšie' : 'Newest'],
     ['views', isSk ? 'Populárne' : 'Popular'],
   ] as const;
   const isFiltered = Boolean(category || q);
+  const controls = (
+    <div className="hero-controls">
+      <div className="sort-tabs" role="group" aria-label={t.sort}>
+        {sorts.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={sort === value}
+            onClick={() => change('sort', value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {items && (
+        <span className="count" aria-live="polite">
+          {count} {countLabel}
+        </span>
+      )}
+    </div>
+  );
   return (
     <section className="catalog">
-      <header className="hero">
-        <h1 hidden={!!activeSearch}>
-          {isSk ? 'Tvoje prianie.' : 'Your wish.'}
-          <br />
-          {isSk ? 'AI nájde to pravé.' : 'AI finds the right match.'}
-        </h1>
-        <div className="hero-controls">
-          <div className="sort-tabs" role="group" aria-label={t.sort}>
-            {sorts.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={sort === value}
-                onClick={() => change('sort', value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {items && (
-            <span className="count" aria-live="polite">
-              {count}{' '}
-              {isSk
-                ? count === 1
-                  ? 'ponuka'
-                  : count >= 2 && count <= 4
-                    ? 'ponuky'
-                    : 'ponúk'
-                : count === 1
-                  ? 'listing'
-                  : 'listings'}
-            </span>
-          )}
-        </div>
-      </header>
+      {activeSearch ? (
+        controls
+      ) : (
+        <header className="hero">
+          <h1>
+            {isSk ? 'Tvoje prianie.' : 'Your wish.'}
+            <br /> {isSk ? 'AI nájde to pravé.' : 'AI finds the right match.'}
+          </h1>
+          {controls}
+        </header>
+      )}
       {activeSearch && activeSearch.exact_matches.length >= 2 && (
         <ListingComparison
           key={activeSearch.session_id + ':' + activeSearch.version}
@@ -196,12 +231,7 @@ export function Catalog(
           </>
         ) : similar.length ? null : (
           <p>
-            {hasPreviews
-              ? isSk
-                ? 'Žiadne zodpovedajúce ponuky na predaj'
-                : 'No matching listings for sale'
-              : t.empty}{' '}
-            ·{' '}
+            {!hasPreviews && `${t.empty} · `}
             <Link to="/" onClick={props.resetDiscovery}>
               {t.clear}
             </Link>

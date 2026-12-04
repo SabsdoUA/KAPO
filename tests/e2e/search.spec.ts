@@ -3,6 +3,53 @@ import { expect, test } from "../../frontend/node_modules/@playwright/test/index
 const origin = process.env.KAPO_E2E_SEARCH_ORIGIN ?? "http://localhost:8080";
 test.skip(process.env.KAPO_E2E_LIVE_SEARCH !== "1", "Requires the local Supply Alpha and its approved desk fixture.");
 
+test("labels catalog examples as unavailable in search and on the detail page", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "sk"));
+  await page.goto(origin);
+  const input = page.getByRole("textbox", { name: "Hľadať v katalógu" });
+  await input.fill("Canon G9");
+  const pending = page.waitForResponse((response) =>
+    response.url().endsWith("/turns") && response.request().method() === "POST",
+  );
+  await input.press("Enter");
+  const response = await pending;
+  expect(response.status()).toBe(200);
+  const result = await response.json();
+  expect(result.exact_matches).toEqual([]);
+  expect(result.catalog_previews).toContainEqual(
+    expect.objectContaining({ title: "Canon PowerShot G9 X", purchase_eligible: false }),
+  );
+  await expect(page.getByText("0 presných zhôd", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ukážka z katalógu · 1 · Nie je na predaj")).toBeVisible();
+  const card = page.getByRole("article").filter({ hasText: "Canon PowerShot G9 X" });
+  await expect(card.getByText("Nie je na predaj", { exact: true })).toBeVisible();
+  await card.getByRole("link", { name: /Canon PowerShot G9 X/ }).click();
+  await expect(page.getByRole("heading", { name: "Canon PowerShot G9 X" })).toBeVisible();
+  await expect(page.getByText("Nie je na predaj", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kontaktovať predajcu" })).toHaveCount(0);
+});
+
+test("summarizes the laptop example under the budget in one short reply", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
+  await page.goto(origin);
+  const input = page.getByRole("textbox", { name: "Search catalog" });
+  await input.fill("MacBook Air M1 up to 500 euros");
+  const pending = page.waitForResponse((response) =>
+    response.url().endsWith("/turns") && response.request().method() === "POST",
+  );
+  await input.press("Enter");
+  const response = await pending;
+  expect(response.status()).toBe(200);
+  const result = await response.json();
+  expect(result.criteria.max_cents).toBe(50000);
+  expect(result.catalog_previews).toContainEqual(
+    expect.objectContaining({ title: "MacBook Air M1", purchase_eligible: false }),
+  );
+  const reply = page.getByLabel("Conversation").getByRole("listitem").last();
+  await expect(reply.locator(":scope > p")).toHaveText("Catalog example · 1 · Not for sale");
+  await expect(page.getByText("MacBook Air M1", { exact: true })).toBeVisible();
+});
+
 test("searches approved inventory, refines strict budgets, and preserves results on outage", async ({ page }) => {
   await page.goto(origin);
   const input = page.getByRole("textbox", { name: /search catalog|hľadať v katalógu/i });

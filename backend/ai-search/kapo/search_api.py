@@ -12,7 +12,7 @@ from django.views.decorators.csrf import csrf_exempt
 from kapo_support.http import ApiProblem, require_version
 from kapo_support.private_api import caller, json_body
 
-from .conversations import _owned_session, compare_listings, refine
+from .conversations import _owned_session, compare_listings, refine, save_answer
 from .identity import authorize
 from .limits import (
     GUEST_COOKIE_AGE,
@@ -30,6 +30,7 @@ from .models.usage import AccountUsage, GuestUsage, SignalSource
 from .providers.offline import FallbackSearch, OfflineSearch
 from .providers.ollama import PROMPT_VERSION, Ollama
 from .recommendations import recommend, record_signal
+from .site_assistant import answer_question, direct_answer, wants_answer
 from .visual_search import analyze_photos, photo_fields
 
 COOKIE = "__Host-kapo_search_guest"
@@ -100,16 +101,23 @@ def _guest(request, actor, *, create=False):
 
 def _models():
     fallback = OfflineSearch()
-    model_name = settings.AI_SEARCH_OLLAMA_MODEL or settings.AI_SEARCH_EMBEDDING_MODEL
-    if not model_name:
-        return fallback, None
+    embedding_model = settings.AI_SEARCH_EMBEDDING_MODEL
+    search_model = settings.AI_SEARCH_OLLAMA_MODEL
     try:
-        primary = Ollama(settings.AI_SEARCH_OLLAMA_URL, model_name)
+        embedder = (
+            Ollama(settings.AI_SEARCH_OLLAMA_URL, embedding_model) if embedding_model else None
+        )
+        interpreter = (
+            FallbackSearch(
+                Ollama(settings.AI_SEARCH_OLLAMA_URL, search_model, timeout=90), fallback
+            )
+            if search_model
+            else fallback
+        )
     except ValueError:
         LOGGER.error("Local model configuration is invalid.")
         return fallback, None
-    interpreter = FallbackSearch(primary, fallback) if settings.AI_SEARCH_OLLAMA_MODEL else fallback
-    return interpreter, primary
+    return interpreter, embedder
 
 
 def _session(request, ctx):
@@ -151,6 +159,15 @@ def _turn(request, ctx, session_id):
     guest_hash, _ = _guest(request, ctx.actor)
     session = _owned_session(session_id, ctx.actor, guest_hash)
     require_version(request.headers.get("If-Match"), session.criteria_version)
+    answer = direct_answer(message) if not photos else ""
+    photo_context = bool(photos or session.context.get("visual_facts"))
+    assistant_question = bool(
+        answer
+        or (
+            settings.AI_SEARCH_ASSISTANT_MODEL
+            and wants_answer(message, photo_context=photo_context)
+        )
+    )
     try:
         active = UUID(data["active_listing_id"]) if "active_listing_id" in data else None
     except (TypeError, ValueError, AttributeError):
@@ -164,68 +181,40 @@ def _turn(request, ctx, session_id):
         cost_ceiling_micros=0,
         guest_hash=guest_hash,
         user_id=ctx.actor,
-        deadline_seconds=125 if photos else 45,
+        deadline_seconds=185 if photos else 125,
     )
     succeeded = False
     try:
-        versions, categories = inventory()
-        preview_versions, preview_categories = inventory(previews=True)
-        categories = preview_categories | categories
-        visual_facts = analyze_photos(photos, categories) if photos else None
-        model, ollama = _models()
-        model_version = settings.AI_SEARCH_EMBEDDING_MODEL
-
-        def embed(query):
-            if ollama is not None and model_version and connection.vendor == "postgresql":
-                return ollama.embed(query, model_version)
-            return None
-
-        cards = {}
-
-        def validate(result):
-            cards.update(result_cards(result, versions, preview_versions))
-            return {
-                **turn_reply(session.locale, result, cards),
-                "source_versions": {
-                    **{item["id"]: item["version"] for item in cards["exact_matches"]},
-                    **{item["id"]: item["version"] for item in cards["catalog_previews"]},
-                    **{
-                        item["id"]: item["version"]
-                        for item in (
-                            cards.get("similar_matches", [])
-                            + cards.get("catalog_preview_similar", [])
-                        )
-                    },
-                    **{
-                        item["listing"]["id"]: item["listing"]["version"]
-                        for item in (cards["alternatives"] + cards["catalog_preview_alternatives"])
-                    },
-                },
+        if assistant_question:
+            answer = answer or answer_question(message, photos, session.locale)
+            cards = {
+                key: []
+                for key in (
+                    "exact_matches",
+                    "alternatives",
+                    "catalog_previews",
+                    "catalog_preview_alternatives",
+                )
             }
-
-        result = refine(
-            session_id,
-            user_id=ctx.actor,
-            guest_hash=guest_hash,
-            if_match=request.headers.get("If-Match"),
-            message=message,
-            model=model,
-            category_rules=lambda pk: categories.get(str(pk), {}).get("attributes"),
-            active_listing_id=active,
-            categories=categories,
-            inventory_ids=versions.keys(),
-            preview_ids=preview_versions.keys(),
-            embed=embed,
-            model_version=model_version,
-            validate_results=validate,
-            personalize=(lambda: recommend(ctx.actor, authorize=authorize)) if ctx.actor else None,
-            visual_facts=visual_facts,
-        )
-        succeeded = not result.clarification
+            result = save_answer(
+                session_id,
+                user_id=ctx.actor,
+                guest_hash=guest_hash,
+                if_match=request.headers.get("If-Match"),
+                message=message,
+                answer=answer,
+                validate_results=lambda result: turn_reply(result, cards),
+            )
+            succeeded = True
+        else:
+            result, cards, versions = _search_turn(
+                request, ctx, session, guest_hash, message, photos, active
+            )
+            succeeded = not result.clarification
     finally:
         settle(reservation, succeeded=succeeded, actual_cost_micros=0)
 
-    if succeeded and ctx.actor and active in versions:
+    if not assistant_question and succeeded and ctx.actor and active in versions:
         record_signal(
             ctx.actor,
             SignalSource.CONVERSATION,
@@ -237,7 +226,7 @@ def _turn(request, ctx, session_id):
     LOGGER.info(
         "search_turn prompt=%s clarification=%s matches=%d",
         PROMPT_VERSION,
-        result.clarification,
+        bool(result.clarification),
         len(cards["exact_matches"]),
     )
     body = result_body(session, result, cards)
@@ -245,6 +234,62 @@ def _turn(request, ctx, session_id):
         body["history_turn"] = history_turn_data(result.history_turn)
 
     return JsonResponse(body)
+
+
+def _search_turn(request, ctx, session, guest_hash, message, photos, active):
+    versions, categories = inventory()
+    preview_versions, preview_categories = inventory(previews=True)
+    categories = preview_categories | categories
+    visual_facts = analyze_photos(photos, categories) if photos else None
+    model, ollama = _models()
+    model_version = settings.AI_SEARCH_EMBEDDING_MODEL
+
+    def embed(query):
+        if ollama is not None and model_version and connection.vendor == "postgresql":
+            return ollama.embed(query, model_version)
+        return None
+
+    cards = {}
+
+    def validate(result):
+        cards.update(result_cards(result, versions, preview_versions))
+        return {
+            **turn_reply(result, cards),
+            "source_versions": {
+                **{item["id"]: item["version"] for item in cards["exact_matches"]},
+                **{item["id"]: item["version"] for item in cards["catalog_previews"]},
+                **{
+                    item["id"]: item["version"]
+                    for item in (
+                        cards.get("similar_matches", []) + cards.get("catalog_preview_similar", [])
+                    )
+                },
+                **{
+                    item["listing"]["id"]: item["listing"]["version"]
+                    for item in (cards["alternatives"] + cards["catalog_preview_alternatives"])
+                },
+            },
+        }
+
+    result = refine(
+        session.pk,
+        user_id=ctx.actor,
+        guest_hash=guest_hash,
+        if_match=request.headers.get("If-Match"),
+        message=message,
+        model=model,
+        category_rules=lambda pk: categories.get(str(pk), {}).get("attributes"),
+        active_listing_id=active,
+        categories=categories,
+        inventory_ids=versions.keys(),
+        preview_ids=preview_versions.keys(),
+        embed=embed,
+        model_version=model_version,
+        validate_results=validate,
+        personalize=(lambda: recommend(ctx.actor, authorize=authorize)) if ctx.actor else None,
+        visual_facts=visual_facts,
+    )
+    return result, cards, versions
 
 
 def result_cards(result, versions, preview_versions):
@@ -284,8 +329,10 @@ def result_cards(result, versions, preview_versions):
     return cards
 
 
-def turn_reply(locale, result, cards):
+def turn_reply(result, cards):
     return {
+        **({"answer": result.answer} if result.answer else {}),
+        **({"suggestion": result.suggestion} if result.suggestion else {}),
         "criteria": {
             **_criteria(result.criteria),
             **({"query": result.query} if result.query else {}),
@@ -295,26 +342,18 @@ def turn_reply(locale, result, cards):
         "preview_count": len(cards["catalog_previews"])
         + len(cards["catalog_preview_alternatives"])
         + len(cards.get("catalog_preview_similar", [])),
-        **(
-            {
-                "clarification": (
-                    "Čo presne hľadáš? Skús názov, stav alebo cenový limit."
-                    if locale == "sk"
-                    else "What are you looking for? Try an item, condition, or budget."
-                )
-            }
-            if result.clarification
-            else {}
-        ),
+        **({"clarification": result.clarification} if result.clarification else {}),
     }
 
 
 def result_body(session, result, cards):
-    reply = turn_reply(session.locale, result, cards)
+    reply = turn_reply(result, cards)
     return {
         "session_id": str(session.pk),
         "version": result.version,
         "criteria": reply["criteria"],
+        **({"answer": result.answer} if result.answer else {}),
+        **({"suggestion": result.suggestion} if result.suggestion else {}),
         **({"visual_search": True} if result.visual_search else {}),
         **cards,
         "usage": _usage(session.owner_user_id, session.guest_session_hash),
@@ -346,6 +385,29 @@ def _comparison(request, ctx):
     visible = summaries(ids)
     matching = {pk for pk, item in visible.items() if versions.get(pk) == item["version"]}
     return JsonResponse({"items": compare_listings(ids, inventory_ids=matching)})
+
+
+@csrf_exempt
+def search_models(request):
+    try:
+        ctx = caller(
+            request, key=settings.AI_SEARCH_GATEWAY_KEY, issuer="gateway", audience="ai-search"
+        )
+        if ctx.actor is None:
+            raise ApiProblem(401, "AUTHENTICATION_REQUIRED", "Sign in to view search settings.")
+        if request.method != "GET":
+            raise ApiProblem(405, "METHOD_NOT_ALLOWED", "Use a GET request.")
+        response = JsonResponse(
+            {
+                "assistant": settings.AI_SEARCH_ASSISTANT_MODEL or None,
+                "catalog": settings.AI_SEARCH_OLLAMA_MODEL or None,
+                "vision": settings.AI_SEARCH_VISION_MODEL or None,
+            }
+        )
+    except ApiProblem as error:
+        response = error.response()
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @csrf_exempt

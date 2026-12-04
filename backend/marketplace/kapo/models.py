@@ -379,7 +379,9 @@ class DraftUpload(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["draft", "position"], name="draft_upload_unique_position"
+                fields=["draft", "position"],
+                condition=~models.Q(state=DraftUploadState.CLEANUP),
+                name="draft_upload_unique_position",
             ),
             models.CheckConstraint(
                 condition=models.Q(

@@ -7,16 +7,21 @@ from decimal import Decimal
 
 from kapo_support.adapters import Outcome, ProviderResult
 
-MONEY = r"(?:€\s*)?(\d{1,9}(?:[.,]\d{1,2})?)(?!\d|[.,]\d)\s*(?:€|eur\b|euros?\b)?"
+MONEY = r"(?:€\s*)?(\d{1,9}(?:[.,]\d{1,2})?)(?!\d|[.,]\d)\s*(?:€|eur\b|euros?\b|євро\b)?"
 BUDGETS = (
     (
         "price_max_cents",
         0,
-        rf"\b(?:up to|at or below|budget|max(?:imum)?|at most|do|najviac)(?: za)?\s+{MONEY}",
+        rf"\b(?:up to|at or below|budget|max(?:imum)?|at most|do|najviac|до|не більше)"
+        rf"(?: za)?\s+{MONEY}",
     ),
     ("price_max_cents", 0, rf"{MONEY}\s+or less\b"),
     ("price_max_cents", 0, rf"\b(?:raise the limit to|zvys strop na|ceiling of)\s+{MONEY}"),
-    ("price_max_cents", -1, rf"\b(?:under|below|less than|pod|menej ako|lacnejsia nez)\s+{MONEY}"),
+    (
+        "price_max_cents",
+        -1,
+        rf"\b(?:under|below|less than|pod|menej ako|lacnejsia nez|менше ніж|дешевше ніж)\s+{MONEY}",
+    ),
     (
         "price_min_cents",
         0,
@@ -25,7 +30,9 @@ BUDGETS = (
     ("price_min_cents", 1, rf"\b(?:over|more than|viac ako|nad)\s+{MONEY}"),
 )
 CLEAR_BUDGET = r"\b(?:any price|no budget limit|bez limitu|bez cenoveho limitu)\b"
-PREFERENCE = re.compile(r"\b(?:prefer|preferujem|ideally|idealne|nice to have|najlepsie)\b")
+PREFERENCE = re.compile(
+    r"\b(?:prefer|preferujem|ideally|idealne|nice to have|najlepsie|бажано|в ідеалі)\b"
+)
 COLORS = {
     "blue": r"blue|modr[yaeou]",
     "red": r"red|cerven[yaeou]",
@@ -84,6 +91,25 @@ KEEP_CRITERIA = (
     r"\b(?:keep both colou?r and storage|ponechaj farbu aj ulozisko|"
     r"keep the requirements as they are|podmienky nechaj bez zmeny)\b"
 )
+CATALOG_BROWSE = {"all listings", "vsetky ponuky"}
+LOOKUP_PREFIX = re.compile(
+    r"^(?:i(?:'m| am) looking for|looking for|i want to buy|find(?: me)?|show me|"
+    r"hladam|chcem kupit|najdi(?: mi)?|ukaz mi|шукаю|хочу купити|знаиди(?: мені)?) "
+    r"(?:(?:a|an|the) )?"
+)
+MODEL_SUFFIX = r"(?: (?:pro|max|plus|ultra|mini|lite|air|fe|se|xl|slim|digital))*"
+MODEL_QUERY = re.compile(
+    r"(?:(?:iphone|ipad|pixel|galaxy|oneplus|playstation) [0-9]{1,4}"
+    r"|(?:[a-z][a-z-]+ ){0,4}(?:[a-z]+-?[0-9][a-z0-9-]*|[0-9]+[a-z][a-z0-9-]*))" + MODEL_SUFFIX
+)
+MODEL_QUERY_FILTERS = re.compile(
+    r"\b(?:new|used|nov[yaeu]|pouzit[yaeu]|without|bez|from|under|below|over|"
+    r"between|around|about|or|no|not|nie|alebo|shipping|delivery|pickup|odber|doprava|"
+    r"recommend|compare|review|versus|vs|what|should|can|lacn[eya]|cheap|cheapest|"
+    + "|".join(COLORS.values())
+    + r")\b"
+    r"|\b[0-9]+(?:gb|tb|mp|eur)\b"
+)
 
 
 def folded(text):
@@ -122,6 +148,33 @@ def budget_patch(text):
             patch[field] = None
             text = re.sub(pattern, " ", text)
     return patch, ambiguous, text
+
+
+def is_model_query(text):
+    """Recognize a short model name or SKU without natural-language qualifiers."""
+    text = " ".join(folded(text).split())
+    return bool(
+        MODEL_QUERY.fullmatch(text)
+        and not STOP.search(text)
+        and not PREFERENCE.search(text)
+        and not MODEL_QUERY_FILTERS.search(text)
+    )
+
+
+def quick_search(message, prior_criteria):
+    text = " ".join(folded(message).replace("’", "'").split()).strip(" .!?")
+    if text in CATALOG_BROWSE:
+        return {"query": "", "patch": {"sort": "relevance"}, "clarify": False}
+    patch, ambiguous, remaining = budget_patch(text)
+    if ambiguous:
+        return None
+    query = LOOKUP_PREFIX.sub("", " ".join(remaining.split()).strip(" .,!?"))
+    prior_query = prior_criteria.get("prior_query", "")
+    if patch and not query and (prior_query or prior_criteria.get("category")):
+        query = prior_query
+    elif not is_model_query(query):
+        return None
+    return {"query": query, "patch": patch, "clarify": False}
 
 
 def _named_filter(text, choices):
@@ -165,7 +218,7 @@ def _attributes(text, rules):
 class OfflineSearch:
     def interpret_search(self, message, prior_criteria, locale):
         text = folded(message)
-        if text.strip(" .!?") in {"all listings", "vsetky ponuky"}:
+        if text.strip(" .!?") in CATALOG_BROWSE:
             return ProviderResult(
                 Outcome.SUCCEEDED,
                 datetime.now(UTC),
@@ -249,7 +302,7 @@ class OfflineSearch:
                 ambiguous |= field in patch
                 patch[field] = value
 
-        ambiguous |= bool(re.search(r"€|\b(?:eur|euros?)\b", text))
+        ambiguous |= bool(re.search(r"€|\b(?:eur|euros?|євро)\b", text))
         ambiguous |= bool(
             re.search(
                 r"\b(?:without a limit|about|around|priblizne|okolo)\b",
@@ -313,6 +366,8 @@ class FallbackSearch:
         self.primary, self.fallback = primary, fallback
 
     def interpret_search(self, message, prior_criteria, locale):
+        if proposal := quick_search(message, prior_criteria):
+            return ProviderResult(Outcome.SUCCEEDED, datetime.now(UTC), value=proposal)
         result = self.primary.interpret_search(message, prior_criteria, locale)
         if result.outcome == Outcome.SUCCEEDED:
             return result

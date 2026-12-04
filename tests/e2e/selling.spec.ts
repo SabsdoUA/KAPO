@@ -32,6 +32,7 @@ async function signIn(page: Page, credentials: Credentials) {
 
 test("opens a new draft from the exact KAPO AI shortcut", async ({ page }) => {
   test.skip(process.env.KAPO_E2E_LIVE_SUPPLY !== "1", "Requires the local Supply Alpha");
+  test.setTimeout(150_000);
   const records = JSON.parse(await readFile("artifacts/identity-fixture-credentials.json", "utf8")) as Credentials[];
   const seller = records.find((record) => record.role === "seller-one");
   if (!seller) throw new Error("Seller fixture is required.");
@@ -75,7 +76,10 @@ test("opens a new draft from the exact KAPO AI shortcut", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Saved drafts" })).toBeVisible();
 
   await input.fill("search for a wooden desk");
-  const search = page.waitForResponse((reply) => reply.url().endsWith("/turns"));
+  // The gateway allows up to 115 seconds for a text turn.
+  const search = page.waitForResponse((reply) => reply.url().endsWith("/turns"), {
+    timeout: 120_000,
+  });
   await input.press("Enter");
   expect((await search).status()).toBe(200);
   await expect(page).toHaveURL(origin + "/");
@@ -111,8 +115,9 @@ test("seller submits a photo and a moderator approves only the selected revision
     .getByRole("combobox", { name: "Category" })
     .selectOption({ label: "Test furniture" });
   await sellerPage
-    .getByRole("combobox", { name: "Condition" })
-    .selectOption("used");
+    .getByRole("group", { name: "Condition" })
+    .getByRole("radio", { name: "Used" })
+    .check();
   await sellerPage
     .getByRole("textbox", { name: "Town or city" })
     .fill("Bratislava");
@@ -142,32 +147,15 @@ test("seller submits a photo and a moderator approves only the selected revision
       preview.evaluate((photo) => (photo as HTMLImageElement).naturalWidth),
     )
     .toBeGreaterThan(0);
-  await sellerPage
-    .getByRole("textbox", { name: "Describe the item or ask a question" })
-    .fill("Help me price this desk.");
-  const adviceRequest = sellerPage.waitForResponse(
-    (reply) =>
-      reply.url().endsWith("/assist") && reply.request().method() === "POST",
-  );
-  await sellerPage.getByRole("button", { name: "Ask for help" }).click();
-  const advice = (await (await adviceRequest).json()).pricing_advice[0];
-  expect(advice.strategies).toHaveLength(3);
-  expect(
-    new Set(advice.evidence.map((row: { kind: string }) => row.kind)),
-  ).toEqual(new Set(["asking", "verified_sold"]));
+  await expect(sellerPage.getByText("Listing assistance", { exact: true })).toHaveCount(0);
 
   async function submit() {
-    await sellerPage
-      .getByRole("checkbox", {
-        name: "I confirm the shown listing details and price.",
-      })
-      .check();
     const response = sellerPage.waitForResponse(
       (reply) =>
         /\/api\/v1\/listing-drafts\/[^/]+\/submit$/.test(reply.url()) &&
         reply.request().method() === "POST",
     );
-    await sellerPage.getByRole("button", { name: "Review and submit" }).click();
+    await sellerPage.getByRole("button", { name: "Publish listing" }).click();
     const result = await response;
     expect(result.status()).toBe(202);
     const listingId = new URL(result.url()).pathname.split("/").at(-2);
@@ -212,11 +200,13 @@ test("seller submits a photo and a moderator approves only the selected revision
     "Synthetic photo and description match.",
   );
   await expect
-    .poll(async () => (await sellerPage.request.get(listingUrl)).status())
+    .poll(async () => (await sellerPage.request.get(listingUrl)).status(), {
+      timeout: 25000,
+    })
     .toBe(200);
   await expect(
     sellerPage.getByRole("link", { name: "Open public listing" }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15000 });
   const original = await (await sellerPage.request.get(listingUrl)).json();
   expect(original.title).toBe(title);
   expect(
@@ -236,7 +226,7 @@ test("seller submits a photo and a moderator approves only the selected revision
   await review(second.revision, "rejected", "Use a more accurate title.");
   await expect(
     sellerPage.getByText("Use a more accurate title."),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15000 });
   await expect
     .poll(
       async () =>
@@ -312,8 +302,9 @@ test.describe("Local AI moderation", () => {
         .getByRole("combobox", { name: "Category" })
         .selectOption({ label: "Test furniture" });
       await page
-        .getByRole("combobox", { name: "Condition" })
-        .selectOption("used");
+        .getByRole("group", { name: "Condition" })
+        .getByRole("radio", { name: "Used" })
+        .check();
       await page
         .getByRole("textbox", { name: "Town or city" })
         .fill("Bratislava");
@@ -339,17 +330,12 @@ test.describe("Local AI moderation", () => {
           preview.evaluate((photo) => (photo as HTMLImageElement).naturalWidth),
         )
         .toBeGreaterThan(0);
-      await page
-        .getByRole("checkbox", {
-          name: "I confirm the shown listing details and price.",
-        })
-        .check();
       const submitting = page.waitForResponse(
         (reply) =>
           reply.url().endsWith("/submit") &&
           reply.request().method() === "POST",
       );
-      await page.getByRole("button", { name: "Review and submit" }).click();
+      await page.getByRole("button", { name: "Publish listing" }).click();
       const response = await submitting;
       expect(response.status()).toBe(202);
       const result = await response.json();
@@ -391,13 +377,8 @@ test.describe("Local AI moderation", () => {
         await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue(
           title,
         );
-        await page
-          .getByRole("checkbox", {
-            name: "I confirm the shown listing details and price.",
-          })
-          .check();
         await expect(
-          page.getByRole("button", { name: "Review and submit" }),
+          page.getByRole("button", { name: "Publish listing" }),
         ).toBeEnabled();
         expect((await page.request.get(publicUrl)).status()).toBe(404);
       } else {

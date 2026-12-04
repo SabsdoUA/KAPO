@@ -5,6 +5,7 @@ import json
 import re
 from http.client import HTTPConnection, HTTPException
 from secrets import token_urlsafe
+from urllib.parse import parse_qs
 from uuid import UUID
 
 from kapo_support.auth import (
@@ -201,9 +202,15 @@ def mount_identity(
         except (OSError, ValueError, HTTPException):
             await _reject(send, 503, "IDENTITY_UNAVAILABLE")
             return
-        if path.endswith("/google/callback") and any(
+        browser_html = any(
             name == b"accept" and b"text/html" in value for name, value in scope["headers"]
-        ):
+        )
+        destination = None
+        if browser_html and path == "/api/v1/auth/google/start" and status == 503:
+            purpose = parse_qs(query).get("purpose")
+            page = "/link-google" if purpose == ["link"] else "/sign-in"
+            destination = page + "?error=google-unavailable"
+        elif browser_html and path == "/api/v1/auth/google/callback":
             destination = "/sign-in?error=google"
             if status == 200:
                 response = json.loads(body)
@@ -217,6 +224,7 @@ def mount_identity(
                         and "\\" not in candidate
                     ):
                         destination = candidate
+        if destination is not None:
             status, body = 303, b""
             outgoing = [(name, value) for name, value in outgoing if name != b"location"]
             outgoing.append((b"location", destination.encode()))

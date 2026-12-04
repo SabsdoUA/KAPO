@@ -90,9 +90,33 @@ class S3MediaStore:
 
     def delete_upload(self, key, derivative):
         try:
-            self.objects.delete_object(Bucket=ORIGINALS, Key=key)
-            self.objects.delete_object(Bucket=DERIVATIVES, Key=derivative)
+            if key:
+                self.objects.delete_object(Bucket=ORIGINALS, Key=key)
+            if derivative:
+                self.objects.delete_object(Bucket=DERIVATIVES, Key=derivative)
         except (ClientError, BotoCoreError, OSError):
+            raise StorageUnavailable("Object storage is unavailable") from None
+
+    def backup_uploads(self, keys):
+        for bucket, index in ((ORIGINALS, 0), (DERIVATIVES, 1)):
+            for key in sorted({pair[index] for pair in keys if pair[index]}):
+                data = self._backup_object(bucket, key)
+                if data is not None:
+                    yield f"{bucket}/{key}", data
+
+    def _backup_object(self, bucket, key):
+        try:
+            result = self.objects.get_object(Bucket=bucket, Key=key)
+            with result["Body"] as body:
+                data = body.read(MAX_BYTES + 1)
+            if len(data) != result["ContentLength"] or len(data) > MAX_BYTES:
+                raise StorageUnavailable("Cannot back up the complete catalog photo")
+            return data
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") in {"NoSuchKey", "404"}:
+                return None
+            raise StorageUnavailable("Object storage is unavailable") from None
+        except (BotoCoreError, OSError):
             raise StorageUnavailable("Object storage is unavailable") from None
 
 

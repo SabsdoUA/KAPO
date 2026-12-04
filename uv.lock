@@ -490,12 +490,14 @@ source = { editable = "backend/marketplace" }
 dependencies = [
     { name = "kapo-service-support" },
     { name = "pillow" },
+    { name = "redis" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "kapo-service-support", editable = "packages/service-support" },
     { name = "pillow", specifier = ">=13,<14" },
+    { name = "redis", specifier = ">=8.1,<9" },
 ]
 
 [[package]]
@@ -583,6 +585,7 @@ dev = [
     { name = "psycopg", extra = ["binary"] },
     { name = "pytest" },
     { name = "pytest-django" },
+    { name = "redis" },
     { name = "ruff" },
     { name = "types-jsonschema" },
 ]
@@ -601,6 +604,7 @@ dev = [
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-django", specifier = ">=4.9,<5" },
+    { name = "redis", specifier = ">=8.1,<9" },
     { name = "ruff", specifier = ">=0.14,<1" },
     { name = "types-jsonschema", specifier = ">=4.25,<5" },
 ]

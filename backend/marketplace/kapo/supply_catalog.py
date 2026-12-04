@@ -1,9 +1,20 @@
-"""Public catalog projection from the currently approved revision."""
+"""Marketplace public catalog, including read-only Alpha examples."""
 
 from django.db.models import F, IntegerField, Q, Value
+from kapo_support.http import ApiProblem
 
-from .catalog_response import summary as demo_summary
-from .models import Category, DemoListing, Listing, ModerationState, Visibility
+from .models import Category, DemoCategory, DemoListing, Listing, ModerationState, Visibility
+
+DEMO_SORT_FIELDS = {
+    "relevance": "position",
+    "newest": "-created_at",
+    "views": "-popularity",
+    "for_you": "position",
+}
+
+
+def catalog_error(code, status):
+    return ApiProblem(status, code, code).response()
 
 
 def public_rows():
@@ -14,8 +25,9 @@ def public_rows():
     )
 
 
-def public_categories():
-    return Category.objects.order_by("pk")
+def public_categories(*, include_approved=True):
+    model = Category if include_approved else DemoCategory
+    return model.objects.order_by("pk")
 
 
 def category_data(row):
@@ -29,20 +41,61 @@ def category_data(row):
     }
 
 
-def public_items(category, sort, query=""):
-    """Merge legacy catalog and real inventory while keeping a single cursor."""
+def demo_category_data(row):
+    return {
+        "id": str(row.pk),
+        "parent_id": None,
+        "labels": row.labels,
+        "attribute_schema_version": 1,
+        "attributes": {},
+        "fulfillment_options": ["pickup", "shipping"],
+    }
+
+
+def demo_summary(row):
+    publication = getattr(row, "alphapublication", None)
+    methods = (
+        ["pickup"]
+        if publication is None
+        else [name for name in ("pickup", "shipping") if getattr(publication, name)]
+    )
+    return {
+        "id": str(row.pk),
+        "revision_id": str(row.revision_id),
+        "version": 1,
+        "title": row.title,
+        "price": {"currency": "EUR", "amount_cents": row.cents},
+        "condition": publication.condition if publication else "used",
+        "location": row.location,
+        "image_url": row.image,
+        "seller": {"id": str(row.seller_id), "display_name": row.seller},
+        "review_pending": False,
+        "purchase_eligible": False,
+        "fulfillment_options": methods,
+    }
+
+
+def public_items(category, sort, query="", *, include_approved=True):
+    """Apply the same example filters and ordering in all catalog profiles."""
     legacy = DemoListing.objects.all()
-    approved = public_rows()
     if category is not None:
         legacy = legacy.filter(category_id=category)
-        approved = approved.filter(category_id=category)
     if query:
         legacy = legacy.filter(Q(title__icontains=query) | Q(location__icontains=query))
+    if not include_approved:
+        return legacy.select_related("alphapublication").order_by(
+            DEMO_SORT_FIELDS[sort], "-created_at", "id"
+        )
+
+    legacy_rank = {"newest": Value(0), "views": -F("popularity")}.get(sort, F("position"))
+    approved = public_rows()
+    if category is not None:
+        approved = approved.filter(category_id=category)
+    if query:
         approved = approved.filter(
             Q(published_revision__title__icontains=query)
             | Q(published_revision__location__icontains=query)
         )
-    legacy_rank = {"newest": Value(0), "views": -F("popularity")}.get(sort, F("position"))
     first = legacy.order_by().values(
         "id",
         "created_at",
@@ -58,7 +111,9 @@ def public_items(category, sort, query=""):
     return first.union(second, all=True).order_by("catalog_rank", "-created_at", "id")
 
 
-def render_items(batch):
+def render_items(batch, *, include_approved=True):
+    if not include_approved:
+        return [demo_summary(row) for row in batch]
     legacy = DemoListing.objects.select_related("alphapublication").in_bulk(
         [item["id"] for item in batch if item["catalog_source"] == 0]
     )

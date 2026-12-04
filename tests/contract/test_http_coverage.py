@@ -81,7 +81,7 @@ def check_surface(name, count):
 
 
 def test_surfaces():
-    for name, count in zip(SURFACES, (89, 10, 2), strict=True):
+    for name, count in zip(SURFACES, (91, 10, 2), strict=True):
         check_surface(name, count)
 
 

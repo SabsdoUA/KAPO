@@ -5,11 +5,21 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import Prefetch
 from django.utils import timezone
 from kapo_support.http import ApiProblem, require_version
 from kapo_support.listing_content import matches_category_attribute
 
-from .models import Category, Condition, Draft, Listing, validate_modes
+from .models import (
+    Category,
+    Condition,
+    Draft,
+    DraftUpload,
+    DraftUploadState,
+    Listing,
+    ListingRevision,
+    validate_modes,
+)
 
 TEXT_LIMITS = {"title": 180, "description": 5000, "location": 100}
 BASE_FIELDS = (*TEXT_LIMITS, "category_id", "condition", "price", "fulfillment_options")
@@ -36,7 +46,25 @@ def _owned(owner: UUID):
 
 
 def list_drafts(owner: UUID):
-    return _owned(owner).order_by("-updated_at", "pk")
+    return (
+        _owned(owner)
+        .select_related("listing__category")
+        .prefetch_related(
+            Prefetch(
+                "uploads",
+                queryset=DraftUpload.objects.exclude(state=DraftUploadState.CLEANUP).order_by(
+                    "position"
+                ),
+                to_attr="visible_uploads",
+            ),
+            Prefetch(
+                "listing__revisions",
+                queryset=ListingRevision.objects.order_by("-revision_number")[:1],
+                to_attr="latest_revisions",
+            ),
+        )
+        .order_by("-updated_at", "pk")
+    )
 
 
 def get_draft(owner: UUID, draft_id: UUID, *, lock: bool = False) -> Draft:
@@ -198,13 +226,14 @@ def save_draft(
         return draft
 
 
-def publication_errors(draft: Draft) -> dict[str, list[str]]:
+def publication_errors(draft: Draft, *, category: Category | None = None) -> dict[str, list[str]]:
     values = draft.proposed_content
     errors = {field: ["This field is required."] for field in BASE_FIELDS if field not in values}
     if not values.get("fulfillment_options"):
         errors["fulfillment_options"] = ["Choose at least one fulfillment method."]
     if "category_id" not in errors:
-        category = _category(values["category_id"])
+        if category is None or str(category.pk) != values["category_id"]:
+            category = _category(values["category_id"])
         attrs = values.get("attributes", {})
         _attributes(attrs, category)
         for field, rule in category.attribute_rules.items():

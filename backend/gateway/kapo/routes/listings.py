@@ -10,7 +10,7 @@ from ..middleware import RoutePolicy, _reject
 ID = r"[0-9a-fA-F-]{36}"
 FAVORITES = re.compile(rf"/api/v1/favorites(?:/{ID})?")
 MARKETPLACE = re.compile(
-    rf"/api/v1/(?:listing-drafts(?:/{ID}(?:/(?:submit|assist|images(?:/{ID}/(?:complete|preview))?))?)?"
+    rf"/api/v1/(?:listing-drafts(?:/{ID}(?:/(?:submit|assist|images(?:/{ID}(?:/complete|/preview)?)?))?)?"
     rf"|me/listings|listings/{ID}/withdraw(?:als/{ID})?"
     rf"|ops/moderation/revisions/{ID}/images/{ID})"
 )

@@ -104,6 +104,8 @@
 .history-row summary {
   display: grid;
   place-items: center;
+  min-width: 44px;
+  min-height: 44px;
   cursor: pointer;
   list-style: none;
   border-radius: 0.5rem;

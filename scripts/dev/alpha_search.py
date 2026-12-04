@@ -11,6 +11,8 @@ from secrets import token_urlsafe
 
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACTS = ROOT / "artifacts" / "native-search"
+APPROVED_FRONTEND = ROOT / "artifacts" / "frontend-active"
+DISABLE_LISTING_SEEDS = ROOT / "artifacts" / "disable-listing-seeds"
 KEYS = (
     "MARKETPLACE_SERVICE_SECRET",
     "AI_SEARCH_SERVICE_SECRET",
@@ -28,8 +30,10 @@ def main():
     if not 1 <= args.port <= 65535 or args.port in (18081, 18082):
         parser.error("Choose a port from 1 to 65535 other than the owner service ports.")
     ports = {"marketplace": 18081, "ai-search": 18082, "gateway": args.port}
-    if not (ROOT / "frontend/dist/index.html").is_file():
-        parser.error("Build the frontend with npm --prefix frontend run build.")
+    try:
+        subprocess.run(["node", str(ROOT / "frontend/scripts/build.mjs")], check=True)
+    except (OSError, subprocess.CalledProcessError):
+        parser.error("Node and the approved frontend at artifacts/frontend-active are required.")
     for port in ports.values():
         with socket.socket() as probe:
             try:
@@ -49,7 +53,7 @@ def main():
         "PROVIDER_MODE": "fake",
         "DJANGO_SETTINGS_MODULE": "kapo.settings",
     }
-    for name in (*KEYS, "KAPO_TEST_SQLITE", "AI_SEARCH_IDENTITY_KEY"):
+    for name in (*KEYS, "AI_SEARCH_IDENTITY_KEY"):
         base.pop(name, None)
     service_env = {
         "marketplace": {
@@ -77,7 +81,7 @@ def main():
             "KAPO_SUPPLY_ENABLED": "0",
             "KAPO_ALPHA_CATALOG": "1",
             "KAPO_PUBLIC_ORIGIN": f"http://localhost:{args.port}",
-            "FRONTEND_ROOT": str(ROOT / "frontend/dist"),
+            "FRONTEND_ROOT": str(APPROVED_FRONTEND),
             "GATEWAY_MARKETPLACE_HOST": "127.0.0.1",
             "GATEWAY_MARKETPLACE_PORT": str(ports["marketplace"]),
             "GATEWAY_AI_SEARCH_HOST": "127.0.0.1",
@@ -101,8 +105,9 @@ def main():
                     check=True,
                 )
             if service == "marketplace":
+                seed_args = ["--categories-only"] if DISABLE_LISTING_SEEDS.is_file() else []
                 subprocess.run(
-                    [sys.executable, "-m", "django", "seed_catalog"],
+                    [sys.executable, "-m", "django", "seed_catalog", *seed_args],
                     env=environment,
                     check=True,
                 )

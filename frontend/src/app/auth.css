@@ -35,6 +35,7 @@
 .auth-brand {
   font-size: 2.5rem;
   line-height: 1.2;
+  text-decoration: none;
 }
 .auth-tagline {
   margin-top: 1.5rem;

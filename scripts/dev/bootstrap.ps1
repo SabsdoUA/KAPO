@@ -13,21 +13,21 @@ if ($Supply) {
     $Identity = $true
 }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$skipListingSeeds = Test-Path -LiteralPath (Join-Path $root 'artifacts/disable-listing-seeds') -PathType Leaf
+$catalogSeedArgs = @()
+if ($skipListingSeeds) { $catalogSeedArgs += '--categories-only' }
 $python = if ($IsWindows) { './.venv/Scripts/python.exe' } else { './.venv/bin/python' }
-$npm = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
-function Invoke-Npm([string[]]$Arguments) {
-    if ($IsWindows) {
-        $npmCli = Join-Path (Split-Path (Get-Command npm.cmd).Source) 'node_modules/npm/bin/npm-cli.js'
-        & node $npmCli @Arguments
-    } else { & npm @Arguments }
-    if ($LASTEXITCODE -ne 0) { throw 'npm command failed.' }
-}
 Push-Location $root
 try {
     foreach ($command in @('docker', 'uv')) {
         if (-not (Get-Command $command -ErrorAction SilentlyContinue)) {
             throw "Required command missing: $command"
         }
+    }
+    if ($Profile -eq 'full') {
+        if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node is required to verify the approved frontend.' }
+        & node frontend/scripts/build.mjs
+        if ($LASTEXITCODE -ne 0) { throw 'Approved frontend verification failed.' }
     }
     & docker info --format '{{.ServerVersion}}'
     if ($LASTEXITCODE -ne 0) { throw 'Docker Linux Engine is not available.' }
@@ -80,12 +80,6 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Owner database or bucket provisioning failed.' }
     Write-Host 'Infrastructure ready. Mailpit: http://localhost:8025. Local S3: http://localhost:8333.'
     if ($Profile -eq 'full') {
-        if ((& node --version) -notmatch '^v24\.') { throw 'Frontend build requires Node 24 in PATH.' }
-        Push-Location frontend
-        try {
-            Invoke-Npm @('ci','--ignore-scripts')
-            Invoke-Npm @('run','build')
-        } finally { Pop-Location }
         $active = Get-Content infrastructure/compose/active-services.json -Raw | ConvertFrom-Json
         $appCompose = @('compose','--env-file',$envPath,'-f','infrastructure/compose/compose.yml','-f','infrastructure/compose/application.yml','--profile','full')
         foreach ($service in $active.services) {
@@ -116,7 +110,7 @@ try {
                 } finally { $stream.Dispose() }
             }
             $appCompose += @('--env-file',$identityEnv,'--env-file',$notificationEnv,'-f','infrastructure/compose/identity.yml')
-            $active.services += @([pscustomobject]@{name='identity'}, [pscustomobject]@{name='notifications'})
+            $active.services += @([pscustomobject]@{name='identity'}, [pscustomobject]@{name='notifications-account-worker'})
             $supplyEnv = Join-Path $root 'artifacts/supply-keys.env'
             if (-not (Test-Path -LiteralPath $supplyEnv)) {
                 $names = @('MARKETPLACE_GATEWAY_KEY','MARKETPLACE_MODERATION_KEY','MARKETPLACE_IDENTITY_KEY','MARKETPLACE_AI_KEY','MODERATION_GATEWAY_KEY','MODERATION_IDENTITY_KEY')
@@ -150,7 +144,7 @@ try {
             & docker @appCompose run --rm --no-deps $service.name python -m django migrate --noinput
             if ($LASTEXITCODE -ne 0) { throw "Owner migration failed: $($service.name)." }
             if ($service.name -eq 'marketplace' -and $Providers -eq 'fake') {
-                & docker @appCompose run --rm --no-deps marketplace python -m django seed_catalog
+                & docker @appCompose run --rm --no-deps marketplace python -m django seed_catalog @catalogSeedArgs
                 if ($LASTEXITCODE -ne 0) { throw 'Marketplace demo fixture provisioning failed.' }
             }
         }
@@ -182,10 +176,12 @@ try {
                 & docker @appCompose run --rm --no-deps -T ai-search python -m django seed_pricing_evidence
                 if ($LASTEXITCODE -ne 0) { throw 'Local pricing fixture provisioning failed.' }
             }
-            & docker @appCompose run --rm --no-deps -T marketplace python -m django seed_listings
-            if ($LASTEXITCODE -ne 0) { throw 'Local supply fixture provisioning failed.' }
-            & docker @appCompose run --rm --no-deps -T moderation python -m django seed_supply_reviews
-            if ($LASTEXITCODE -ne 0) { throw 'Local review fixture provisioning failed.' }
+            if (-not $skipListingSeeds) {
+                & docker @appCompose run --rm --no-deps -T marketplace python -m django seed_listings
+                if ($LASTEXITCODE -ne 0) { throw 'Local supply fixture provisioning failed.' }
+                & docker @appCompose run --rm --no-deps -T moderation python -m django seed_supply_reviews
+                if ($LASTEXITCODE -ne 0) { throw 'Local review fixture provisioning failed.' }
+            }
         }
         Write-Host 'Entry point ready at http://localhost:8080. Product capabilities follow activated slices.'
     }

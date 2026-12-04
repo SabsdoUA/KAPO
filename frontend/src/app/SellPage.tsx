@@ -54,15 +54,28 @@ export function SellPage({
           {lang === 'sk' ? 'Načítavajú sa koncepty…' : 'Loading drafts…'}
         </p>
       ) : (
-        <button type="button" onClick={() => void supply.refetch()}>
-          {lang === 'sk' ? 'Skúsiť znova' : 'Try again'}
-        </button>
+        <>
+          <p role="alert">
+            {lang === 'sk'
+              ? 'Koncepty sa nepodarilo načítať.'
+              : 'Could not load your drafts.'}
+          </p>
+          <button type="button" onClick={() => void supply.refetch()}>
+            {lang === 'sk' ? 'Skúsiť znova' : 'Try again'}
+          </button>
+        </>
       )}
     </article>
   );
 }
 
-function SignInToSell({ lang, next }: { lang: Lang; next: 'new-listing' | 'my-listings' }) {
+function SignInToSell({
+  lang,
+  next,
+}: {
+  lang: Lang;
+  next: 'new-listing' | 'my-listings';
+}) {
   return (
     <article className="sell-page">
       <Link to={'/sign-in?next=' + next}>

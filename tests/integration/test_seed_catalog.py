@@ -21,23 +21,38 @@ from django.db import connection
 from kapo.management.commands.seed_catalog import validate_target
 from kapo.models import Category, DemoCategory, DemoListing, Favorite
 
+native_root = Path("artifacts/native-search")
+validate_target(
+    {"ENGINE": "django.db.backends.sqlite3", "NAME": native_root / "marketplace.sqlite3"},
+    "local", "fake", native_root,
+)
+try:
+    validate_target(
+        {"ENGINE": "django.db.backends.sqlite3", "NAME": Path("artifacts/alpha/catalog.sqlite3")},
+        "local", "fake", native_root,
+    )
+except CommandError:
+    pass
+else:
+    raise AssertionError("Retired Alpha seed target was accepted")
+
 try:
     validate_target({"ENGINE": "django.db.backends.postgresql", "NAME": "marketplace_db",
                      "HOST": "outside.example", "USER": "marketplace"},
-                    "local", "fake", Path("."))
+                    "local", "fake", native_root)
 except CommandError:
     pass
 else:
     raise AssertionError("Remote database must be rejected")
 try:
-    validate_target(connection.settings_dict, "staging", "fake", Path("."))
+    validate_target(connection.settings_dict, "staging", "fake", native_root)
 except CommandError:
     pass
 else:
     raise AssertionError("Staging seed must be rejected")
 call_command("migrate", verbosity=0)
 call_command("seed_catalog", stdout=StringIO())
-assert Category.objects.count() == DemoCategory.objects.count() == 5
+assert Category.objects.count() == DemoCategory.objects.count() == 16
 category = Category.objects.first()
 custom_labels = {"sk": "Upravená kategória", "en": "Edited category"}
 Category.objects.filter(pk=category.pk).update(labels=custom_labels)
@@ -62,9 +77,9 @@ assert Favorite.objects.filter(legacy_user_id=1, listing_id=fixture.pk).exists()
         **os.environ,
         "APP_ENV": "test",
         "PROVIDER_MODE": "fake",
-        "KAPO_TEST_SQLITE": ":memory:",
+        "MARKETPLACE_LOCAL_SQLITE": ":memory:",
         "DJANGO_SETTINGS_MODULE": "kapo.settings",
-        "MARKETPLACE_SERVICE_SECRET": "isolated-seed-fixture-test-only",
+        "MARKETPLACE_SERVICE_SECRET": "isolated-seed-fixture-test-only-key",
         "PYTHONPATH": os.pathsep.join(
             str(ROOT / path) for path in ("backend/marketplace", "packages/service-support")
         ),
@@ -105,13 +120,13 @@ with psycopg.connect(
         from kapo.urls import categories
         from django.test import RequestFactory
         import json
-        assert Category.objects.count() == DemoCategory.objects.count() == 5
+        assert Category.objects.count() == DemoCategory.objects.count() == 16
         assert DemoListing.objects.count() == 12
         response = categories(RequestFactory().get('/api/v1/categories'))
         assert response.status_code == 200
-        assert len(json.loads(response.content)['items']) == 5
+        assert len(json.loads(response.content)['items']) == 16
         call_command('seed_catalog', stdout=StringIO())
-        assert Category.objects.count() == 5 and DemoListing.objects.count() == 12
+        assert Category.objects.count() == 16 and DemoListing.objects.count() == 12
     finally:
         connections.close_all()
         owner.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(schema)))

@@ -10,7 +10,15 @@ Potrebujete Docker Desktop s Linux engine, PowerShell 7, Node.js 24 LTS (npm), P
 pwsh -File scripts/dev/bootstrap.ps1 -Profile full -Providers fake -Supply
 ```
 
-Bootstrap zostaví frontend, aplikuje migrácie a spustí služby na [localhost:8080](http://localhost:8080). Účty, profily a relácie spravuje Identity. Inzeráty a obľúbené položky spravuje Marketplace. PostgreSQL a objektové úložisko používajú zväzky Docker.
+Pri bezacom lokalnom profile Supply mozes skontrolovat ciel cistenia katalogu prikazom
+`pwsh -File scripts/dev/clear-alpha-catalog.ps1`. Parameter `-Apply` vytvori overeny
+ZIP zalohy v `artifacts/catalog-backups/`, odstrani ponuky vratane konceptov a demo
+ponuk a overi prazdny katalog aj oba druhy vyhladavania. Zachovava kategorie, ucty,
+ulozene vyhladavania a historiu rozhovorov. Ak sa prerusi cistenie fotiek alebo
+indexu po vymazani ponuk, pouzi `-ResumeMediaBackup <nazov-zalohy.zip>` pred
+pridavanim novych ponuk. Pri dalsom spusteni Alpha sa demo ponuky nevytvoria.
+
+Bootstrap overí schválený frontend, aplikuje migrácie a spustí služby na [localhost:8080](http://localhost:8080). Účty, profily a relácie spravuje Identity. Inzeráty a obľúbené položky spravuje Marketplace. PostgreSQL a objektové úložisko používajú zväzky Docker.
 
 Overenie spustenej aplikácie:
 
@@ -60,7 +68,11 @@ pwsh -File scripts/test/check.ps1 -Suite e2e
 
 Testy vytvárajú syntetické lokálne účty a inzeráty. Počas prehliadačových testov neupravujte frontend; Vite môže obnoviť formuláre. Výsledky sú v ignorovanom `artifacts/<suite>/`; tento priečinok obsahuje aj tajné údaje, preto ho nezdieľajte celý.
 
-Pri úpravách rozhrania nechajte Alpha bežať na porte 8080 a v druhom termináli spustite `npm --prefix frontend run dev`. Vite používa samostatný vývojový port a požiadavky API presmerúva na port 8080. Premenná `KAPO_DEV_API_ORIGIN` umožňuje nastaviť inú adresu backendu.
+### Schválený frontend
+
+Jediný frontend pre lokálne nasadenie je v `artifacts/frontend-active/`. Presnú sadu súborov a ich SHA-256 určuje [schválený manifest](frontend/approved-build.sha256). Príkaz `npm --prefix frontend run build` overí túto sadu. Docker a natívny launcher pri chýbajúcich, zmenených alebo pridaných súboroch zastavia štart. Nový checkout potrebuje lokálnu kópiu schváleného zostavenia, pretože výstupy zostavenia do Gitu nepatria.
+
+`npm --prefix frontend run dev` aj `preview` zobrazia schválený frontend a cez Vite presmerujú API na port 8080. Premenná `KAPO_DEV_API_ORIGIN` umožňuje nastaviť inú adresu API. Playwright používa `test:serve` pre izolované testy zdrojov. `check:bundle` overuje zostavenie zdrojov v pamäti.
 
 Predávajúci otvorí `/sell` cez Predať predmet, Moje inzeráty alebo Pomôcť predať. Moderátor s oprávnením otvorí `/review-queue`. Prihlasovacie údaje syntetických účtov sú v ignorovanom súbore `artifacts/identity-fixture-credentials.json`. Použite v prehliadači `http://localhost:8080`, aby mutácie účtu, nahrávanie fotografií a návrat z Google používali rovnaký pôvod.
 

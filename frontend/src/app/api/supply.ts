@@ -1,9 +1,10 @@
 import { accountCsrf } from './accounts';
 import type { Draft, DraftPhoto, ListingFields, Operation } from './generated';
 
-export type DraftStatus = {
+type DraftStatus = {
   revision_id: string;
-  status: 'pending' | 'review_required' | 'approved' | 'rejected' | 'unavailable';
+  status:
+    'pending' | 'review_required' | 'approved' | 'rejected' | 'unavailable';
   url: string;
 };
 
@@ -21,6 +22,7 @@ export class SupplyError extends Error {
   constructor(
     public status: number,
     public code: string,
+    public fields: string[] = [],
   ) {
     super(code);
   }
@@ -56,7 +58,12 @@ export async function supplyRequest<T>(
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
-    throw new SupplyError(response.status, detail?.code ?? 'REQUEST_FAILED');
+    const fields = detail?.field_errors;
+    throw new SupplyError(
+      response.status,
+      detail?.code ?? 'REQUEST_FAILED',
+      fields && typeof fields === 'object' ? Object.keys(fields) : [],
+    );
   }
   return response.json() as Promise<T>;
 }
@@ -91,6 +98,12 @@ export const createDraft = (operation?: string) =>
 export const readDraft = (id: string) =>
   supplyRequest<SupplyDraft>(draftPath(id));
 
+export const removeDraftPhoto = (draft: SupplyDraft, photoId: string) =>
+  supplyRequest<SupplyDraft>(
+    `${draftPath(draft.id)}/images/${encodeURIComponent(photoId)}`,
+    { method: 'DELETE', version: draft.version },
+  );
+
 export const saveDraft = (
   draft: SupplyDraft,
   fields: ListingFields,
@@ -110,6 +123,23 @@ export const submitDraft = (draft: SupplyDraft, operation: string) =>
     body: {
       confirmed_revision_hash: draft.confirmation_hash,
       explicit_confirmation: true,
+    },
+  });
+
+export const assistDraft = (
+  draft: SupplyDraft,
+  message: string,
+  locale: string,
+) =>
+  supplyRequest<SupplyDraft>(`${draftPath(draft.id)}/assist`, {
+    method: 'POST',
+    locale,
+    body: {
+      message,
+      draft_version: draft.version,
+      photo_ids: draft.photos
+        .filter((photo) => photo.state === 'validated')
+        .map((photo) => photo.id),
     },
   });
 

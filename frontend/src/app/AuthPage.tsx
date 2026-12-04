@@ -135,15 +135,23 @@ export function AuthPage({
   const authError = new URLSearchParams(window.location.search).get('error');
   const next = new URLSearchParams(window.location.search).get('next');
   const loginDestination =
-    next === 'new-listing' ? pendingNewListing() : next === 'my-listings' ? '/my-listings' : '/';
+    next === 'new-listing'
+      ? pendingNewListing()
+      : next === 'my-listings'
+        ? '/my-listings'
+        : '/';
   const errorMessage =
     authError === 'ownership'
       ? lang === 'sk'
         ? 'Použi pôvodný spôsob prihlásenia do účtu.'
         : 'Use the original sign-in method for this account.'
-      : lang === 'sk'
-        ? 'Prihlásenie cez Google sa nepodarilo. Skús znova.'
-        : 'Google sign-in did not finish. Please try again.';
+      : authError === 'google-unavailable'
+        ? lang === 'sk'
+          ? 'Prihlásenie cez Google je momentálne nedostupné.'
+          : 'Google sign-in is currently unavailable.'
+        : lang === 'sk'
+          ? 'Prihlásenie cez Google sa nepodarilo. Skús znova.'
+          : 'Google sign-in did not finish. Please try again.';
 
   useEffect(() => {
     const previous = document.title;
@@ -209,7 +217,19 @@ export function AuthPage({
           Object.entries(payload).filter(([, value]) => value !== undefined),
         ),
       );
-      if (!response.ok) {
+      if (response.status === 429) {
+        setNotice(
+          sk
+            ? 'Príliš veľa pokusov. Skús to znova o 15 minút.'
+            : 'Too many attempts. Try again in 15 minutes.',
+        );
+      } else if (response.status >= 500) {
+        setNotice(
+          sk
+            ? 'Služba účtov je dočasne nedostupná. Skús to znova o chvíľu.'
+            : 'The account service is temporarily unavailable. Try again in a moment.',
+        );
+      } else if (!response.ok) {
         setNotice(
           mode === 'login'
             ? sk
@@ -253,7 +273,14 @@ export function AuthPage({
       <aside className="auth-art">
         <img src={assets.art} alt="" />
         <div>
-          <p className="auth-brand">kapo.</p>
+          <Link
+            className="auth-brand"
+            aria-label="KAPO"
+            to="/"
+            state={{ showHomeCatalog: true }}
+          >
+            kapo.
+          </Link>
           <p className="auth-tagline">
             {t.tagline[0]}
             <br />
@@ -327,7 +354,10 @@ export function AuthPage({
               disabled={!authReady}
               onClick={() =>
                 window.location.assign(
-                  accountGooglePath(mode === 'link' ? 'link' : 'login', loginDestination),
+                  accountGooglePath(
+                    mode === 'link' ? 'link' : 'login',
+                    loginDestination,
+                  ),
                 )
               }
             >

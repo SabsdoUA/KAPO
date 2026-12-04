@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   useInfiniteQuery,
   useMutation,
@@ -107,8 +107,9 @@ export function SearchHistoryPage({
   onStart: () => void;
 }) {
   const t = copy[locale];
-  const [filter, setFilter] = useState('');
-  const term = filter.trim();
+  const [filter, setFilter] = useState<string | null>(null);
+  const filterInput = useRef<HTMLInputElement>(null);
+  const term = filter?.trim() ?? '';
   const client = useQueryClient();
   const history = useInfiniteQuery({
     queryKey: ['search-history', owner, term],
@@ -125,7 +126,11 @@ export function SearchHistoryPage({
       client.invalidateQueries({ queryKey: ['search-history', owner] }),
   });
   const items = history.data?.pages.flatMap((page) => page.items) ?? [];
-  const hasFilter = !!owner && (items.length > 0 || !!filter);
+  const hasFilter = !!owner && (items.length > 0 || filter !== null);
+  function clearFilter() {
+    setFilter('');
+    filterInput.current?.focus();
+  }
   return (
     <article className="search-history">
       <header className="collection-heading">
@@ -136,10 +141,11 @@ export function SearchHistoryPage({
         <label className="history-filter">
           <img src={asset('filter')} alt="" />
           <input
+            ref={filterInput}
             type="search"
             aria-label={t.filter}
             placeholder={t.filter}
-            value={filter}
+            value={filter ?? ''}
             maxLength={120}
             onChange={(event) => setFilter(event.target.value)}
           />
@@ -224,7 +230,7 @@ export function SearchHistoryPage({
           <button
             className="history-primary"
             type="button"
-            onClick={term ? () => setFilter('') : onStart}
+            onClick={term ? clearFilter : onStart}
           >
             {term ? t.clear : t.start}
           </button>

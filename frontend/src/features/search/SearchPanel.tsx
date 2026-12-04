@@ -3,7 +3,6 @@ import type { Locale } from '../../locales';
 
 export function SearchFeedback({
   locale,
-  clarification,
   error,
   resetAt,
   pending,
@@ -13,7 +12,6 @@ export function SearchFeedback({
   browse,
 }: {
   locale: Locale;
-  clarification?: string | undefined;
   error?: string | undefined;
   resetAt?: string | undefined;
   pending?: boolean | undefined;
@@ -142,5 +140,5 @@ export function SearchFeedback({
       </p>
     );
   }
-  return clarification ? <p role="status">{clarification}</p> : null;
+  return null;
 }

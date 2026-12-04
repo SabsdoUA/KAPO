@@ -148,6 +148,11 @@ export type Alternative = {
 };
 export type Usage = { remaining: number; reset_at: string };
 export type SearchHistoryEntry = { id: Id; title: string; updated_at: string };
+export type SearchModels = {
+  assistant: string | null;
+  catalog: string | null;
+  vision: string | null;
+};
 export type SearchHistoryPage = {
   items: Array<SearchHistoryEntry>;
   next_cursor: string | null;
@@ -161,6 +166,8 @@ export type SearchHistoryTurn = {
     match_count: number;
     alternative_count: number;
     preview_count: number;
+    suggestion?: string;
+    answer?: string;
     clarification?: string;
   };
 };
@@ -182,6 +189,8 @@ export type SearchResult = {
   alternatives: Array<Alternative>;
   catalog_previews?: Array<ListingSummary>;
   catalog_preview_alternatives?: Array<Alternative>;
+  suggestion?: string;
+  answer?: string;
   clarification?: string;
   saved_search_offer?: SearchCriteria;
   usage: Usage;
@@ -1013,6 +1022,24 @@ export interface ApiOperations {
       '503': Error;
     };
   };
+  removeDraftPhoto: {
+    method: 'DELETE';
+    path: '/listing-drafts/{id}/images/{image_id}';
+    body: never;
+    pathParameters: { id: Id; image_id: Id };
+    headerParameters: { 'If-Match': string };
+    queryParameters: never;
+    responses: {
+      '200': Draft;
+      '401': Error;
+      '403': Error;
+      '404': Error;
+      '412': Error;
+      '422': Error;
+      '428': Error;
+      '503': Error;
+    };
+  };
   completeDraftUpload: {
     method: 'POST';
     path: '/listing-drafts/{id}/images/{image_id}/complete';
@@ -1153,6 +1180,15 @@ export interface ApiOperations {
       '429': Error;
       '503': Error;
     };
+  };
+  getSearchModels: {
+    method: 'GET';
+    path: '/search/models';
+    body: never;
+    pathParameters: never;
+    headerParameters: never;
+    queryParameters: never;
+    responses: { '200': SearchModels; '401': Error; '503': Error };
   };
   listSearchHistory: {
     method: 'GET';

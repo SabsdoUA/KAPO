@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import type { ListingDetail } from './api/generated';
 import { useListing } from './api/catalog';
 import { listingCondition } from './listingCondition';
-import { price, Failure, type PageProps } from './listingUi';
+import { price, Failure, ListingPhoto, type PageProps } from './listingUi';
 export function Detail(props: PageProps) {
   const { id = '' } = useParams();
   return <ListingById id={id} {...props} />;
@@ -12,14 +12,18 @@ export function Detail(props: PageProps) {
 export function ListingById({ id, ...props }: PageProps & { id: string }) {
   const item = useListing(id);
   const { t } = props;
-  if (item.isPending) return <p>{t.loading}</p>;
+  if (item.isPending) return <p role="status">{t.loading}</p>;
   if (item.isError)
     return item.error.message === '404' ? (
       <p>
-        {t.missing} <Link to="/">{t.back}</Link>
+        {t.listingMissing} <Link to="/">{t.back}</Link>
       </p>
     ) : (
-      <Failure t={t} retry={() => void item.refetch()} />
+      <Failure
+        t={t}
+        message={t.listingFailed}
+        retry={() => void item.refetch()}
+      />
     );
   return <ListingDetails key={id} item={item.data} {...props} />;
 }
@@ -31,17 +35,21 @@ function ListingDetails({
   const { lang, saved, toggle } = props;
   const slovak = lang === 'sk';
   const [photoIndex, setPhotoIndex] = useState(0);
-  const [feedback, setFeedback] = useState<'contact' | 'copied' | 'link'>();
+  const [feedback, setFeedback] = useState<'copied' | 'link'>();
   const isDemoMouse = item.image_url === '/alpha/03cec.webp';
   const gallery = [...item.gallery].sort((a, b) => a.position - b.position);
   const photos = [
-    ...new Set([
-      item.image_url,
-      ...gallery.map((photo) => photo.url),
-      ...(isDemoMouse ? ['/alpha/498-3137.png', '/alpha/498-3138.png'] : []),
-    ]),
+    ...new Set(
+      [
+        item.image_url,
+        ...gallery.map((photo) => photo.url),
+        ...(isDemoMouse ? ['/alpha/498-3137.png', '/alpha/498-3138.png'] : []),
+      ].filter(Boolean),
+    ),
   ];
-  const currentPhoto = photos[photoIndex] ?? item.image_url;
+  const activePhoto = photoIndex < photos.length ? photoIndex : 0;
+  const currentPhoto = photos[activePhoto];
+  const isOwner = item.seller.id === props.accountId;
   const seller = item.seller.display_name;
   const initials = seller
     .split(/\s+/)
@@ -112,14 +120,18 @@ function ListingDetails({
           aria-label={slovak ? 'Fotografie produktu' : 'Product photos'}
         >
           <div className="detail-photo">
-            <img
+            <ListingPhoto
+              key={currentPhoto}
               src={currentPhoto}
               alt={item.title}
-              data-cover={photoIndex === 0}
+              lang={lang}
+              cover={activePhoto === 0}
             />
-            <span aria-live="polite">
-              {Math.min(photoIndex + 1, photos.length)} / {photos.length}
-            </span>
+            {photos.length > 0 && (
+              <span aria-live="polite">
+                {activePhoto + 1} / {photos.length}
+              </span>
+            )}
           </div>
           {photos.length > 1 && (
             <div className="detail-thumbnails">
@@ -127,7 +139,7 @@ function ListingDetails({
                 <button
                   key={url}
                   type="button"
-                  aria-pressed={index === photoIndex}
+                  aria-pressed={index === activePhoto}
                   aria-label={
                     slovak
                       ? `Zobraziť fotografiu ${index + 1}`
@@ -150,6 +162,15 @@ function ListingDetails({
               : item.category.labels[lang]}
           </p>
           <h1>{item.title}</h1>
+          {(item.review_pending || !item.purchase_eligible) && (
+            <p className="listing-unavailable">
+              {item.review_pending
+                ? slovak
+                  ? 'Úpravy sa kontrolujú. Zatiaľ je zobrazená posledná schválená verzia.'
+                  : 'Edits are under review. You’re viewing the last approved version.'
+                : props.t.notForSale}
+            </p>
+          )}
           <div className="detail-price">
             <strong>{price(item.price.amount_cents, lang)}</strong>
             <span>{listingCondition(item, props)}</span>
@@ -173,13 +194,19 @@ function ListingDetails({
                 <strong>{seller}</strong>
               </div>
             </div>
-            <button
-              className="detail-contact"
-              type="button"
-              onClick={() => setFeedback('contact')}
-            >
-              {slovak ? 'Kontaktovať predajcu' : 'Contact seller'}
-            </button>
+            {isOwner ? (
+              <Link className="detail-contact" to="/my-listings">
+                {slovak ? 'Spravovať inzerát' : 'Manage listing'}
+              </Link>
+            ) : (
+              item.purchase_eligible && (
+                <p className="detail-contact detail-contact-unavailable">
+                  {slovak
+                    ? 'Správy predajcom zatiaľ v Alpha nie sú dostupné.'
+                    : 'Seller messaging is unavailable in Alpha.'}
+                </p>
+              )
+            )}
             <div className="detail-actions">
               <button
                 type="button"
@@ -199,25 +226,25 @@ function ListingDetails({
                 {slovak ? 'Zdieľať' : 'Share'}
               </button>
             </div>
-            {feedback === 'contact' && (
-              <small role="status">
-                {slovak
-                  ? 'Správy zatiaľ nie sú dostupné.'
-                  : 'Messaging is not available yet.'}
-              </small>
-            )}
             {feedback === 'copied' && (
               <small role="status">
                 {slovak ? 'Odkaz skopírovaný.' : 'Link copied.'}
               </small>
             )}
             {feedback === 'link' && (
-              <input
-                readOnly
-                aria-label={slovak ? 'Odkaz na inzerát' : 'Listing link'}
-                value={listingUrl}
-                onFocus={(event) => event.currentTarget.select()}
-              />
+              <>
+                <small role="status">
+                  {slovak
+                    ? 'Odkaz skopíruj z poľa nižšie.'
+                    : 'Copy the link from the field below.'}
+                </small>
+                <input
+                  readOnly
+                  aria-label={slovak ? 'Odkaz na inzerát' : 'Listing link'}
+                  value={listingUrl}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </>
             )}
           </section>
         </div>

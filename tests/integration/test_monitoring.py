@@ -14,6 +14,8 @@ from uuid import uuid4
 import django
 django.setup()
 from django.core.management import call_command
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from kapo_support.http import ApiProblem
 from kapo_support.records import Outbox
@@ -90,8 +92,55 @@ assert MatchCandidate.objects.filter(state="superseded").count() == 2
 assert Outbox.objects.filter(type="saved_search.matched").count() == 2
 """
 
+QUERY_PROBE = """
+from collections import Counter
+
+from kapo.models import SavedSearch
+
+SavedSearch.objects.all().update(state="paused")
+SavedSearch.objects.bulk_create(
+    SavedSearch(user_id=uuid4(), criteria_snapshot=criteria) for _ in range(32)
+)
+listing = ListingSnapshot(
+    uuid4(), 1, uuid4(), category, title="wooden desk",
+    price_cents=35000, condition="used", eligible=True,
+)
+apply_snapshot(listing)
+publication = {
+    "event_id": str(uuid4()), "aggregate_id": str(listing.listing_id), "aggregate_version": 1,
+    "occurred_at": (timezone.now() + timedelta(seconds=1)).isoformat(),
+}
+public_item = {listing.listing_id: {"version": 1, "purchase_eligible": True}}
+samples = Counter()
+with patch("kapo.monitoring.summaries", return_value=public_item):
+    assert match_publication(publication) == 0
+    for _ in range(30):
+        with CaptureQueriesContext(connection) as queries:
+            assert match_publication(publication) == 0
+        samples[len(queries)] += 1
+print(f"Queries per publication over 30 measured runs: {dict(samples)}")
+assert max(samples) <= 5, samples
+
+permissive, _ = create_monitor(
+    actor, {**criteria, "max_cents": 35000}, key="larger-budget", confirmed=True,
+)
+with patch("kapo.monitoring.summaries", return_value=public_item):
+    assert match_publication(publication | {
+        "occurred_at": (timezone.now() + timedelta(seconds=1)).isoformat(),
+    }) == 1
+assert MatchCandidate.objects.get(listing_id=listing.listing_id).saved_search_id == permissive.pk
+"""
+
 
 def test_monitor_confirmation_strict_price_deduplication_and_pause():
+    run_probe(PROBE)
+
+
+def test_identical_monitors_share_one_listing_match_query():
+    run_probe(PROBE + QUERY_PROBE)
+
+
+def run_probe(code):
     env = {
         **os.environ,
         "PYTHONPATH": os.pathsep.join(
@@ -103,7 +152,7 @@ def test_monitor_confirmation_strict_price_deduplication_and_pause():
         "AI_SEARCH_SERVICE_SECRET": "monitor-test-fixture-key-for-sqlite",
     }
     process = subprocess.run(
-        [sys.executable, "-c", PROBE],
+        [sys.executable, "-c", code],
         cwd=ROOT,
         env=env,
         capture_output=True,
@@ -111,4 +160,5 @@ def test_monitor_confirmation_strict_price_deduplication_and_pause():
         encoding="utf-8",
         timeout=45,
     )
-    assert process.returncode == 0, process.stderr
+    assert process.returncode == 0, process.stdout + process.stderr
+    print(process.stdout, end="")

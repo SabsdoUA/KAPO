@@ -16,7 +16,7 @@ GUEST_COOKIE = re.compile(r"(?:^|;\s*)__Host-kapo_search_guest=([A-Za-z0-9_:-]{1
 
 
 def route_for(path):
-    if SAVED.fullmatch(path) or HISTORY.fullmatch(path):
+    if path == "/api/v1/search/models" or SAVED.fullmatch(path) or HISTORY.fullmatch(path):
         return RoutePolicy("ai-search", authenticated=True)
     if ROUTE.fullmatch(path):
         return RoutePolicy("ai-search", forward_cookies=True, guest_csrf=True)
@@ -61,7 +61,7 @@ async def dispatch(scope, receive, send, exchange, host, port):
             payload,
             host=host,
             port=port,
-            timeout=115 if photo_turn else 25,
+            timeout=175 if photo_turn else 115 if TURN.fullmatch(scope["path"]) else 25,
         )
     except OverflowError:
         await _reject(send, 413, "PAYLOAD_TOO_LARGE")

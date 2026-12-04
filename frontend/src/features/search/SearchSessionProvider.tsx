@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { accountCsrf } from '../../app/api/accounts';
 import type {
   Comparisons,
@@ -19,7 +19,11 @@ class SearchError extends Error {
   }
 
   static fromReply(
-    reply: { code?: string; current_version?: number; reset_at?: string } | null,
+    reply: {
+      code?: string;
+      current_version?: number;
+      reset_at?: string;
+    } | null,
   ) {
     return new SearchError(
       reply?.code ?? 'SEARCH_UNAVAILABLE',
@@ -90,6 +94,8 @@ type State = {
   result?: SearchResult;
   message?: string;
   pending?: boolean;
+  restoring?: boolean;
+  restoreError?: string;
   photoTurn?: boolean;
   uploadProgress?: number | null;
   error?: string;
@@ -110,6 +116,17 @@ export function useConversationalSearch(scope: string, locale: Locale) {
     photos: File[];
   }>(null);
 
+  if (state.scope !== scope) setState({ scope });
+
+  useLayoutEffect(
+    () => () => {
+      request.current?.abort();
+      session.current = null;
+      last.current = null;
+    },
+    [scope],
+  );
+
   function reset() {
     request.current?.abort();
     session.current = null;
@@ -124,7 +141,7 @@ export function useConversationalSearch(scope: string, locale: Locale) {
       const controller = new AbortController();
       request.current = controller;
       session.current = null;
-      setState({ scope, pending: true });
+      setState({ scope, restoring: true });
       try {
         const history = await readHistory(id, controller.signal);
         if (controller.signal.aborted) return;
@@ -139,8 +156,9 @@ export function useConversationalSearch(scope: string, locale: Locale) {
         if (controller.signal.aborted) return;
         setState({
           scope,
-          error:
-            error instanceof Error && error.message === '404'
+          restoreError:
+            error instanceof Error &&
+            ['401', '403', '404'].includes(error.message)
               ? 'SEARCH_NOT_FOUND'
               : 'SEARCH_UNAVAILABLE',
         });
@@ -238,6 +256,8 @@ export function useConversationalSearch(scope: string, locale: Locale) {
           ...(result.clarification
             ? { clarification: result.clarification }
             : {}),
+          ...(result.answer ? { answer: result.answer } : {}),
+          ...(result.suggestion ? { suggestion: result.suggestion } : {}),
         },
       };
       setState((old) => ({

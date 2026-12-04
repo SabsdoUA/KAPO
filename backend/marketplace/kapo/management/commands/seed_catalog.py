@@ -12,7 +12,7 @@ from django.db import transaction
 from ...models import AlphaPublication, Category, DemoCategory
 
 
-def validate_target(target, mode, providers, alpha_root, native_root=None):
+def validate_target(target, mode, providers, native_root):
     engine = target.get("ENGINE")
     name = target.get("NAME")
     if mode not in {"local", "test"} or providers != "fake":
@@ -20,11 +20,7 @@ def validate_target(target, mode, providers, alpha_root, native_root=None):
     if engine == "django.db.backends.sqlite3":
         if mode == "test" and str(name) == ":memory:":
             return
-        if name and Path(name).resolve() == (alpha_root / "catalog.sqlite3").resolve():
-            # Do not follow a catalog symlink out of the verified Alpha directory.
-            if Path(name).resolve().is_relative_to(alpha_root.resolve()):
-                return
-        if name and native_root is not None:
+        if name:
             resolved = Path(name).resolve()
             if resolved == native_root.resolve() / "marketplace.sqlite3":
                 return
@@ -42,7 +38,9 @@ class Command(BaseCommand):
     help = "Populate or restore the local synthetic catalog without deleting rows."
 
     def add_arguments(self, parser):
-        parser.add_argument("--reset-synthetic-data", action="store_true")
+        mode = parser.add_mutually_exclusive_group()
+        mode.add_argument("--reset-synthetic-data", action="store_true")
+        mode.add_argument("--categories-only", action="store_true")
 
     def handle(self, *args, **options):
         source = Path(__file__).resolve()
@@ -50,7 +48,6 @@ class Command(BaseCommand):
             settings.DATABASES["default"],
             os.environ.get("APP_ENV"),
             os.environ.get("PROVIDER_MODE"),
-            source.parents[5] / "artifacts/alpha",
             source.parents[5] / "artifacts/native-search",
         )
         fixture = source.parents[2] / "fixtures/alpha_catalog.json"
@@ -62,6 +59,8 @@ class Command(BaseCommand):
         with transaction.atomic():
             for entry in deserialize("json", data):
                 row = entry.object
+                if options["categories_only"] and row._meta.model_name == "demolisting":
+                    continue
                 exists = type(row).objects.filter(pk=row.pk).exists()
                 if exists and not options["reset_synthetic_data"]:
                     continue

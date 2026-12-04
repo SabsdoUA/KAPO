@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto(origin);
 });
 
-test("keeps the mascot and greeting visible while typing", async ({ page }) => {
+test("keeps the compact mascot visible while typing", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 952 });
   await page.getByRole("button", { name: "SK", exact: true }).click();
   const assistant = page.getByRole("complementary", { name: "KAPO AI" });
@@ -32,8 +32,7 @@ test("keeps the mascot and greeting visible while typing", async ({ page }) => {
   await expect(assistant.getByText("KAPO AI", { exact: true })).toBeVisible();
   await expect(assistant.getByText("Pripravený", { exact: true })).toBeVisible();
   await expect(assistant.getByRole("button", { name: "Nové vyhľadávanie" })).toBeVisible();
-  await expect(greeting.getByText("Čo dnes", { exact: true })).toBeVisible();
-  await expect(greeting.getByText("objavíme?", { exact: true })).toBeVisible();
+  await expect(greeting).toHaveCount(0);
   await expect(mascot).toBeVisible();
   await expect
     .poll(() => mascot.evaluate((image: HTMLImageElement) => image.naturalWidth))
@@ -227,15 +226,17 @@ test("uses real photo analysis and applies budget and brand in the same conversa
   expect(refined.session_id).toBe(result.session_id);
   expect(refined.visual_search).toBe(true);
   expect(refined.criteria.max_cents).toBe(4000);
+  expect(refined.criteria.query).toBe(constrained.criteria.query);
   await expect(page.getByText("Logitech G305 Lilac", { exact: true })).toBeVisible();
 
   await picker.setInputFiles(photo);
-  await input.fill("Find the same mouse");
+  await input.fill("Where can I find something similar to this photo?");
   const fromPhoto = turnResponse(page);
   await send.click();
   const photoResponse = await fromPhoto;
   expect(photoResponse.status(), await photoResponse.text()).toBe(200);
   const photoMatch = await photoResponse.json();
+  expect(photoMatch.visual_search).toBe(true);
   expect(photoMatch.criteria.query).toBe(result.criteria.query);
   expect([...photoMatch.catalog_previews, ...photoMatch.catalog_preview_similar]).toContainEqual(
     expect.objectContaining({ title: "Logitech G305 Lilac", purchase_eligible: false }),

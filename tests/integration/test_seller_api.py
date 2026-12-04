@@ -1,13 +1,84 @@
 from test_listing_lifecycle import run_probe
 
 
+def test_draft_page_batches_photos_and_latest_revisions():
+    run_probe(
+        """
+import json
+from uuid import UUID
+
+from django.db import connection
+from django.test import RequestFactory, override_settings
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from kapo.api.listings import draft_collection, draft_resource
+from kapo.drafts import create_draft
+from kapo.models import DraftUpload, DraftUploadState, ListingRevision
+from kapo_support.auth import sign_context
+
+key = "fixture-gateway-marketplace-private-key"
+factory = RequestFactory()
+headers = {"X-Kapo-Context": sign_context(
+    key=key, issuer="gateway", audience="marketplace", actor=seller,
+)}
+expected = {}
+for _ in range(25):
+    draft = create_draft(seller, category_id=category.pk)
+    photos = []
+    for position, state in enumerate((
+        DraftUploadState.REJECTED, DraftUploadState.CLEANUP, DraftUploadState.VALIDATED,
+    )):
+        upload = DraftUpload.objects.create(
+            draft=draft, position=position, state=state, mime="image/jpeg", size=1,
+            checksum="a" * 64, upload_deadline=timezone.now(), validation_deadline=timezone.now(),
+        )
+        if state != DraftUploadState.CLEANUP:
+            photos.append(str(upload.pk))
+    for revision_number, state in enumerate(("approved", "pending"), start=1):
+        latest = ListingRevision.objects.create(
+            listing_id=draft.pk, revision_number=revision_number, title="Fixture",
+            price_cents=100, condition="used", moderation_state=state,
+        )
+    expected[str(draft.pk)] = (photos, str(latest.pk))
+create_draft(uuid4(), category_id=category.pk)
+
+with override_settings(MARKETPLACE_GATEWAY_KEY=key, MARKETPLACE_SUPPLY_ENABLED=True):
+    def page(params):
+        request = factory.get("/api/v1/listing-drafts", params, headers=headers)
+        with CaptureQueriesContext(connection) as queries:
+            response = draft_collection(request)
+        assert response.status_code == 200, response.content
+        assert len(queries) <= 3, len(queries)
+        return json.loads(response.content)
+
+    first = page({"limit": 24})
+    last = page({"limit": 24, "cursor": first["next_cursor"]})
+    assert len(first["items"]) == 24 and len(last["items"]) == 1
+    assert last["next_cursor"] is None
+    items = first["items"] + last["items"]
+    assert {item["id"] for item in items} == expected.keys()
+    for item in items:
+        photos, revision_id = expected[item["id"]]
+        assert [photo["id"] for photo in item["photos"]] == photos
+        assert item["moderation"]["revision_id"] == revision_id
+        assert item["moderation"]["status"] == "pending"
+        assert "photos" not in item["missing_required"]
+    item = first["items"][0]
+    request = factory.get("/api/v1/listing-drafts/" + item["id"], headers=headers)
+    assert json.loads(draft_resource(request, draft_id=UUID(item["id"])).content) == item
+"""
+    )
+
+
 def test_draft_upload_submission_and_public_catalog_at_http_boundary():
     run_probe(
         """
 import json
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import RequestFactory, override_settings
+from django.test.utils import CaptureQueriesContext
 from kapo.api import listings as api
 from kapo.favorites import favorites
 from kapo.models import DraftUpload, DraftUploadState, Favorite, ListingImage
@@ -114,7 +185,10 @@ with override_settings(
     assert Favorite.objects.filter(user_id=seller, listing_id=draft_id).count() == 1
     assert data(call(favorites, "GET", actor=outsider))["items"] == []
     assert call(favorites, "DELETE", listing_id=draft_id, actor=outsider).status_code == 204
-    assert len(data(call(favorites, "GET"))["items"]) == 1
+    with CaptureQueriesContext(connection) as queries:
+        saved = data(call(favorites, "GET"))["items"]
+    assert len(saved) == 1 and saved[0]["listing"]["id"] == str(draft_id)
+    assert len(queries) == 3, len(queries)
     listing = data(call(api.own_listings, "GET"))["items"][0]
     assert listing["state"] == "published"
     data(call(

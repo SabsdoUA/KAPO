@@ -3,11 +3,62 @@
 from test_listing_lifecycle import run_probe
 
 
+def test_public_category_cache_skips_sql_and_falls_back_when_redis_is_unavailable():
+    run_probe(
+        """
+import json
+from unittest.mock import Mock, patch
+
+from django.core.management import call_command
+from django.db import connection
+from django.test import RequestFactory, override_settings
+from django.test.utils import CaptureQueriesContext
+from kapo.urls import categories
+from redis.exceptions import ConnectionError
+
+call_command("loaddata", "alpha_catalog", verbosity=0)
+factory = RequestFactory()
+entries = {}
+redis = Mock()
+redis.get.side_effect = entries.get
+redis.set.side_effect = lambda key, value, *, ex: entries.update({key: value})
+
+with (
+    override_settings(MARKETPLACE_REDIS_URL="redis://fixture:6379/0"),
+    patch("kapo.category_cache._client", return_value=redis),
+):
+    with override_settings(MARKETPLACE_SUPPLY_ENABLED=True):
+        request = factory.get("/api/v1/categories")
+        first = categories(request)
+        assert json.loads(first.content)["items"][0]["id"] == str(category.pk)
+        assert redis.set.call_args.kwargs["ex"] == 30
+        with CaptureQueriesContext(connection) as queries:
+            hit = categories(request)
+        assert hit.content == first.content and len(queries) == 0
+
+        assert categories(factory.get("/api/v1/categories", {"cursor": "bad"})).status_code == 400
+        assert redis.get.call_count == 2 and redis.set.call_count == 1
+        redis.get.side_effect = ConnectionError("cache unavailable")
+        assert categories(request).content == first.content
+
+    with override_settings(MARKETPLACE_SUPPLY_ENABLED=False):
+        redis.get.side_effect = entries.get
+        demo = categories(request)
+        assert demo.content != first.content
+        assert len(entries) == 2
+        entries.clear()
+        redis.set.side_effect = ConnectionError("cache unavailable")
+        assert categories(request).content == demo.content
+"""
+    )
+
+
 def test_search_filters_before_pagination_and_scopes_cursors():
     run_probe(
         """
 import json
 from django.core.management import call_command
+from django.core import signing
 from django.test import RequestFactory, override_settings
 from kapo.models import DemoListing, Listing, ListingRevision
 from kapo.urls import listings
@@ -41,6 +92,21 @@ for supply in (False, True):
         assert result(q="definitely no matching item")["items"] == []
         assert page(q="x" * 201).status_code == 400
         assert len(result()["items"]) == DemoListing.objects.count()
+        for sort, field in (
+            ("newest", "-created_at"), ("views", "-popularity"),
+            ("relevance", "position"), ("for_you", "position"),
+        ):
+            expected_order = [
+                str(pk) for pk in DemoListing.objects.order_by(
+                    field, "-created_at", "pk",
+                ).values_list("pk", flat=True)
+            ]
+            assert [row["id"] for row in result(sort=sort)["items"]] == expected_order
+            prefix = "supply.listings" if supply else "listings"
+            previous_cursor = signing.dumps([f"{prefix}::{sort}", 1], salt="alpha.catalog")
+            assert result(sort=sort, limit=1, cursor=previous_cursor)["items"][0]["id"] == (
+                expected_order[1]
+            )
 
 listing = Listing.objects.create(seller_id=seller, category=category)
 revision = ListingRevision.objects.create(
