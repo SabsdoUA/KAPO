@@ -1,139 +1,15 @@
 /* Seller dashboard ---------------------------------------------------- */
-/* Type scale follows Favorites: 1.875 title · 1rem row title · 0.9375 controls
-   · 0.8125 supporting text. Colors come only from the theme tokens. */
+/* The page header, buttons, chips, fields, menu, dialog and empty state come
+   from components.css; this file lays out the overview band and the rows. */
 .my-listings {
-  --ml-ok: #8cc084;
-  --ml-warn: #e2b866;
-  --ml-error: #f0a197;
-  --ml-radius: 0.625rem;
   display: flex;
   flex-direction: column;
   gap: 0.875rem;
   container-type: inline-size;
 }
-:root[data-theme='light'] .my-listings {
-  --ml-ok: #2f6d2a;
-  --ml-warn: #8a5a00;
-  --ml-error: #a42a22;
-}
-.my-listings .ml-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .ml-muted {
   color: var(--muted);
 }
-.ml-glyph {
-  width: 1.125rem;
-  height: 1.125rem;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* Header: same sticky bar as Favorites, with the create action at the end. */
-.ml-bar {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-  margin: -0.5rem 0 0;
-  padding: 0.5rem 0 0.875rem;
-  background: var(--panel);
-  box-shadow: 0 -1.5rem 0 var(--panel);
-  border-bottom: 1px solid var(--divider);
-}
-.ml-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  min-width: 0;
-}
-.ml-title h1 {
-  font-size: 1.875rem;
-  font-weight: 650;
-  line-height: 1.2;
-}
-.ml-title p {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.ml-button,
-.ml-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  min-height: 2.375rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  color: var(--ink);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.ml-button {
-  padding: 0.4rem 0.875rem;
-}
-.ml-icon-button {
-  width: 2.375rem;
-  padding: 0;
-}
-.ml-button:hover:not(:disabled),
-.ml-icon-button:hover:not(:disabled),
-.ml-icon-button[aria-expanded='true'] {
-  background: var(--selected);
-  border-color: var(--muted);
-}
-.ml-button:disabled,
-.ml-icon-button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.ml-button-primary {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.ml-button-primary:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: transparent;
-  filter: brightness(1.07);
-}
-.ml-button-danger {
-  border-color: transparent;
-  background: var(--ml-error);
-  color: var(--accent-ink);
-}
-:root[data-theme='light'] .ml-button-danger {
-  color: #fff;
-}
-.ml-button-danger:hover:not(:disabled) {
-  background: var(--ml-error);
-  border-color: transparent;
-  filter: brightness(1.07);
-}
-.ml-link {
-  padding: 0;
-  color: var(--accent);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-
 /* Overview: one quiet band of four figures, not separate cards. */
 .ml-overview {
   display: grid;
@@ -171,7 +47,7 @@
   font-variant-numeric: tabular-nums;
 }
 .ml-overview dd[data-alert] {
-  color: var(--ml-warn);
+  color: var(--warning);
 }
 .ml-chart {
   flex: 1;
@@ -195,93 +71,26 @@
   justify-content: space-between;
   gap: 0.625rem 1rem;
 }
-.ml-tabs {
-  display: flex;
-  gap: 0.375rem;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.ml-tabs button {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.375rem 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  font-size: 0.9375rem;
-  white-space: nowrap;
-}
-.ml-tabs button:hover {
-  border-color: var(--muted);
-}
-.ml-tabs button span {
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-}
-.ml-tabs button[aria-pressed='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--panel);
-  font-weight: 600;
-}
-.ml-tabs button[aria-pressed='true'] span {
-  color: inherit;
-  opacity: 0.7;
-}
 .ml-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-left: auto;
 }
-.ml-controls select,
-.ml-search {
-  min-height: 2.375rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.9375rem;
+.ml-controls .input {
+  width: auto;
+  min-height: var(--control-md);
+  font-size: var(--text-md);
 }
-.ml-controls select {
+.ml-controls select.input {
   max-width: 13rem;
-  padding: 0 0.5rem;
 }
 .ml-search {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   width: 15rem;
-  padding: 0 0.625rem;
-  color: var(--muted);
 }
-.ml-search:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.ml-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font-size: 0.9375rem;
-  outline: none;
-}
-.ml-notice {
-  padding: 0.5rem 0.75rem;
-  border-left: 3px solid var(--ml-ok);
-  border-radius: 0.375rem;
-  background: var(--card);
-  font-size: 0.9375rem;
-}
-.ml-notice[data-error] {
-  border-left-color: var(--ml-error);
+.ml-search .glyph {
+  width: 1rem;
+  height: 1rem;
 }
 .ml-nomatch {
   padding: 1.5rem 0;
@@ -383,17 +192,17 @@
   background: var(--ml-dot);
 }
 .ml-chip[data-state='active'] {
-  --ml-dot: var(--ml-ok);
+  --ml-dot: var(--success);
 }
 .ml-chip:is([data-state='in_review'], [data-state='paused']) {
-  --ml-dot: var(--ml-warn);
+  --ml-dot: var(--warning);
 }
 .ml-chip:is(
   [data-state='needs_changes'],
   [data-state='hidden'],
   [data-state='withdrawn']
 ) {
-  --ml-dot: var(--ml-error);
+  --ml-dot: var(--danger);
 }
 .ml-chip[data-state='sold'] {
   --ml-dot: var(--accent);
@@ -402,7 +211,7 @@
   color: var(--muted);
 }
 .ml-flag[data-alert] {
-  color: var(--ml-warn);
+  color: var(--warning);
 }
 .ml-date {
   color: var(--muted);
@@ -433,7 +242,7 @@
   align-items: center;
   gap: 0.25rem;
 }
-.ml-stats .ml-glyph {
+.ml-stats .glyph {
   width: 1rem;
   height: 1rem;
 }
@@ -448,118 +257,23 @@
   justify-content: flex-end;
   gap: 0.375rem;
 }
-.ml-actions .ml-glyph {
+.ml-actions .glyph {
   width: 1rem;
   height: 1rem;
 }
-.ml-menu {
-  position: absolute;
-  z-index: 4;
+/* Row actions stay compact so the title column keeps its width. */
+.ml-actions .ml-more {
+  width: var(--control-sm);
+  height: var(--control-sm);
+}
+.ml-actions .menu {
   top: calc(100% + 0.375rem);
   right: 0;
-  display: grid;
-  min-width: 13rem;
-  padding: 0.3125rem;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: var(--card);
-  box-shadow:
-    0 0.75rem 2rem #0005,
-    0 0.125rem 0.375rem #0003;
 }
-.ml-menu :is(a, button) {
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  font-size: 0.9375rem;
-  text-align: left;
-  text-decoration: none;
+.ml-actions .menu[data-placement='above'] {
+  top: auto;
+  bottom: calc(100% + 0.375rem);
 }
-.ml-menu :is(a, button):hover,
-.ml-menu :is(a, button):focus-visible {
-  background: var(--selected);
-}
-.ml-menu [data-danger] {
-  margin-top: 0.25rem;
-  border-top: 1px solid var(--divider);
-  border-radius: 0 0 0.5rem 0.5rem;
-  color: var(--ml-error);
-}
-.ml-spinner {
-  width: 1rem;
-  height: 1rem;
-  border: 2px solid var(--line);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: ml-spin 0.8s linear infinite;
-}
-@keyframes ml-spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-.ml-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: 50vh;
-  padding: 2rem 1rem;
-  text-align: center;
-}
-.ml-empty-icon {
-  display: grid;
-  place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  margin-bottom: 0.5rem;
-  border-radius: 50%;
-  background: var(--card);
-  color: var(--accent);
-}
-.ml-empty h2 {
-  font-size: 1.375rem;
-  font-weight: 600;
-}
-.ml-empty p {
-  max-width: 26rem;
-  margin-bottom: 0.75rem;
-  color: var(--muted);
-}
-
-.ml-dialog {
-  width: min(26rem, calc(100vw - 2rem));
-  padding: 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: var(--panel);
-  color: var(--ink);
-}
-.ml-dialog::backdrop {
-  background: #0009;
-}
-.ml-dialog h2 {
-  margin-bottom: 0.5rem;
-  font-size: 1.25rem;
-  font-weight: 650;
-}
-.ml-dialog p {
-  color: var(--muted);
-  font-size: 0.9375rem;
-}
-.ml-dialog .ml-dialog-item {
-  margin-bottom: 0.5rem;
-  color: var(--ink);
-  font-weight: 600;
-}
-.ml-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1.25rem;
-}
-
 /* Narrower main column: the stats move under the title, actions stay. */
 @container (max-width: 46rem) {
   .ml-row {
@@ -626,14 +340,15 @@
     row-gap: 0.5rem;
     padding-inline: 0.25rem;
   }
-  .ml-actions .ml-button {
+  .ml-actions .button {
     flex: 1;
   }
-  .ml-actions :is(.ml-button, .ml-icon-button) {
-    min-height: max(2.75rem, 44px);
+  .ml-actions :is(.button, .icon-button) {
+    min-height: max(2.75rem, var(--touch-target));
   }
-  .ml-actions .ml-icon-button {
-    width: max(2.75rem, 44px);
+  .ml-actions .icon-button {
+    width: max(2.75rem, var(--touch-target));
+    border-color: var(--line);
   }
   .ml-main h2 {
     display: -webkit-box;

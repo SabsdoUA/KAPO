@@ -7,6 +7,7 @@ import {
   sendAccountCommand,
   type AccountCommand,
 } from './api/accounts';
+import { authPaths } from './authPaths';
 import './auth.css';
 
 const copy = {
@@ -77,7 +78,7 @@ const copy = {
 };
 
 const assets = {
-  art: '/auth/imgKapaZrkadlenaIlustracia.png',
+  art: '/auth/imgKapaZrkadlenaIlustracia.webp',
   google: '/auth/imgOficialneLogoGoogle.png',
   sk: '/auth/imgFlagSlovakia.svg',
   en: '/auth/imgFlagUnitedKingdom.svg',
@@ -85,15 +86,6 @@ const assets = {
   light: '/auth/imgFrame1.svg',
   eye: '/auth/imgIkonaViditelnostHesla.svg',
 };
-
-export const authPaths = {
-  login: '/sign-in',
-  register: '/sign-up',
-  recovery: '/recover-account',
-  verify: '/verify-email',
-  reset: '/reset-password',
-  link: '/link-google',
-} as const;
 
 export function AuthPage({
   mode,
@@ -421,6 +413,7 @@ export function AuthPage({
                   className="auth-submit"
                   type="submit"
                   disabled={busy || !authReady}
+                  aria-busy={busy}
                 >
                   {registration ? t.create : t.signIn}
                 </button>
@@ -463,6 +456,7 @@ export function AuthPage({
                 className="auth-submit"
                 type="submit"
                 disabled={busy || !authReady || (mode !== 'recovery' && !token)}
+                aria-busy={busy}
               >
                 {titles[mode]}
               </button>

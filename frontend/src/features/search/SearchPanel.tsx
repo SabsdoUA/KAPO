@@ -95,7 +95,7 @@ export function SearchFeedback({
           </>
         )}
         {' · '}
-        <button type="button" onClick={browse}>
+        <button className="text-link" type="button" onClick={browse}>
           {sk ? 'Hľadať podľa názvu' : 'Search by title'}
         </button>
       </p>
@@ -140,12 +140,12 @@ export function SearchFeedback({
           ['SEARCH_UPLOAD_FAILED', 'VISUAL_SEARCH_UNAVAILABLE'].includes(
             error,
           )) && (
-          <button type="button" onClick={retry}>
+          <button className="text-link" type="button" onClick={retry}>
             {sk ? 'Skúsiť znova' : 'Try again'}
           </button>
         )}
         {' · '}
-        <button type="button" onClick={browse}>
+        <button className="text-link" type="button" onClick={browse}>
           {sk ? 'Hľadať podľa názvu' : 'Search by title'}
         </button>
       </p>

@@ -69,8 +69,7 @@ export async function supplyRequest<T>(
 }
 
 const collection = '/api/v1/listing-drafts';
-export const draftPath = (id: string) =>
-  `${collection}/${encodeURIComponent(id)}`;
+const draftPath = (id: string) => `${collection}/${encodeURIComponent(id)}`;
 
 export async function listDrafts(signal?: AbortSignal) {
   type Page = { items: SupplyDraft[]; next_cursor: string | null };

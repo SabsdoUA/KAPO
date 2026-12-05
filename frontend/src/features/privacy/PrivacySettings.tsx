@@ -7,7 +7,7 @@ import type {
   Preferences,
   SearchModels,
 } from '../../app/api/generated';
-import { authPaths } from '../../app/AuthPage';
+import { authPaths } from '../../app/authPaths';
 import type { Locale } from '../../locales';
 import { useNotificationPreference } from '../searches/notificationPreference';
 import './privacySettings.css';
@@ -172,9 +172,13 @@ export function PrivacySettings({ locale }: { locale: Locale }) {
   if (mode !== 'ready' || !preferences) {
     return (
       <section className="privacy-settings">
-        <h1>{title}</h1>
+        <header className="page-bar">
+          <div className="page-title">
+            <h1>{title}</h1>
+          </div>
+        </header>
         {mode === 'guest' ? (
-          <Link className="settings-action" to={authPaths.login}>
+          <Link className="button settings-action" to={authPaths.login}>
             {sk ? 'Prihlásiť sa' : 'Sign in'}
           </Link>
         ) : mode === 'error' ? (
@@ -184,7 +188,7 @@ export function PrivacySettings({ locale }: { locale: Locale }) {
             </p>
             <button
               type="button"
-              className="settings-action"
+              className="button settings-action"
               onClick={() => {
                 setMode('loading');
                 void load();
@@ -203,7 +207,11 @@ export function PrivacySettings({ locale }: { locale: Locale }) {
   }
   return (
     <section className="privacy-settings">
-      <h1>{title}</h1>
+      <header className="page-bar">
+        <div className="page-title">
+          <h1>{title}</h1>
+        </div>
+      </header>
       <div className="settings-grid">
         <section className="settings-card" aria-labelledby="settings-sign-in">
           <h2 id="settings-sign-in">
@@ -218,10 +226,10 @@ export function PrivacySettings({ locale }: { locale: Locale }) {
             </div>
           )}
           <div className="settings-row settings-links">
-            <Link className="settings-action" to={authPaths.link}>
+            <Link className="button settings-action" to={authPaths.link}>
               {sk ? 'Prepojiť účet Google' : 'Link your Google account'}
             </Link>
-            <Link className="settings-action" to={authPaths.recovery}>
+            <Link className="button settings-action" to={authPaths.recovery}>
               {sk ? 'Obnoviť heslo' : 'Reset password'}
             </Link>
           </div>
@@ -306,7 +314,7 @@ export function PrivacySettings({ locale }: { locale: Locale }) {
                 : 'Could not save the email preference.'}
             </p>
           )}
-          <Link className="settings-action" to="/saved-searches/alerts">
+          <Link className="button settings-action" to="/saved-searches/alerts">
             {sk ? 'Otvoriť upozornenia' : 'Open notifications'}
           </Link>
         </section>
@@ -351,7 +359,7 @@ export function PrivacySettings({ locale }: { locale: Locale }) {
               }
             />
             <button
-              className="settings-action"
+              className="button settings-action"
               type="button"
               onClick={() => void clearHistory()}
             >

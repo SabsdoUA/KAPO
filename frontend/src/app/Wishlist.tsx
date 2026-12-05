@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Account } from './ProfilePage';
+import type { Account } from './account';
 import type { useFavorites } from './api/favorites';
 import { Card } from './CatalogPage';
 import { Failure, type PageProps } from './listingUi';
+import { Glyph } from '../components/Glyph';
 
 function countLabel(count: number, sk: boolean) {
   if (!sk) return count + ' saved ' + (count === 1 ? 'listing' : 'listings');
@@ -52,14 +53,14 @@ export function Wishlist({
   ] as const;
   return (
     <section className="wishlist">
-      <header className="wishlist-bar">
-        <div className="wishlist-title">
+      <header className="page-bar wishlist-bar">
+        <div className="page-title">
           <h1>{sk ? 'Obľúbené' : 'Favorites'}</h1>
           {ready && <p aria-live="polite">{countLabel(items.length, sk)}</p>}
         </div>
         {ready && items.length > 1 && (
           <div
-            className="sort-tabs wishlist-sort"
+            className="segmented wishlist-sort"
             role="group"
             aria-label={props.t.sort}
           >
@@ -77,13 +78,14 @@ export function Wishlist({
         )}
         {ready && categories.length > 1 && (
           <div
-            className="wishlist-filters"
+            className="chip-row wishlist-filters"
             role="group"
             aria-label={sk ? 'Kategória' : 'Category'}
           >
             {['', ...categories].map((name) => (
               <button
                 type="button"
+                className="chip"
                 key={name}
                 aria-pressed={active === name}
                 onClick={() => setCategory(name)}
@@ -132,6 +134,7 @@ export function Wishlist({
                     </small>
                     <button
                       type="button"
+                      className="button button-sm"
                       onClick={() => props.toggle(row.listing_id)}
                     >
                       {sk ? 'Odobrať z obľúbených' : 'Remove from favorites'}
@@ -143,8 +146,10 @@ export function Wishlist({
           </div>
         </>
       ) : (
-        <div className="wishlist-empty">
-          <span className="wishlist-empty-icon" aria-hidden="true" />
+        <div className="empty-state">
+          <span className="empty-state-icon" aria-hidden="true">
+            <Glyph name="heart" />
+          </span>
           <h2>
             {account
               ? sk
@@ -163,7 +168,10 @@ export function Wishlist({
                 ? 'Uložené ponuky máš k dispozícii na každom zariadení.'
                 : 'Your saved listings are available on every device.'}
           </p>
-          <Link to={account ? '/' : '/sign-in'}>
+          <Link
+            className="button button-primary"
+            to={account ? '/' : '/sign-in'}
+          >
             {account
               ? sk
                 ? 'Objaviť ponuky'

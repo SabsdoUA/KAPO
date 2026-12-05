@@ -2,38 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { Lang } from './HomeChrome';
 import { accountCsrf } from './api/accounts';
+import { Avatar, type Account } from './account';
 import './profile.css';
 
-export type Account = {
-  id?: string;
-  username: string;
-  email: string;
-  avatar_url: string | null;
-};
-export function sessionAccount(value: unknown): Account | null {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('email' in value) ||
-    typeof value.email !== 'string' ||
-    !value.email
-  )
-    return null;
-  return {
-    ...('id' in value && typeof value.id === 'string' ? { id: value.id } : {}),
-    email: value.email,
-    username:
-      'username' in value &&
-      typeof value.username === 'string' &&
-      value.username.trim()
-        ? value.username
-        : value.email.split('@')[0] || 'KAPO',
-    avatar_url:
-      'avatar_url' in value && typeof value.avatar_url === 'string'
-        ? value.avatar_url
-        : null,
-  };
-}
 const fields = {
   username: ['Používateľské meno', 'Username', 'username'],
   first_name: ['Meno', 'First name', 'given-name'],
@@ -51,18 +22,6 @@ const fields = {
 type Field = keyof typeof fields;
 type Profile = Account & Record<Field, string> & { revision: number };
 const identityProfile = '/api/v1/me/profile';
-export function Avatar({ account }: { account: Account }) {
-  return (
-    <span className="profile-avatar" aria-hidden="true">
-      {account.avatar_url ? (
-        <img src={account.avatar_url} alt="" />
-      ) : (
-        account.username.slice(0, 1).toUpperCase()
-      )}
-    </span>
-  );
-}
-
 export function ProfilePage({
   lang,
   onSave,
@@ -107,7 +66,7 @@ export function ProfilePage({
                 'Sign in to edit your profile and shipping address.',
               )}
             </p>
-            <Link className="profile-button profile-save" to="/sign-in">
+            <Link className="button button-primary profile-save" to="/sign-in">
               {t('Prihlásiť sa', 'Sign in')}
             </Link>
           </>
@@ -118,7 +77,7 @@ export function ProfilePage({
             </p>
             <button
               type="button"
-              className="profile-button"
+              className="button"
               onClick={() => retry(attempt + 1)}
             >
               {t('Skúsiť znova', 'Retry')}
@@ -252,6 +211,7 @@ export function ProfileEditor({
           <label key={k}>
             <span>{fields[k][sk ? 0 : 1]}</span>
             <input
+              className="input"
               autoComplete={fields[k][2]}
               type={k === 'phone' ? 'tel' : 'text'}
               inputMode={k === 'phone' ? 'tel' : undefined}
@@ -295,7 +255,7 @@ export function ProfileEditor({
         </div>
         <div className="profile-photo">
           <div className="photo-actions">
-            <label className="profile-button photo-picker">
+            <label className="button photo-picker">
               {profile.avatar_url
                 ? t('Nahradiť fotku', 'Replace picture')
                 : t('Nahrať fotku', 'Upload picture')}
@@ -319,7 +279,7 @@ export function ProfileEditor({
             {profile.avatar_url && (
               <button
                 type="button"
-                className="profile-button profile-remove"
+                className="button button-quiet"
                 disabled={busy}
                 onClick={() =>
                   void change('/avatar', {
@@ -388,7 +348,7 @@ export function ProfileEditor({
             </p>
             <button
               type="button"
-              className="profile-button"
+              className="button"
               disabled={!Object.keys(draft).length}
               onClick={() => {
                 setDraft({});
@@ -400,7 +360,7 @@ export function ProfileEditor({
             </button>
             <button
               type="submit"
-              className="profile-button profile-save"
+              className="button button-primary profile-save"
               disabled={!dirty}
             >
               {busy

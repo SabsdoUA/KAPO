@@ -101,7 +101,11 @@ export function ReviewQueue({
       {queue.isError && (
         <>
           <p role="alert">{t.failure}</p>
-          <button type="button" onClick={() => void queue.refetch()}>
+          <button
+            className="button button-sm"
+            type="button"
+            onClick={() => void queue.refetch()}
+          >
             {t.retry}
           </button>
         </>
@@ -126,7 +130,11 @@ export function ReviewQueue({
               <ul>
                 {queue.data.items.map((row) => (
                   <li key={row.id}>
-                    <button type="button" onClick={() => setSelected(row.id)}>
+                    <button
+                      className="button button-sm"
+                      type="button"
+                      onClick={() => setSelected(row.id)}
+                    >
                       {t[row.status]} · {row.revision_id}
                     </button>
                   </li>
@@ -212,7 +220,7 @@ function ReviewDetail({
     row?.status === 'pending' || row?.status === 'review_required';
   return (
     <section className="sell-section">
-      <button type="button" onClick={onBack}>
+      <button className="button button-sm" type="button" onClick={onBack}>
         {t.back}
       </button>
       {review.isPending && <p role="status">{t.loading}</p>}
@@ -279,7 +287,9 @@ function ReviewDetail({
                     }}
                   />
                 </label>
-                <button type="submit">{t.submit}</button>
+                <button className="button button-primary" type="submit">
+                  {t.submit}
+                </button>
               </fieldset>
             </form>
           )}

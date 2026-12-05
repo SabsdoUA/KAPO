@@ -1,24 +1,14 @@
-.shell > main:has(> .privacy-settings) {
-  display: flex;
-  flex-direction: column;
-  padding-block: clamp(12px, 2vw, 24px);
-}
-
 .privacy-settings {
   container-type: inline-size;
   flex: none;
   width: min(100%, 960px);
-  margin: auto;
+  margin-inline: auto;
   font-size: 15px;
   line-height: 1.5;
 }
 
-.privacy-settings h1 {
-  margin-bottom: 24px;
-  font-size: clamp(28px, 3vw, 42px);
-  font-weight: 600;
-  line-height: 1.15;
-  text-align: center;
+.privacy-settings .page-bar {
+  margin-bottom: var(--space-5);
 }
 
 .settings-grid {
@@ -30,14 +20,14 @@
   min-width: 0;
   padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
 }
 
 .settings-card h2 {
   margin-bottom: 8px;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   line-height: 24px;
 }
 
@@ -65,7 +55,7 @@
 
 .settings-row strong,
 .settings-models dt {
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .settings-row small {
@@ -89,28 +79,13 @@
   padding-bottom: 0;
 }
 
+/* Shared .button; these keep long labels wrapping inside narrow cards. */
 .settings-action {
-  display: inline-flex;
-  align-items: center;
   max-width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
+  min-height: max(var(--control-md), var(--touch-target));
+  font-size: var(--text-sm);
   text-align: start;
-  text-decoration: none;
-}
-
-.settings-action:is(a, button:enabled):hover {
-  background: var(--card);
-}
-
-.settings-action:disabled {
-  opacity: 0.6;
-  cursor: wait;
+  white-space: normal;
 }
 
 .settings-models {
@@ -142,10 +117,13 @@
   height: 24px;
   margin: 0;
   border: 1px solid var(--muted);
-  border-radius: 12px;
+  border-radius: var(--radius-pill);
   background: var(--card);
   color: var(--muted);
   cursor: inherit;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
 }
 
 .privacy-settings .settings-toggle input::before {
@@ -156,6 +134,7 @@
   height: 16px;
   border-radius: 50%;
   background: currentColor;
+  transition: transform var(--duration-fast) var(--ease-standard);
 }
 
 .privacy-settings .settings-toggle input:checked {

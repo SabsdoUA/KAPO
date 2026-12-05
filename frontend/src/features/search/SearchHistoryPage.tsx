@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -18,6 +11,9 @@ import type {
   SearchHistoryEntry,
   SearchHistoryPage as HistoryPage,
 } from '../../app/api/generated';
+import { Dialog } from '../../components/Dialog';
+import { Glyph } from '../../components/Glyph';
+import { MenuButton } from '../../components/Menu';
 import type { Locale } from '../../locales';
 import { deleteHistory, listHistory, renameHistory } from './historyApi';
 import {
@@ -97,49 +93,6 @@ type Copy = (typeof copy)[Locale];
 
 const conversationLink = (id: string) =>
   '/?conversation=' + encodeURIComponent(id);
-
-/* 16px line icons drawn with currentColor so they follow both themes. */
-const paths = {
-  search: (
-    <>
-      <circle cx="7.25" cy="7.25" r="4.75" />
-      <path d="m10.75 10.75 3.5 3.5" />
-    </>
-  ),
-  close: <path d="m4.5 4.5 7 7m0-7-7 7" />,
-  plus: <path d="M8 3.25v9.5M3.25 8h9.5" />,
-  more: (
-    <>
-      <circle cx="3.5" cy="8" r=".9" fill="currentColor" />
-      <circle cx="8" cy="8" r=".9" fill="currentColor" />
-      <circle cx="12.5" cy="8" r=".9" fill="currentColor" />
-    </>
-  ),
-  open: (
-    <path d="M9.5 3.25h3.25V6.5M12.5 3.5 7.75 8.25M11.5 9.5v2.75a.5.5 0 0 1-.5.5H3.75a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5H6.5" />
-  ),
-  rename: (
-    <path d="M10.25 3.25 12.75 5.75 6 12.5l-3 .5.5-3zM8.75 4.75l2.5 2.5" />
-  ),
-  remove: (
-    <path d="M3 4.5h10M6.5 4.5V3.25h3V4.5M4.5 4.5l.6 8.1a.5.5 0 0 0 .5.4h4.8a.5.5 0 0 0 .5-.4l.6-8.1M6.75 7v3.75M9.25 7v3.75" />
-  ),
-  chat: (
-    <path d="M3 4.25A1.25 1.25 0 0 1 4.25 3h7.5A1.25 1.25 0 0 1 13 4.25v5.5A1.25 1.25 0 0 1 11.75 11H7l-3 2.25V11h.25A1.25 1.25 0 0 1 3 9.75z" />
-  ),
-};
-function Icon({ name }: { name: keyof typeof paths }) {
-  return (
-    <svg
-      className="history-icon"
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {paths[name]}
-    </svg>
-  );
-}
 
 function Highlight({ text, term }: { text: string; term: string }) {
   return (
@@ -265,21 +218,21 @@ export function SearchHistoryPage({
 
   return (
     <article className="search-history" aria-busy={history.isFetching}>
-      <header className="history-bar">
-        <div className="history-heading">
-          <small>{t.collection}</small>
+      <header className="page-bar history-bar">
+        <div className="page-title">
+          <small className="page-eyebrow">{t.collection}</small>
           <h1>{t.title}</h1>
           {complete && items.length > 0 && (
             <p aria-live="polite">{conversationCount(items.length, locale)}</p>
           )}
         </div>
-        <button className="history-new" type="button" onClick={startNew}>
-          <Icon name="plus" />
+        <button className="button history-new" type="button" onClick={startNew}>
+          <Glyph name="plus" />
           <span>{t.newSearch}</span>
         </button>
         {showFilter && (
-          <label className="history-filter">
-            <Icon name="search" />
+          <label className="input input-shell history-filter">
+            <Glyph name="search" />
             <input
               ref={filterInput}
               type="search"
@@ -300,11 +253,11 @@ export function SearchHistoryPage({
             {filter ? (
               <button
                 type="button"
-                className="history-clear"
+                className="icon-button history-clear"
                 aria-label={t.clearSearch}
                 onClick={clearFilter}
               >
-                <Icon name="close" />
+                <Glyph name="close" />
               </button>
             ) : (
               <kbd aria-hidden="true">Ctrl K</kbd>
@@ -315,7 +268,8 @@ export function SearchHistoryPage({
 
       {notice && (
         <p
-          className="history-notice"
+          className="inline-notice"
+          data-tone={notice === t.deleted ? undefined : 'error'}
           role={notice === t.deleted ? 'status' : 'alert'}
         >
           {notice}
@@ -325,14 +279,14 @@ export function SearchHistoryPage({
       {owner && history.isPending ? (
         <ul className="history-skeleton" aria-label={t.loading} role="status">
           {Array.from({ length: 6 }, (_, index) => (
-            <li key={index} />
+            <li key={index} className="skeleton" />
           ))}
         </ul>
       ) : history.isError && !items.length ? (
-        <div className="history-status">
+        <div className="empty-state">
           <p role="alert">{t.failure}</p>
           <button
-            className="history-primary"
+            className="button button-primary"
             type="button"
             onClick={() => void history.refetch()}
           >
@@ -369,7 +323,7 @@ export function SearchHistoryPage({
           {history.isFetchNextPageError && <p role="alert">{t.failure}</p>}
           {history.hasNextPage && (
             <button
-              className="history-more"
+              className="button button-sm history-more"
               type="button"
               disabled={history.isFetchingNextPage}
               onClick={() => void history.fetchNextPage()}
@@ -379,14 +333,14 @@ export function SearchHistoryPage({
           )}
         </div>
       ) : (
-        <div className={'history-status' + (term ? ' history-no-results' : '')}>
-          <span className="history-status-icon">
-            <Icon name={term ? 'search' : 'chat'} />
+        <div className="empty-state">
+          <span className="empty-state-icon" aria-hidden="true">
+            <Glyph name={term ? 'search' : 'chat'} />
           </span>
           <h2>{term ? t.none : t.first}</h2>
           <p>{term ? t.unmatched(term) : t.description}</p>
           <button
-            className="history-primary"
+            className="button button-primary"
             type="button"
             onClick={term ? clearFilter : onStart}
           >
@@ -432,10 +386,6 @@ function HistoryRow({
   onDelete: () => void;
 }) {
   const [menu, setMenu] = useState(false);
-  const [above, setAbove] = useState(false);
-  const row = useRef<HTMLLIElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
   const wasEditing = useRef(false);
@@ -451,18 +401,6 @@ function HistoryRow({
     onCancel();
   }
 
-  useLayoutEffect(() => {
-    if (!menu) return;
-    const bounds = trigger.current?.getBoundingClientRect();
-    setAbove(!!bounds && window.innerHeight - bounds.bottom < 150);
-    list.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    function outside(event: PointerEvent) {
-      if (!row.current?.contains(event.target as Node)) setMenu(false);
-    }
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [menu]);
-
   useEffect(() => {
     if (editing) {
       settled.current = false;
@@ -471,30 +409,6 @@ function HistoryRow({
     } else if (wasEditing.current) link.current?.focus();
     wasEditing.current = editing;
   }, [editing]);
-
-  function choose(action: () => void) {
-    setMenu(false);
-    action();
-  }
-  function onMenuKey(event: KeyboardEvent<HTMLDivElement>) {
-    const options = [
-      ...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
-        []),
-    ];
-    const index = options.indexOf(document.activeElement as HTMLElement);
-    const move = (to: number) =>
-      options[(to + options.length) % options.length]?.focus();
-    if (event.key === 'ArrowDown') move(index + 1);
-    else if (event.key === 'ArrowUp') move(index - 1);
-    else if (event.key === 'Home') move(0);
-    else if (event.key === 'End') move(options.length - 1);
-    else if (event.key === 'Escape' || event.key === 'Tab') {
-      setMenu(false);
-      if (event.key === 'Escape') trigger.current?.focus();
-      return;
-    } else return;
-    event.preventDefault();
-  }
 
   let body: ReactNode;
   if (editing) {
@@ -506,7 +420,7 @@ function HistoryRow({
           commit(field.current?.value ?? '');
         }}
       >
-        <Icon name="rename" />
+        <Glyph name="rename" />
         <input
           ref={field}
           aria-label={t.renameLabel}
@@ -553,65 +467,57 @@ function HistoryRow({
   }
 
   return (
-    <li
-      ref={row}
-      className="history-row"
-      data-active={menu || editing || undefined}
-    >
+    <li className="history-row" data-active={menu || editing || undefined}>
       {body}
       {!editing && (
         <div className="history-actions">
-          <button
-            ref={trigger}
-            type="button"
-            className="history-menu-button"
-            aria-label={t.more + ' · ' + entry.title}
-            aria-haspopup="menu"
-            aria-expanded={menu}
-            onClick={() => setMenu((open) => !open)}
+          <MenuButton
+            className="icon-button history-menu-button"
+            label={t.more + ' · ' + entry.title}
+            menuLabel={t.more}
+            icon={<Glyph name="more" />}
+            onOpenChange={setMenu}
           >
-            <Icon name="more" />
-          </button>
-          {menu && (
-            <div
-              ref={list}
-              role="menu"
-              aria-label={t.more}
-              className={'history-menu' + (above ? ' history-menu-above' : '')}
-              onKeyDown={onMenuKey}
-            >
-              <Link
-                role="menuitem"
-                tabIndex={-1}
-                to={conversationLink(entry.id)}
-                onClick={() => setMenu(false)}
-              >
-                <Icon name="open" />
-                {t.open}
-              </Link>
-              <button
-                role="menuitem"
-                tabIndex={-1}
-                type="button"
-                onClick={() => choose(onEdit)}
-              >
-                <Icon name="rename" />
-                {t.rename}
-                <kbd aria-hidden="true">F2</kbd>
-              </button>
-              <hr />
-              <button
-                role="menuitem"
-                tabIndex={-1}
-                type="button"
-                className="history-danger"
-                onClick={() => choose(onDelete)}
-              >
-                <Icon name="remove" />
-                {t.remove}
-              </button>
-            </div>
-          )}
+            {(close) => (
+              <>
+                <Link
+                  role="menuitem"
+                  tabIndex={-1}
+                  to={conversationLink(entry.id)}
+                >
+                  <Glyph name="open" />
+                  {t.open}
+                </Link>
+                <button
+                  role="menuitem"
+                  tabIndex={-1}
+                  type="button"
+                  onClick={() => {
+                    close();
+                    onEdit();
+                  }}
+                >
+                  <Glyph name="rename" />
+                  {t.rename}
+                  <kbd aria-hidden="true">F2</kbd>
+                </button>
+                <hr />
+                <button
+                  role="menuitem"
+                  tabIndex={-1}
+                  type="button"
+                  data-danger
+                  onClick={() => {
+                    close();
+                    onDelete();
+                  }}
+                >
+                  <Glyph name="remove" />
+                  {t.remove}
+                </button>
+              </>
+            )}
+          </MenuButton>
         </div>
       )}
     </li>
@@ -629,50 +535,26 @@ function ConfirmDelete({
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const opener = useRef<Element | null>(null);
-  useEffect(() => {
-    opener.current = document.activeElement;
-    const node = dialog.current;
-    if (node && !node.open) node.showModal();
-    return () => {
-      if (opener.current instanceof HTMLElement && opener.current.isConnected)
-        opener.current.focus();
-    };
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="history-dialog"
-      aria-labelledby="history-dialog-title"
-      aria-describedby="history-dialog-body"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === dialog.current) onClose();
-      }}
+    <Dialog
+      onClose={onClose}
+      labelledBy="history-dialog-title"
+      describedBy="history-dialog-body"
     >
       <h2 id="history-dialog-title">{t.confirmTitle}</h2>
       <p id="history-dialog-body">{t.confirmBody(entry.title)}</p>
-      <div>
-        <button
-          type="button"
-          className="history-secondary"
-          onClick={onClose}
-          autoFocus
-        >
+      <div className="dialog-actions">
+        <button type="button" className="button" onClick={onClose} autoFocus>
           {t.cancel}
         </button>
         <button
           type="button"
-          className="history-destructive"
+          className="button button-danger"
           onClick={onConfirm}
         >
           {t.remove}
         </button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

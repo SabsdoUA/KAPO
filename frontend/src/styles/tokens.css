@@ -1,16 +1,114 @@
+/*
+ * KAPO design tokens. Components use these names only; raw colours, radii,
+ * type sizes and timings belong here. The palette takes its cues from the
+ * brand: warm espresso surfaces, cream text and the caramel accent of the
+ * logo and the capybara illustrations.
+ */
 :root {
-  color-scheme: dark;
   font-size: clamp(13px, 1.11111vw, 24px);
+}
+
+/* The dark palette, also applied to .surface-dark: content over photography
+   (the catalog hero) that stays dark in the light theme. */
+:root,
+.surface-dark {
+  color-scheme: dark;
+
+  /* Surfaces, from the page backdrop up to selected controls. */
   --bg: #090909;
   --panel: #171613;
   --card: #23211e;
   --selected: #2e2a25;
+  --raised: color-mix(in srgb, var(--card) 55%, var(--panel));
+  --field: var(--card);
+  /* Hover tint for quiet rows and ghost controls. */
+  --hover: color-mix(in srgb, var(--card) 70%, var(--panel));
+
+  /* Text and lines. */
   --ink: #f4efe8;
   --muted: #a9a198;
+  --disabled: color-mix(in oklab, var(--muted) 62%, var(--panel));
   --line: #454039;
+  --line-strong: color-mix(in srgb, var(--line) 40%, var(--muted));
   --divider: #302c26;
+
+  /* Accent: primary actions, selection and focus. */
   --accent: #ca9b69;
   --accent-ink: #171613;
+  /* Accent used as text: 4.5:1 or better on panel and card. */
+  --accent-text: var(--accent);
+  --accent-hover: color-mix(in oklab, var(--accent) 88%, var(--ink));
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--card));
+  --focus-ring: var(--accent);
+  --focus-halo: color-mix(in srgb, var(--accent) 24%, transparent);
+
+  /* Status. Text colours meet 4.5:1 on panel and card in each theme. */
+  --success: #8cc084;
+  --warning: #e2b866;
+  --danger: #f0a197;
+  --danger-fill: #b4382d;
+  --danger-fill-hover: #9c2f25;
+  --on-danger: #ffffff;
+
+  /* Fixed tones for content over photos, identical in both themes. */
+  --photo-scrim: rgb(23 22 19 / 0.78);
+  --photo-ink: #f4efe8;
+  --photo-backdrop: #ede3d3;
+  --overlay: rgb(0 0 0 / 0.6);
+
+  /* Elevation for floating layers (menus, dialogs, toasts). */
+  --shadow-sm: 0 0.125rem 0.375rem rgb(0 0 0 / 0.2);
+  --shadow-md:
+    0 0.75rem 2rem rgb(0 0 0 / 0.33), 0 0.125rem 0.375rem rgb(0 0 0 / 0.2);
+  --shadow-lg: 0 1.5rem 4rem rgb(0 0 0 / 0.4);
+}
+
+:root {
+  /* Radii. */
+  --radius-xs: 0.375rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-pill: 999px;
+
+  /* Type scale (rem follows the fluid root size). */
+  --text-2xs: 0.75rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 0.9375rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-title: 1.875rem;
+  --text-display: 2.25rem;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 650;
+  --leading-tight: 1.2;
+  --leading-normal: 1.45;
+
+  /* Spacing. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+
+  /* Control heights. */
+  --control-sm: 2.25rem;
+  --control-md: 2.5rem;
+  --control-lg: 2.875rem;
+  --touch-target: 44px;
+
+  /* Motion. Short, decelerating moves; only opacity and transform animate
+     layout-free. */
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
 }
 
 :root[data-theme='light'] {
@@ -19,10 +117,29 @@
   --panel: #faf6ef;
   --card: #f1e9de;
   --selected: #e4d5c4;
+  --raised: #fffcf7;
+  --field: #ffffff;
   --ink: #261e16;
   --muted: #695b4d;
   --line: #d3c5b5;
   --divider: #e4d9cb;
   --accent: #a97543;
   --accent-ink: #16120e;
+  --accent-text: #8a5a2b;
+  --success: #2f6d2a;
+  --warning: #8a5a00;
+  --danger: #a42a22;
+  --shadow-sm: 0 0.125rem 0.375rem rgb(60 40 20 / 0.12);
+  --shadow-md:
+    0 0.75rem 2rem rgb(60 40 20 / 0.16), 0 0.125rem 0.375rem rgb(60 40 20 / 0.1);
+  --shadow-lg: 0 1.5rem 4rem rgb(60 40 20 / 0.22);
+  --overlay: rgb(38 30 22 / 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
 }

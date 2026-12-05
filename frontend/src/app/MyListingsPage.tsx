@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCategories } from './api/catalog';
 import type { SellerListing } from './api/generated';
@@ -13,6 +13,9 @@ import { SupplyError } from './api/supply';
 import { taxonomyCategories } from './categoryTaxonomy';
 import type { Lang } from './HomeChrome';
 import { price } from './listingUi';
+import { Dialog } from '../components/Dialog';
+import { Glyph } from '../components/Glyph';
+import { MenuButton } from '../components/Menu';
 import { startNewListing } from './newListingShortcut';
 import './myListings.css';
 
@@ -243,44 +246,6 @@ const fold = (value: string) =>
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
-function Glyph({
-  name,
-}: {
-  name: 'eye' | 'heart' | 'plus' | 'more' | 'search' | 'edit';
-}) {
-  const paths = {
-    eye: (
-      <>
-        <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
-        <circle cx="12" cy="12" r="2.75" />
-      </>
-    ),
-    heart: (
-      <path d="M12 19.5s-7.5-4.4-7.5-10a4.2 4.2 0 0 1 7.5-2.6 4.2 4.2 0 0 1 7.5 2.6c0 5.6-7.5 10-7.5 10z" />
-    ),
-    plus: <path d="M12 5v14M5 12h14" />,
-    more: (
-      <>
-        <circle cx="5.5" cy="12" r="1.1" />
-        <circle cx="12" cy="12" r="1.1" />
-        <circle cx="18.5" cy="12" r="1.1" />
-      </>
-    ),
-    search: (
-      <>
-        <circle cx="11" cy="11" r="6" />
-        <path d="m15.5 15.5 4 4" />
-      </>
-    ),
-    edit: <path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5" />,
-  };
-  return (
-    <svg className="ml-glyph" viewBox="0 0 24 24" aria-hidden="true">
-      {paths[name]}
-    </svg>
-  );
-}
-
 /** Daily bars scaled to the busiest day; empty days keep a faint baseline. */
 function Bars({
   values,
@@ -432,8 +397,8 @@ export function MyListingsPage({
 
   const filtered = tab !== 'all' || !!category || !!needle;
   const header = (
-    <header className="ml-bar">
-      <div className="ml-title">
+    <header className="page-bar">
+      <div className="page-title">
         <h1>{t.title}</h1>
         {dashboard.data && items.length > 0 && (
           <p aria-live="polite">{t.count(items.length)}</p>
@@ -441,7 +406,7 @@ export function MyListingsPage({
       </div>
       <button
         type="button"
-        className="ml-button ml-button-primary"
+        className="button button-primary"
         onClick={() => navigate(startNewListing())}
       >
         <Glyph name="plus" />
@@ -467,7 +432,7 @@ export function MyListingsPage({
             {t.loadFailed}{' '}
             <button
               type="button"
-              className="ml-link"
+              className="text-link"
               onClick={() => void dashboard.refetch()}
             >
               {t.retry}
@@ -482,15 +447,15 @@ export function MyListingsPage({
     <section className="my-listings" aria-busy={dashboard.isFetching}>
       {header}
       {items.length === 0 ? (
-        <div className="ml-empty">
-          <span className="ml-empty-icon" aria-hidden="true">
+        <div className="empty-state">
+          <span className="empty-state-icon" aria-hidden="true">
             <Glyph name="plus" />
           </span>
           <h2>{t.emptyTitle}</h2>
           <p>{t.emptyBody}</p>
           <button
             type="button"
-            className="ml-button ml-button-primary"
+            className="button button-primary"
             onClick={() => navigate(startNewListing())}
           >
             {t.emptyCta}
@@ -525,11 +490,12 @@ export function MyListingsPage({
           </dl>
 
           <div className="ml-toolbar">
-            <div className="ml-tabs" role="group" aria-label={t.title}>
+            <div className="chip-row" role="group" aria-label={t.title}>
               {(Object.keys(t.tabs) as Tab[]).map((key) =>
                 key === 'all' || counts[key] > 0 || tab === key ? (
                   <button
                     type="button"
+                    className="chip"
                     key={key}
                     aria-pressed={tab === key}
                     onClick={() => setTab(key)}
@@ -541,7 +507,7 @@ export function MyListingsPage({
               )}
             </div>
             <div className="ml-controls">
-              <label className="ml-search">
+              <label className="input input-shell ml-search">
                 <Glyph name="search" />
                 <input
                   type="search"
@@ -553,6 +519,7 @@ export function MyListingsPage({
               </label>
               {usedCategories.length > 1 && (
                 <select
+                  className="input"
                   aria-label={t.category}
                   value={category}
                   onChange={(event) => setCategory(event.target.value)}
@@ -566,6 +533,7 @@ export function MyListingsPage({
                 </select>
               )}
               <select
+                className="input"
                 aria-label={t.sort}
                 value={sort}
                 onChange={(event) => setSort(event.target.value as Sort)}
@@ -581,8 +549,8 @@ export function MyListingsPage({
 
           {notice && (
             <p
-              className="ml-notice"
-              data-error={notice.error || undefined}
+              className="inline-notice"
+              data-tone={notice.error ? 'error' : undefined}
               role={notice.error ? 'alert' : 'status'}
             >
               {notice.text}
@@ -595,7 +563,7 @@ export function MyListingsPage({
               {filtered && (
                 <button
                   type="button"
-                  className="ml-link"
+                  className="text-link"
                   onClick={() => {
                     setTab('all');
                     setCategory('');
@@ -669,26 +637,6 @@ function Row({
   onDelete: () => void;
 }) {
   const navigate = useNavigate();
-  const [menu, setMenu] = useState(false);
-  const menuId = useId();
-  const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = (event: Event) => {
-      if (
-        event instanceof KeyboardEvent
-          ? event.key === 'Escape'
-          : !menuRef.current?.contains(event.target as Node)
-      )
-        setMenu(false);
-    };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', close);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', close);
-    };
-  }, [menu]);
 
   const canEdit = editable.includes(item.state);
   const editPath = `/my-listings/${item.id}/edit`;
@@ -760,7 +708,7 @@ function Row({
       <div className="ml-stats">
         <span title={t.views(item.views_total)}>
           <Glyph name="eye" />
-          <span className="ml-sr">{t.views(item.views_total)}</span>
+          <span className="sr-only">{t.views(item.views_total)}</span>
           <span aria-hidden="true">{item.views_total}</span>
         </span>
         <Bars
@@ -770,15 +718,15 @@ function Row({
         />
         <span title={t.favorites(item.favorites_total)}>
           <Glyph name="heart" />
-          <span className="ml-sr">{t.favorites(item.favorites_total)}</span>
+          <span className="sr-only">{t.favorites(item.favorites_total)}</span>
           <span aria-hidden="true">{item.favorites_total}</span>
         </span>
       </div>
-      <div className="ml-actions" ref={menuRef}>
+      <div className="ml-actions">
         {canEdit && (
           <button
             type="button"
-            className="ml-button"
+            className="button button-sm"
             disabled={locked}
             onClick={() => navigate(editPath)}
           >
@@ -788,51 +736,51 @@ function Row({
               : t.edit}
           </button>
         )}
-        <button
-          type="button"
-          className="ml-icon-button"
-          aria-label={`${t.more}: ${title}`}
+        <MenuButton
+          className="icon-button ml-more"
+          label={`${t.more}: ${title}`}
           title={t.more}
-          aria-expanded={menu}
-          aria-controls={menu ? menuId : undefined}
+          menuLabel={t.more}
           disabled={locked}
-          onClick={() => setMenu(!menu)}
+          icon={busy ? <span className="spinner" /> : <Glyph name="more" />}
         >
-          {busy ? <span className="ml-spinner" /> : <Glyph name="more" />}
-        </button>
-        {menu && (
-          <div className="ml-menu" id={menuId} role="menu">
-            {live && (
-              <Link role="menuitem" to={`/listings/${item.id}`}>
-                {t.view}
-              </Link>
-            )}
-            {actions.map((action) => (
+          {(close) => (
+            <>
+              {live && (
+                <Link role="menuitem" tabIndex={-1} to={`/listings/${item.id}`}>
+                  {t.view}
+                </Link>
+              )}
+              {actions.map((action) => (
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  key={action}
+                  onClick={() => {
+                    close();
+                    onAction(action);
+                  }}
+                >
+                  {t.actions[action]}
+                </button>
+              ))}
+              <hr />
               <button
                 type="button"
                 role="menuitem"
-                key={action}
+                tabIndex={-1}
+                data-danger
                 onClick={() => {
-                  setMenu(false);
-                  onAction(action);
+                  close();
+                  onDelete();
                 }}
               >
-                {t.actions[action]}
+                {t.delete}
               </button>
-            ))}
-            <button
-              type="button"
-              role="menuitem"
-              data-danger
-              onClick={() => {
-                setMenu(false);
-                onDelete();
-              }}
-            >
-              {t.delete}
-            </button>
-          </div>
-        )}
+            </>
+          )}
+        </MenuButton>
       </div>
     </li>
   );
@@ -849,30 +797,20 @@ function DeleteDialog({
   onCancel: () => void;
   onConfirm: () => Promise<void>;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState(false);
-  const titleId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
   return (
-    <dialog
-      ref={ref}
-      className="ml-dialog"
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!pending) onCancel();
-      }}
+    <Dialog
+      onClose={onCancel}
+      dismissible={!pending}
+      labelledBy="ml-delete-title"
     >
-      <h2 id={titleId}>{t.deleteTitle}</h2>
-      <p className="ml-dialog-item">{item.title || t.untitled}</p>
+      <h2 id="ml-delete-title">{t.deleteTitle}</h2>
+      <p className="dialog-subject">{item.title || t.untitled}</p>
       <p>{t.deleteBody}</p>
-      <div className="ml-dialog-actions">
+      <div className="dialog-actions">
         <button
           type="button"
-          className="ml-button"
+          className="button"
           disabled={pending}
           onClick={onCancel}
           autoFocus
@@ -881,16 +819,18 @@ function DeleteDialog({
         </button>
         <button
           type="button"
-          className="ml-button ml-button-danger"
+          className="button button-danger"
           disabled={pending}
+          aria-busy={pending}
           onClick={() => {
             setPending(true);
             void onConfirm();
           }}
         >
+          {pending && <span className="spinner" aria-hidden="true" />}
           {pending ? t.deleting : t.deleteConfirm}
         </button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

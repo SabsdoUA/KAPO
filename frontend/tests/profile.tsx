@@ -2,12 +2,8 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { Sidebar } from '../src/app/HomeChrome';
-import {
-  ProfileEditor,
-  ProfilePage,
-  sessionAccount,
-  type Account,
-} from '../src/app/ProfilePage';
+import { ProfileEditor, ProfilePage } from '../src/app/ProfilePage';
+import { sessionAccount, type Account } from '../src/app/account';
 
 const account = {
   username: 'market_seller',

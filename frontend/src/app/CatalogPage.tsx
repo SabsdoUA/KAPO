@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ListingById } from './ListingDetailPage';
 import { listingCondition } from './listingCondition';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -12,6 +12,7 @@ import {
   type PageProps,
 } from './listingUi';
 import { ListingComparison } from '../features/search/ListingComparison';
+import { Dialog } from '../components/Dialog';
 
 function constraintLabel(reason: string, sk: boolean) {
   const field = reason.replace(/ \(unknown\)$/, '');
@@ -39,12 +40,7 @@ export function Card({
   verifiedFacts?: boolean;
   reason?: string | undefined;
 } & PageProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
-  useLayoutEffect(() => {
-    if (open && dialog.current && !dialog.current.open)
-      dialog.current.showModal();
-  }, [open]);
   return (
     <article className="card">
       <Link to={'/listings/' + item.id}>
@@ -70,31 +66,27 @@ export function Card({
       >
         {props.lang === 'sk' ? 'Rýchly náhľad' : 'Quick view'}
       </button>
-      <dialog
-        ref={dialog}
-        className="listing-preview"
-        aria-label={item.title}
-        onClose={() => setOpen(false)}
-      >
-        {open && (
-          <>
+      {open && (
+        <Dialog wide label={item.title} onClose={() => setOpen(false)}>
+          <div className="listing-preview-bar">
+            <Link className="button button-sm" to={'/listings/' + item.id}>
+              {props.lang === 'sk' ? 'Otvoriť ponuku' : 'Open listing'}
+            </Link>
             <button
               type="button"
+              className="button button-sm button-quiet"
               autoFocus
-              onClick={() => dialog.current?.close()}
+              onClick={() => setOpen(false)}
             >
               {props.lang === 'sk' ? 'Zavrieť' : 'Close'}
             </button>
-            <Link to={'/listings/' + item.id}>
-              {props.lang === 'sk' ? 'Otvoriť ponuku' : 'Open listing'}
-            </Link>
-            <ListingById id={item.id} {...props} />
-            {verifiedFacts && (
-              <ListingComparison listings={[item]} locale={props.lang} />
-            )}
-          </>
-        )}
-      </dialog>
+          </div>
+          <ListingById id={item.id} {...props} />
+          {verifiedFacts && (
+            <ListingComparison listings={[item]} locale={props.lang} />
+          )}
+        </Dialog>
+      )}
       <Bookmark id={item.id} {...props} />
     </article>
   );
@@ -164,7 +156,7 @@ export function Catalog(
   const isFiltered = Boolean(category || q);
   const controls = (
     <div className="hero-controls">
-      <div className="sort-tabs" role="group" aria-label={t.sort}>
+      <div className="segmented sort-tabs" role="group" aria-label={t.sort}>
         {sorts.map(([value, label]) => (
           <button
             key={value}
@@ -188,7 +180,7 @@ export function Catalog(
       {activeSearch ? (
         controls
       ) : (
-        <header className="hero">
+        <header className="hero surface-dark">
           <h1>
             {isSk ? 'Tvoje prianie.' : 'Your wish.'}
             <br /> {isSk ? 'AI nájde to pravé.' : 'AI finds the right match.'}
@@ -206,14 +198,22 @@ export function Catalog(
       {isFiltered && (
         <div className="active-filters">
           {category && (
-            <button type="button" onClick={() => change('category', '')}>
+            <button
+              type="button"
+              className="chip"
+              onClick={() => change('category', '')}
+            >
               {cats.data?.find((item) => item.id === category)?.labels[lang] ??
                 t.categories}{' '}
               ×
             </button>
           )}
           {q && (
-            <button type="button" onClick={() => change('q', '')}>
+            <button
+              type="button"
+              className="chip"
+              onClick={() => change('q', '')}
+            >
               {params.get('q')} ×
             </button>
           )}

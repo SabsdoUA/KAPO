@@ -1,201 +1,14 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { accountCsrf } from '../../app/api/accounts';
-import { useCategories } from '../../app/api/catalog';
 import type {
   NotificationPage,
   SavedSearch,
   SavedSearchPage,
-  SearchCriteria,
 } from '../../app/api/generated';
 import type { Locale } from '../../locales';
 import { useNotificationPreference } from './notificationPreference';
-
-async function request<T>(
-  path: string,
-  method = 'GET',
-  data?: object,
-  headers?: Record<string, string>,
-): Promise<T> {
-  const response = await fetch('/api/v1/' + path, {
-    method,
-    cache: 'no-store',
-    headers: {
-      ...(method === 'GET' ? {} : { 'X-CSRF-Token': accountCsrf() }),
-      ...(data === undefined ? {} : { 'Content-Type': 'application/json' }),
-      ...headers,
-    },
-    ...(data === undefined ? {} : { body: JSON.stringify(data) }),
-  });
-  if (!response.ok) throw new Error(String(response.status));
-  return (response.status === 204 ? undefined : await response.json()) as T;
-}
-
-export function SaveSearchButton({
-  criteria,
-  locale,
-  offerAlert = false,
-}: {
-  criteria: SearchCriteria;
-  locale: Locale;
-  offerAlert?: boolean;
-}) {
-  const sk = locale === 'sk';
-  const client = useQueryClient();
-  const [key] = useState(() => crypto.randomUUID());
-  const save = useMutation({
-    mutationFn: () =>
-      request<SavedSearch>(
-        'saved-searches',
-        'POST',
-        { criteria, explicit_confirmation: true },
-        { 'Idempotency-Key': key },
-      ),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['saved-searches'] }),
-  });
-  if (offerAlert) {
-    return (
-      <div>
-        {save.isSuccess ? (
-          <p role="status">
-            {sk ? 'Upozornenia sú zapnuté.' : 'Alerts are on.'}{' '}
-            <Link to="/saved-searches/alerts">
-              {sk ? 'Otvoriť schránku' : 'Open inbox'}
-            </Link>
-          </p>
-        ) : (
-          <>
-            <p>
-              {sk
-                ? 'Keď sa objaví zodpovedajúca ponuka, pošleme ti upozornenie do schránky KAPO.'
-                : 'When a matching listing appears, we’ll send an alert to your KAPO inbox.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => save.mutate()}
-              disabled={save.isPending}
-            >
-              {sk ? 'Áno, upozorni ma' : 'Yes, notify me'}
-            </button>
-            {save.isError && (
-              <p role="alert">
-                {sk
-                  ? 'Upozornenia sa nepodarilo zapnúť. Skús znova.'
-                  : 'Could not turn on alerts. Try again.'}
-              </p>
-            )}
-          </>
-        )}
-      </div>
-    );
-  }
-  return (
-    <details>
-      <summary>
-        {sk ? 'Sledovať toto vyhľadávanie' : 'Watch this search'}
-      </summary>
-      <p>
-        {sk
-          ? 'Upozorníme ťa na nové zodpovedajúce ponuky.'
-          : 'You’ll get alerts for new matching listings.'}
-      </p>
-      <CriteriaSummary criteria={criteria} locale={locale} />
-      <button
-        type="button"
-        onClick={() => save.mutate()}
-        disabled={save.isPending || save.isSuccess}
-      >
-        {sk ? 'Potvrdiť uloženie' : 'Confirm saved search'}
-      </button>
-      {save.isSuccess && (
-        <p role="status">{sk ? 'Vyhľadávanie uložené.' : 'Search saved.'}</p>
-      )}
-      {save.isError && (
-        <p role="status">
-          {sk
-            ? 'Vyhľadávanie sa nepodarilo uložiť.'
-            : 'Could not save the search.'}
-        </p>
-      )}
-    </details>
-  );
-}
-
-export function CriteriaSummary({
-  criteria,
-  locale,
-}: {
-  criteria: SearchCriteria;
-  locale: Locale;
-}) {
-  const sk = locale === 'sk';
-  const categories = useCategories();
-  const category = categories.data?.find(
-    (row) => row.id === criteria.category_id,
-  );
-  return (
-    <ul>
-      {criteria.query && <li>{criteria.query}</li>}
-      {criteria.category_id && (
-        <li>{category?.labels[locale] ?? criteria.category_id}</li>
-      )}
-      {criteria.min_cents !== undefined && (
-        <li>
-          {sk ? 'Od' : 'From'} €{criteria.min_cents / 100}
-        </li>
-      )}
-      {criteria.max_cents !== undefined && (
-        <li>
-          {sk ? 'Najviac' : 'Up to'} €{criteria.max_cents / 100}
-        </li>
-      )}
-      {criteria.published_within_days !== undefined && (
-        <li>
-          {criteria.published_within_days === 1
-            ? sk
-              ? 'Pridané za posledný deň'
-              : 'Added in the last day'
-            : sk
-              ? `Pridané za posledných ${criteria.published_within_days} dní`
-              : `Added in the last ${criteria.published_within_days} days`}
-        </li>
-      )}
-      {criteria.geography && <li>{criteria.geography}</li>}
-      {criteria.brand && <li>{criteria.brand}</li>}
-      {criteria.color && <li>{criteria.color}</li>}
-      {criteria.condition.length > 0 && (
-        <li>
-          {criteria.condition
-            .map((item) =>
-              item === 'new' ? (sk ? 'nové' : 'new') : sk ? 'použité' : 'used',
-            )
-            .join(', ')}
-        </li>
-      )}
-      {criteria.fulfillment.length > 0 && (
-        <li>
-          {criteria.fulfillment
-            .map(
-              (item) =>
-                ({
-                  shipping: sk ? 's doručením' : 'shipping',
-                  pickup: sk ? 'osobný odber' : 'pickup',
-                  no_shipping: sk ? 'bez doručenia' : 'no shipping',
-                  no_pickup: sk ? 'bez osobného odberu' : 'no pickup',
-                })[item] ?? item,
-            )
-            .join(', ')}
-        </li>
-      )}
-      {Object.entries(criteria.attributes).map(([key, value]) => (
-        <li key={key}>
-          {key} {String(value)}
-        </li>
-      ))}
-    </ul>
-  );
-}
+import { request, CriteriaSummary } from './SaveSearchButton';
 
 function Monitor({
   monitor,
@@ -240,6 +53,7 @@ function Monitor({
         <label>
           {sk ? 'Maximálna cena v centoch' : 'Maximum price in cents'}
           <input
+            className="input"
             type="number"
             min="0"
             step="1"
@@ -247,11 +61,16 @@ function Monitor({
             onChange={(event) => setMaximum(event.target.value)}
           />
         </label>
-        <button type="submit" disabled={busy}>
+        <button
+          className="button button-sm button-primary"
+          type="submit"
+          disabled={busy}
+        >
           {sk ? 'Uložiť cenu' : 'Save price'}
         </button>
       </form>
       <button
+        className="button button-sm"
         type="button"
         disabled={busy}
         onClick={() =>
@@ -266,7 +85,12 @@ function Monitor({
             ? 'Obnoviť'
             : 'Resume'}
       </button>
-      <button type="button" disabled={busy} onClick={() => change(null)}>
+      <button
+        className="button button-sm"
+        type="button"
+        disabled={busy}
+        onClick={() => change(null)}
+      >
         {sk ? 'Odstrániť' : 'Delete'}
       </button>
     </article>
@@ -332,7 +156,11 @@ export function MySearchesPage({
   });
   return (
     <section className="catalog">
-      <h1>{sk ? 'Moje vyhľadávania' : 'My searches'}</h1>
+      <header className="page-bar">
+        <div className="page-title">
+          <h1>{sk ? 'Moje vyhľadávania' : 'My searches'}</h1>
+        </div>
+      </header>
       {(list.isPending || inbox.isPending || preference.isPending) && (
         <p role="status">{sk ? 'Načítavam…' : 'Loading…'}</p>
       )}
@@ -370,12 +198,20 @@ export function MySearchesPage({
         />
       ))}
       {list.data?.next_cursor && (
-        <button type="button" onClick={() => setCursor(list.data!.next_cursor)}>
+        <button
+          className="button button-sm"
+          type="button"
+          onClick={() => setCursor(list.data!.next_cursor)}
+        >
           {sk ? 'Ďalšia strana' : 'Next page'}
         </button>
       )}
       {cursor && (
-        <button type="button" onClick={() => setCursor(null)}>
+        <button
+          className="button button-sm"
+          type="button"
+          onClick={() => setCursor(null)}
+        >
           {sk ? 'Prvá strana' : 'First page'}
         </button>
       )}
@@ -401,6 +237,7 @@ export function MySearchesPage({
           <Link to={'/listings/' + notice.subject_ref}>{notice.message}</Link>{' '}
           {!notice.read_at && (
             <button
+              className="button button-sm"
               type="button"
               onClick={() =>
                 mutate.mutate({
@@ -416,6 +253,7 @@ export function MySearchesPage({
       ))}
       {inbox.data?.next_cursor && (
         <button
+          className="button button-sm"
           type="button"
           onClick={() => setNoticeCursor(inbox.data!.next_cursor)}
         >
@@ -423,7 +261,11 @@ export function MySearchesPage({
         </button>
       )}
       {noticeCursor && (
-        <button type="button" onClick={() => setNoticeCursor(null)}>
+        <button
+          className="button button-sm"
+          type="button"
+          onClick={() => setNoticeCursor(null)}
+        >
           {sk ? 'Prvá strana' : 'First page'}
         </button>
       )}

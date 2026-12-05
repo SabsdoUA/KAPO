@@ -28,6 +28,7 @@ import {
 } from './api/supply';
 import { taxonomyCategories } from './categoryTaxonomy';
 import type { Lang } from './HomeChrome';
+import { Glyph } from '../components/Glyph';
 
 const policyLabels: Record<Lang, Record<string, string>> = {
   en: {
@@ -402,30 +403,6 @@ function formatPrice(cents: number, lang: Lang) {
 function priceText(cents: number, lang: Lang) {
   const text = (cents / 100).toFixed(cents % 100 ? 2 : 0);
   return lang === 'sk' ? text.replace('.', ',') : text;
-}
-
-function Glyph({ name }: { name: 'camera' | 'check' | 'close' | 'plus' }) {
-  const paths = {
-    camera: (
-      <>
-        <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.1l1.3-2h6.2l1.3 2h2.1A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" />
-        <circle cx="12" cy="13" r="3.25" />
-      </>
-    ),
-    check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
-    close: <path d="M6.5 6.5l11 11m0-11-11 11" />,
-    plus: <path d="M12 5v14M5 12h14" />,
-  };
-  return (
-    <svg
-      className="le-glyph"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {paths[name]}
-    </svg>
-  );
 }
 
 export function MarketplaceSellPage({
@@ -1142,7 +1119,7 @@ function DraftEditor({
       <section className="le-status" data-tone={tone} aria-live="polite">
         <span className="le-status-icon" aria-hidden="true">
           {tone === 'info' ? (
-            <span className="le-spinner" />
+            <span className="spinner" />
           ) : (
             <Glyph name={tone === 'ok' ? 'check' : 'close'} />
           )}
@@ -1202,7 +1179,7 @@ function DraftEditor({
         <div className="le-status-actions">
           {moderationStatus === 'approved' && (
             <Link
-              className="le-button le-button-primary"
+              className="button button-primary button-lg"
               to={`/listings/${draft.id}`}
             >
               {t.public}
@@ -1210,7 +1187,7 @@ function DraftEditor({
           )}
           {!inReview && (
             <button
-              className="le-button"
+              className="button button-lg"
               type="button"
               disabled={saving}
               onClick={() =>
@@ -1310,7 +1287,7 @@ function DraftEditor({
                           t.rejectedPhoto
                         ) : (
                           <>
-                            <span className="le-spinner" aria-hidden="true" />
+                            <span className="spinner" aria-hidden="true" />
                             {t.pendingPhoto}
                           </>
                         )}
@@ -1365,7 +1342,7 @@ function DraftEditor({
                     <span className="le-drop-face" aria-hidden="true">
                       {upload ? (
                         <>
-                          <span className="le-spinner" />
+                          <span className="spinner" />
                           <span>
                             {upload.current}/{upload.total}
                           </span>
@@ -1385,7 +1362,7 @@ function DraftEditor({
                 )}
               </div>
               {upload && (
-                <p className="le-sr" role="status">
+                <p className="sr-only" role="status">
                   {t.uploading} {upload.current}/{upload.total}
                 </p>
               )}
@@ -1686,7 +1663,7 @@ function DraftEditor({
                       onClick={() => void askAssistant()}
                     >
                       {assisting && (
-                        <span className="le-spinner" aria-hidden="true" />
+                        <span className="spinner" aria-hidden="true" />
                       )}
                       {assisting ? t.aiWorking : t.suggestPrice}
                     </button>
@@ -1817,7 +1794,7 @@ function DraftEditor({
           <div className="le-footer-actions">
             {conflict ? (
               <button
-                className="le-button"
+                className="button button-lg"
                 type="button"
                 disabled={busy}
                 onClick={() =>
@@ -1852,7 +1829,7 @@ function DraftEditor({
               </button>
             ) : (
               <button
-                className="le-button"
+                className="button button-lg"
                 type="button"
                 disabled={saving}
                 onClick={() => {
@@ -1871,13 +1848,13 @@ function DraftEditor({
               </button>
             )}
             <button
-              className="le-button le-button-primary"
+              className="button button-primary button-lg"
               type="button"
               onClick={submit}
               disabled={saving || conflict || inReview}
             >
               {operation === 'submit' && (
-                <span className="le-spinner" aria-hidden="true" />
+                <span className="spinner" aria-hidden="true" />
               )}
               {publishLabel}
             </button>

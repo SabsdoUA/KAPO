@@ -18,9 +18,9 @@ export function Failure({
   message?: string;
 }) {
   return (
-    <p role="alert">
+    <p role="alert" className="failure">
       {message}{' '}
-      <button type="button" onClick={retry}>
+      <button type="button" className="button button-sm" onClick={retry}>
         {t.retry}
       </button>
     </p>

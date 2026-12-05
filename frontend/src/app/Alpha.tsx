@@ -17,8 +17,9 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { Assistant, Sidebar, type Lang } from './HomeChrome';
-import { AuthPage, authPaths } from './AuthPage';
-import { ProfilePage, sessionAccount, type Account } from './ProfilePage';
+import { AuthPage } from './AuthPage';
+import { authPaths } from './authPaths';
+import { sessionAccount, type Account } from './account';
 import { DeferredRoute } from './DeferredRoute';
 import { startNewListing } from './newListingShortcut';
 import { Catalog } from './CatalogPage';
@@ -31,21 +32,38 @@ import {
   readTheme,
 } from '../locales';
 import { StatusNotice } from '../components/primitives';
-import { PrivacySettings } from '../features/privacy/PrivacySettings';
 import { AppShell } from './AppShell';
 import { useConversationalSearch } from '../features/search/SearchSessionProvider';
 import { SearchFeedback } from '../features/search/SearchPanel';
-import { SearchHistoryPage } from '../features/search/SearchHistoryPage';
 import { SearchTranscript } from '../features/search/SearchTranscript';
-import {
-  MySearchesPage,
-  SaveSearchButton,
-} from '../features/searches/MySearchesPage';
+import { SaveSearchButton } from '../features/searches/SaveSearchButton';
 import '../styles/tokens.css';
+import '../styles/components.css';
 import './alpha.css';
 
 const SellPage = lazy(() =>
   import('./SellPage').then(({ SellPage }) => ({ default: SellPage })),
+);
+// Profile, settings, history and alert screens load on first visit. The
+// sign-in page stays in the main bundle: loading it lazily delayed its
+// illustration and worsened LCP (640 -> 808 ms in measurement).
+const ProfilePage = lazy(() =>
+  import('./ProfilePage').then(({ ProfilePage }) => ({ default: ProfilePage })),
+);
+const PrivacySettings = lazy(() =>
+  import('../features/privacy/PrivacySettings').then(({ PrivacySettings }) => ({
+    default: PrivacySettings,
+  })),
+);
+const SearchHistoryPage = lazy(() =>
+  import('../features/search/SearchHistoryPage').then(
+    ({ SearchHistoryPage }) => ({ default: SearchHistoryPage }),
+  ),
+);
+const MySearchesPage = lazy(() =>
+  import('../features/searches/MySearchesPage').then(({ MySearchesPage }) => ({
+    default: MySearchesPage,
+  })),
 );
 const ReviewQueue = lazy(() =>
   import('../features/moderation/ReviewQueue').then(({ ReviewQueue }) => ({
@@ -322,22 +340,28 @@ export function Alpha() {
           <Route
             path="/profile"
             element={
-              <ProfilePage
-                key={sessionKey}
-                lang={lang}
-                onSave={(updated) =>
-                  setAccount((previous) =>
-                    previous?.email === updated.email
-                      ? { ...previous, ...updated }
-                      : updated,
-                  )
-                }
-              />
+              <DeferredRoute t={t}>
+                <ProfilePage
+                  key={sessionKey}
+                  lang={lang}
+                  onSave={(updated) =>
+                    setAccount((previous) =>
+                      previous?.email === updated.email
+                        ? { ...previous, ...updated }
+                        : updated,
+                    )
+                  }
+                />
+              </DeferredRoute>
             }
           />
           <Route
             path="/account/settings"
-            element={<PrivacySettings key={sessionKey} locale={lang} />}
+            element={
+              <DeferredRoute t={t}>
+                <PrivacySettings key={sessionKey} locale={lang} />
+              </DeferredRoute>
+            }
           />
           <Route path="/categories" element={<Categories {...props} />} />
           <Route path="/sell" element={sellRoute} />
@@ -364,26 +388,30 @@ export function Alpha() {
           <Route
             path="/saved-searches"
             element={
-              <SearchHistoryPage
-                key={sessionKey}
-                owner={account?.email}
-                locale={lang}
-                onStart={() => {
-                  discovery.reset();
-                  composer.current?.focus();
-                }}
-              />
+              <DeferredRoute t={t}>
+                <SearchHistoryPage
+                  key={sessionKey}
+                  owner={account?.email}
+                  locale={lang}
+                  onStart={() => {
+                    discovery.reset();
+                    composer.current?.focus();
+                  }}
+                />
+              </DeferredRoute>
             }
           />
           <Route
             path="/saved-searches/alerts"
             element={
               account ? (
-                <MySearchesPage
-                  key={sessionKey}
-                  owner={sessionKey}
-                  locale={lang}
-                />
+                <DeferredRoute t={t}>
+                  <MySearchesPage
+                    key={sessionKey}
+                    owner={sessionKey}
+                    locale={lang}
+                  />
+                </DeferredRoute>
               ) : (
                 <p>
                   <Link to={authPaths.login}>

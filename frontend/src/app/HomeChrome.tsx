@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, NavLink, useMatch } from 'react-router-dom';
-import { Avatar, type Account } from './ProfilePage';
-import { authPaths } from './AuthPage';
+import { Avatar, type Account } from './account';
+import { authPaths } from './authPaths';
 import { accountCsrf } from './api/accounts';
 import { SearchComposer } from '../features/search/SearchComposer';
 
@@ -359,7 +359,7 @@ export function Assistant({
   const isListing = useMatch('/listings/:id') !== null;
   const showDiscoveryGreeting = isHome || isCategories || isListing;
   const mascot = historyScreen
-    ? 'history-mascot.png'
+    ? 'history-mascot.webp'
     : isListing
       ? 'b912b.png'
       : isCategories

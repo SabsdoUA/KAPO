@@ -1,11 +1,10 @@
-import { useCategories } from './api/catalog';
 import type { Category } from './api/generated';
 import type { Lang } from './HomeChrome';
 
 // The single KAPO category taxonomy. The artwork and order follow the Figma
 // taxonomy. The optional last value is the shorter English label that the
 // Marketplace API uses for categories seeded before this list existed.
-export const categoryTiles = [
+const categoryTiles = [
   ['9b674', 'Elektronika a technika', 'Electronics & tech', 'Electronics'],
   [
     'bc057',
@@ -53,9 +52,4 @@ export function taxonomyCategories(
     label: lang === 'sk' ? skLabel : enLabel,
     category: byLabel.get(apiLabel ?? enLabel),
   }));
-}
-
-export function useTaxonomyCategories(lang: Lang) {
-  const query = useCategories();
-  return { ...query, taxonomy: taxonomyCategories(query.data, lang) };
 }

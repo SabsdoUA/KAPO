@@ -97,6 +97,7 @@ export function ListingComparison({
         </fieldset>
       )}
       <button
+        className="button button-sm"
         type="button"
         disabled={
           status === 'loading' || (listings.length > 1 && ids.length < 2)

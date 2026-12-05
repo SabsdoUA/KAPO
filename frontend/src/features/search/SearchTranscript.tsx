@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { SearchHistoryTurn } from '../../app/api/generated';
 import type { Locale } from '../../locales';
-import { CriteriaSummary } from '../searches/MySearchesPage';
+import { CriteriaSummary } from '../searches/SaveSearchButton';
 
 function resultSummary(reply: SearchHistoryTurn['reply'], sk: boolean) {
   const parts: string[] = [];
@@ -86,7 +86,7 @@ export function SearchTranscript({
               ? 'Konverzáciu sa nepodarilo načítať.'
               : 'Could not load this conversation.'}
           {error === 'SEARCH_UNAVAILABLE' && (
-            <button type="button" onClick={onRetry}>
+            <button className="text-link" type="button" onClick={onRetry}>
               {sk ? 'Skúsiť znova' : 'Try again'}
             </button>
           )}

@@ -199,7 +199,10 @@ function ListingDetails({
               </div>
             </div>
             {isOwner ? (
-              <Link className="detail-contact" to="/my-listings">
+              <Link
+                className="button button-primary detail-contact"
+                to="/my-listings"
+              >
                 {slovak ? 'Spravovať inzerát' : 'Manage listing'}
               </Link>
             ) : (
@@ -214,6 +217,7 @@ function ListingDetails({
             <div className="detail-actions">
               <button
                 type="button"
+                className="button"
                 disabled={props.favoritesLoading}
                 aria-pressed={isSaved}
                 onClick={() => toggle(item.id)}
@@ -226,7 +230,11 @@ function ListingDetails({
                     ? 'Uložiť'
                     : 'Save'}
               </button>
-              <button type="button" onClick={() => void share()}>
+              <button
+                type="button"
+                className="button"
+                onClick={() => void share()}
+              >
                 {slovak ? 'Zdieľať' : 'Share'}
               </button>
             </div>
@@ -243,6 +251,7 @@ function ListingDetails({
                     : 'Copy the link from the field below.'}
                 </small>
                 <input
+                  className="input"
                   readOnly
                   aria-label={slovak ? 'Odkaz na inzerát' : 'Listing link'}
                   value={listingUrl}
