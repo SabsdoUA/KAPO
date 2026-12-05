@@ -5,6 +5,7 @@ from http.client import HTTPException
 
 from django.conf import settings
 from kapo_support.http import ApiProblem
+from kapo_support.ollama_warmup import model_options
 
 from .providers.offline import folded
 from .providers.ollama import Ollama
@@ -102,7 +103,7 @@ def answer_question(message, photos, locale):
                 "model": client.model,
                 "stream": False,
                 "think": False,
-                "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 128},
+                "options": model_options(temperature=0, num_ctx=4096, num_predict=128),
                 "messages": [
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": message, **({"images": images} if images else {})},

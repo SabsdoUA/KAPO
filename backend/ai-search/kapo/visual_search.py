@@ -10,6 +10,7 @@ from django.core.exceptions import RequestDataTooBig, TooManyFieldsSent, TooMany
 from django.http.multipartparser import MultiPartParserError
 from kapo_support.http import ApiProblem
 from kapo_support.images import sanitize_image
+from kapo_support.ollama_warmup import model_options
 
 from .lexical import tokens as _tokens
 from .providers.offline import COMPARISON_WORD, STOP, folded
@@ -113,7 +114,7 @@ def _observe(client, images, question, *, limit, schema=None):
             "stream": False,
             "think": False,
             "keep_alive": "5m",
-            "options": {"temperature": 0, "num_predict": limit, "num_ctx": 4096},
+            "options": model_options(temperature=0, num_predict=limit, num_ctx=4096),
             **({"format": schema} if schema else {}),
             "messages": [{"role": "user", "images": images, "content": question}],
         },

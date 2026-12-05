@@ -228,6 +228,13 @@ small {
 .listing-unavailable {
   font-weight: 600;
 }
+.listing-reason {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-style: italic;
+  opacity: 0.85;
+}
 .heart {
   display: grid;
   place-items: center;

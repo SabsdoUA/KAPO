@@ -32,8 +32,13 @@ function constraintLabel(reason: string, sk: boolean) {
 export function Card({
   item,
   verifiedFacts,
+  reason,
   ...props
-}: { item: ListingSummary; verifiedFacts?: boolean } & PageProps) {
+}: {
+  item: ListingSummary;
+  verifiedFacts?: boolean;
+  reason?: string | undefined;
+} & PageProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
@@ -55,6 +60,7 @@ export function Card({
           <small>
             {listingCondition(item, props)} · {item.location}
           </small>
+          {reason && <p className="listing-reason">{reason}</p>}
         </div>
       </Link>
       <button
@@ -116,6 +122,11 @@ export function Catalog(
     previewSimilar.length
   );
   const items = activeSearch?.exact_matches ?? list.data;
+  // The AI's short note on why a listing suits the buyer's request.
+  const reasonFor = (id: string) => {
+    const value = activeSearch?.reasons?.[id];
+    return typeof value === 'string' ? value : undefined;
+  };
   const count = items?.length ?? 0;
   function change(k: string, v: string) {
     props.resetDiscovery();
@@ -224,6 +235,7 @@ export function Catalog(
                   key={i.id}
                   item={i}
                   verifiedFacts={!!activeSearch}
+                  reason={reasonFor(i.id)}
                   {...props}
                 />
               ))}
@@ -244,7 +256,13 @@ export function Catalog(
             </h2>
             <div className="grid">
               {similar.map((item) => (
-                <Card key={item.id} item={item} verifiedFacts {...props} />
+                <Card
+                  key={item.id}
+                  item={item}
+                  verifiedFacts
+                  reason={reasonFor(item.id)}
+                  {...props}
+                />
               ))}
             </div>
           </section>

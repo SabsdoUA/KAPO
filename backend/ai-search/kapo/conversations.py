@@ -1,5 +1,6 @@
 """Apply structured AI proposals to an owned conversation and approved listing facts."""
 
+import dataclasses
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -37,6 +38,16 @@ from .search import (
     near_matches,
 )
 from .search_schema import CRITERIA_FIELDS, TEXT_FILTERS
+from .understanding import (
+    Picks,
+    candidates,
+    dialogue,
+    exact_lookup,
+    nothing_found,
+    pick,
+    request_text,
+    understand,
+)
 from .visual_search import PHOTO_LOOKUP_PREFIX, PHOTO_REFERENCES, visual_matches, visual_query
 
 MAX_CENTS = 2**63 - 1
@@ -82,6 +93,8 @@ class TurnResult:
     similar_listing_ids: tuple[UUID, ...] = ()
     # Indexed results are shown at once; the local model's judgment follows on request.
     review_pending: bool = False
+    # Why the model chose a listing, by listing id, in the buyer's language.
+    reasons: dict = dataclasses.field(default_factory=dict)
 
 
 def save_answer(session_id, *, user_id, guest_hash, if_match, message, answer, validate_results):
@@ -403,7 +416,12 @@ def refine(
     visual_facts=None,
     judge=None,
     defer_judgment=False,
+    reader=None,
 ) -> TurnResult:
+    """Interpret one buyer message and answer it from the catalog.
+
+    `reader` is the local model that reads described needs (see understanding.py). Without
+    it, or when it is unavailable, indexed retrieval and the older judgment answer."""
     session = _owned_session(session_id, user_id, guest_hash)
     require_version(if_match, session.criteria_version)
     previous = _previous(session)
@@ -479,50 +497,141 @@ def refine(
         else:
             updated, query = base, prior_query
     except InvalidPatch:
-        question = (
-            "Čo presne chceš vyhľadať?"
-            if session.locale == "sk"
-            else "What exactly would you like to search for?"
-        )
-        with transaction.atomic():
-            session = _owned_session(session_id, user_id, guest_hash, lock=True)
-            require_version(if_match, session.criteria_version)
-            previous_ids = [UUID(value) for value in session.context.get("exact_listing_ids", [])]
-            if inventory_ids is not None:
-                previous_ids = [pk for pk in previous_ids if pk in inventory_ids]
-            visible = hard_filtered(previous).in_bulk(previous_ids)
-            previews = [UUID(value) for value in session.context.get("preview_listing_ids", [])]
-            visible_previews = hard_filtered(previous, previews=True).in_bulk(
-                [pk for pk in previews if preview_ids is None or pk in preview_ids],
-            )
-            result = TurnResult(
-                session.criteria_version,
+        if reader is not None and catalog_search and not visual and message.strip():
+            # The model reads requests the rules cannot parse; it asks if it must.
+            updated, query, suggestion, intent = previous, "", "", message
+        else:
+            return _clarify(
+                session_id,
+                user_id,
+                guest_hash,
+                if_match,
                 previous,
-                tuple(listing_id for listing_id in previous_ids if listing_id in visible),
-                clarification=question,
-                query=session.context.get("query", ""),
-                preview_listing_ids=tuple(pk for pk in previews if pk in visible_previews),
-                alternatives=tuple(
-                    (pk, names)
-                    for key, names in session.context.get("alternatives", [])
-                    if (pk := UUID(key)) and (inventory_ids is None or pk in inventory_ids)
-                ),
-                preview_alternatives=tuple(
-                    (pk, names)
-                    for key, names in session.context.get("preview_alternatives", [])
-                    if (pk := UUID(key)) and (preview_ids is None or pk in preview_ids)
-                ),
-                visual_search=bool(session.context.get("visual_facts")),
+                inventory_ids,
+                preview_ids,
+                history_message,
+                validate_results,
             )
-            result = replace(
-                result, history_turn=_save_turn(session, history_message, result, validate_results)
-            )
-        return result
     except TimeoutError as error:
         raise ApiProblem(
             503, "SEARCH_UNAVAILABLE", "Search is unavailable. Try again.", retryable=True
         ) from error
+    return _answer(
+        session_id,
+        user_id=user_id,
+        guest_hash=guest_hash,
+        if_match=if_match,
+        session=session,
+        previous=previous,
+        updated=updated,
+        query=query,
+        prior_query=prior_query,
+        suggestion=suggestion,
+        intent=intent,
+        visual=visual,
+        active=active,
+        active_listing_id=active_listing_id,
+        context_ids=context_ids,
+        catalog_search=catalog_search,
+        inventory_ids=inventory_ids,
+        preview_ids=preview_ids,
+        embed=embed,
+        model_version=model_version,
+        validate_results=validate_results,
+        confirm_matches=confirm_matches,
+        personalize=personalize,
+        judge=judge,
+        defer_judgment=defer_judgment,
+        reader=reader,
+        categories=categories,
+        history_message=history_message,
+    )
 
+
+def _clarify(
+    session_id,
+    user_id,
+    guest_hash,
+    if_match,
+    previous,
+    inventory_ids,
+    preview_ids,
+    history_message,
+    validate_results,
+):
+    session = _owned_session(session_id, user_id, guest_hash)
+    question = (
+        "Čo presne chceš vyhľadať?"
+        if session.locale == "sk"
+        else "What exactly would you like to search for?"
+    )
+    with transaction.atomic():
+        session = _owned_session(session_id, user_id, guest_hash, lock=True)
+        require_version(if_match, session.criteria_version)
+        previous_ids = [UUID(value) for value in session.context.get("exact_listing_ids", [])]
+        if inventory_ids is not None:
+            previous_ids = [pk for pk in previous_ids if pk in inventory_ids]
+        visible = hard_filtered(previous).in_bulk(previous_ids)
+        previews = [UUID(value) for value in session.context.get("preview_listing_ids", [])]
+        visible_previews = hard_filtered(previous, previews=True).in_bulk(
+            [pk for pk in previews if preview_ids is None or pk in preview_ids],
+        )
+        result = TurnResult(
+            session.criteria_version,
+            previous,
+            tuple(listing_id for listing_id in previous_ids if listing_id in visible),
+            clarification=question,
+            query=session.context.get("query", ""),
+            preview_listing_ids=tuple(pk for pk in previews if pk in visible_previews),
+            alternatives=tuple(
+                (pk, names)
+                for key, names in session.context.get("alternatives", [])
+                if (pk := UUID(key)) and (inventory_ids is None or pk in inventory_ids)
+            ),
+            preview_alternatives=tuple(
+                (pk, names)
+                for key, names in session.context.get("preview_alternatives", [])
+                if (pk := UUID(key)) and (preview_ids is None or pk in preview_ids)
+            ),
+            visual_search=bool(session.context.get("visual_facts")),
+        )
+        result = replace(
+            result, history_turn=_save_turn(session, history_message, result, validate_results)
+        )
+    return result
+
+
+def _answer(
+    session_id,
+    *,
+    user_id,
+    guest_hash,
+    if_match,
+    session,
+    previous,
+    updated,
+    query,
+    prior_query,
+    suggestion,
+    intent,
+    visual,
+    active,
+    active_listing_id,
+    context_ids,
+    catalog_search,
+    inventory_ids,
+    preview_ids,
+    embed,
+    model_version,
+    validate_results,
+    confirm_matches,
+    personalize,
+    judge,
+    defer_judgment,
+    reader,
+    categories,
+    history_message,
+):
     preferred_ids = []
     if updated.sort == SearchSort.FOR_YOU and catalog_search:
         preferred_ids = personalize() if personalize is not None else []
@@ -541,7 +650,55 @@ def refine(
         vector = embed(embed_text) if embed and embed_text else None
     judged = None
     review = None
-    if judge is not None and catalog_search and not visual and query.strip():
+    need = None
+    clarification = ""
+    context = session.context
+    if (
+        reader is not None
+        and catalog_search
+        and not visual
+        and intent.strip()
+        and not exact_lookup(updated, query, intent, inventory_ids)
+    ):
+        need = understand(reader, intent, context)
+    if need is not None:
+        if need.new and context.get("dialogue"):
+            # A different search keeps only what this message asked for.
+            updated = _fresh(previous, updated)
+        low = updated.price_min_cents
+        if need.max_cents is not None and updated.price_max_cents is None:
+            if low is None or low <= need.max_cents:
+                updated.price_max_cents = need.max_cents
+        request = request_text(context, intent, need)
+        if need.ask:
+            clarification = need.ask
+            judged = Picks()
+        else:
+            pool, shown = candidates(
+                updated,
+                need,
+                embed=embed,
+                model_version=model_version,
+                request=request,
+                listing_ids=inventory_ids,
+            )
+            if defer_judgment and pool:
+                review = {
+                    "query": query,
+                    "request": request,
+                    "embed": "",
+                    "pool": [str(row.pk) for row in pool],
+                }
+                judged = Picks(tuple(shown))
+            else:
+                judged = pick(
+                    reader, request, pool, locale=session.locale, categories=categories
+                ) or Picks(tuple(shown))
+                if judged.ask and not judged.good and not judged.maybe:
+                    clarification = judged.ask
+                elif judged.ask:
+                    suggestion = judged.ask
+    elif judge is not None and catalog_search and not visual and query.strip():
         if query == prior_query and session.context.get("judged_query") == query:
             # A follow-up that only changes filters keeps the model's earlier choice; the
             # new hard filters are applied to it below.
@@ -605,11 +762,24 @@ def refine(
                 preferred_ids=preferred_ids,
                 confirm_matches=confirm_matches,
                 catalog_search=catalog_search,
+                relax=need is None,
             )
             matches, ids, similar, alternatives, previews, preview_alternatives = found
             # While the model still reviews the turn, an empty result is not final yet.
             if not ids and not previews and catalog_search and review is None:
-                suggestion = refinement_hint(updated, query, alternatives, session.locale)
+                if need is None:
+                    suggestion = refinement_hint(updated, query, alternatives, session.locale)
+                elif not clarification and not similar:
+                    suggestion = nothing_found(session.locale)
+        reasons = (
+            {
+                key: why
+                for key, why in judged.reasons.items()
+                if UUID(key) in {*ids, *(row.pk for row in similar)}
+            }
+            if isinstance(judged, Picks)
+            else {}
+        )
         result = TurnResult(
             session.criteria_version + 1,
             updated,
@@ -625,10 +795,13 @@ def refine(
             else {row.pk: row.source_version for row in (*matches, *similar)},
             similar_listing_ids=tuple(row.pk for row in similar),
             review_pending=review is not None,
+            clarification=clarification,
+            reasons=reasons,
         )
         result = replace(
             result, history_turn=_save_turn(session, history_message, result, validate_results)
         )
+        asked = clarification or (suggestion if isinstance(judged, Picks) and judged.ask else "")
         updated.session = session
         updated.version = session.criteria_version + 1
         updated.save()
@@ -648,9 +821,23 @@ def refine(
             "review": {**review, "version": updated.version, "suggestion": suggestion}
             if review
             else None,
+            # The buyer's messages and the question asked, so a reply continues the search.
+            "dialogue": dialogue(context, intent, need) if need is not None else [],
+            "asked": asked,
+            "need": need.data() if need is not None else None,
+            "reasons": reasons,
         }
         session.save(update_fields=["criteria_version", "active_listing_id", "context"])
     return result
+
+
+def _fresh(previous, updated):
+    """Criteria with only the changes this message made."""
+    fresh = SearchCriteria()
+    for name in CRITERIA_FIELDS:
+        if getattr(updated, name) != getattr(previous, name):
+            setattr(fresh, name, getattr(updated, name))
+    return fresh
 
 
 def _indexed(criteria, options, listing_ids):
@@ -683,8 +870,12 @@ def _catalog_results(
     preferred_ids,
     confirm_matches,
     catalog_search=True,
+    relax=True,
 ):
-    """Matches, their ids, similar listings, alternatives, previews and preview alternatives."""
+    """Matches, their ids, similar listings, alternatives, previews and preview alternatives.
+
+    With `relax`, an empty result offers listings outside the filters; the model's own
+    picks are final and offer none."""
     limit = 48 if confirm_matches is not None else 24
     if judged is not None:
         matches = listings_in_order(criteria, judged.good, listing_ids=inventory_ids, limit=limit)
@@ -711,12 +902,12 @@ def _catalog_results(
     )
     alternatives = (
         tuple(near_matches(criteria, **retrieval, listing_ids=inventory_ids))
-        if not ids and catalog_search
+        if not ids and catalog_search and relax
         else ()
     )
     previews = ()
     preview_alternatives = ()
-    if not ids and (preview_ids is None or preview_ids):
+    if not ids and relax and (preview_ids is None or preview_ids):
         preview_matches = conversational_listings(
             criteria,
             **retrieval,
@@ -748,6 +939,8 @@ def review(
     preview_ids=(),
     validate_results=None,
     confirm_matches=None,
+    reader=None,
+    categories=None,
 ) -> TurnResult:
     """Replace the indexed results of the latest turn with the local model's judgment.
 
@@ -762,8 +955,27 @@ def review(
     query = pending["query"]
     vector = embed(pending["embed"]) if embed and pending["embed"] else None
     options = {"text": query, "vector": vector, "model_version": model_version}
-    indexed = _indexed(criteria, options, inventory_ids)
-    judged = _judged(judge, criteria, pending["request"], options, inventory_ids, indexed)
+    picked = "pool" in pending
+    if picked:
+        # The model reads the listings retrieval chose for the described need. Hard
+        # filters are checked again, so a listing changed meanwhile is not shown.
+        pool = listings_in_order(
+            criteria,
+            [UUID(pk) for pk in pending["pool"]],
+            listing_ids=inventory_ids,
+            limit=len(pending["pool"]),
+        )
+        judged = None
+        if reader is not None:
+            judged = pick(
+                reader, pending["request"], pool, locale=session.locale, categories=categories
+            )
+        if judged is None:
+            shown = tuple(UUID(pk) for pk in session.context.get("exact_listing_ids", []))
+            judged = Picks(shown, (), {}, "")
+    else:
+        indexed = _indexed(criteria, options, inventory_ids)
+        judged = _judged(judge, criteria, pending["request"], options, inventory_ids, indexed)
     with transaction.atomic():
         session = _owned_session(session_id, user_id, guest_hash, lock=True)
         require_version(if_match, session.criteria_version)
@@ -778,10 +990,22 @@ def review(
             preview_ids=preview_ids,
             preferred_ids=[],
             confirm_matches=confirm_matches,
+            relax=not picked,
         )
         matches, ids, similar, alternatives, previews, preview_alternatives = found
         suggestion = pending.get("suggestion", "")
-        if not ids and not previews:
+        clarification = asked = ""
+        reasons = {}
+        if picked:
+            shown = {str(pk) for pk in (*ids, *(row.pk for row in similar))}
+            reasons = {key: why for key, why in judged.reasons.items() if key in shown}
+            if judged.ask and not shown:
+                clarification = asked = judged.ask
+            elif judged.ask:
+                suggestion = asked = judged.ask
+            elif not shown:
+                suggestion = nothing_found(session.locale)
+        elif not ids and not previews:
             suggestion = refinement_hint(criteria, query, alternatives, session.locale)
         result = TurnResult(
             session.criteria_version,
@@ -794,6 +1018,8 @@ def review(
             suggestion=suggestion,
             exact_versions={row.pk: row.source_version for row in (*matches, *similar)},
             similar_listing_ids=tuple(row.pk for row in similar),
+            clarification=clarification,
+            reasons=reasons,
         )
         turn = session.turns.order_by("-pk").first() if session.owner_user_id else None
         reply = validate_results(result) if validate_results is not None else None
@@ -811,6 +1037,7 @@ def review(
             "judged_ids": list(map(str, judged.good if judged else ())),
             "judged_similar": list(map(str, judged.maybe if judged else ())),
             "review": None,
+            **({"asked": asked, "reasons": reasons} if picked else {}),
         }
         session.save(update_fields=["context"])
     return result

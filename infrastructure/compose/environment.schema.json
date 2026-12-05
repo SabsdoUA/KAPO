@@ -265,6 +265,10 @@
     "KAPO_OLLAMA_KEEP_RESIDENT": {
       "enum": ["0", "1"]
     },
+    "KAPO_OLLAMA_THREADS": {
+      "type": "string",
+      "pattern": "^([1-9][0-9]?)?$"
+    },
     "AI_SEARCH_OLLAMA_URL": {
       "type": "string",
       "pattern": "^http://(localhost|127[.]0[.]0[.]1|host[.]docker[.]internal|ollama|kapo-local-ollama)(:[0-9]{1,5})?/?$"

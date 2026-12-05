@@ -181,6 +181,7 @@ export type SearchHistoryDetail = {
 };
 export type SearchResult = {
   model_review_pending?: boolean;
+  reasons?: Record<string, unknown>;
   visual_search?: boolean;
   similar_matches?: Array<ListingSummary>;
   catalog_preview_similar?: Array<ListingSummary>;

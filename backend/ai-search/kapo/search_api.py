@@ -33,7 +33,7 @@ from .marketplace import catalog_categories, current_summaries, projection_versi
 from .model_activity import search_running
 from .models import SearchSession
 from .models.usage import AccountUsage, GuestUsage, SignalSource
-from .providers.offline import FallbackSearch, OfflineSearch
+from .providers.offline import OfflineSearch
 from .providers.ollama import PROMPT_VERSION, Ollama
 from .recommendations import recommend, record_signal
 from .site_assistant import answer_question, direct_answer, wants_answer
@@ -122,18 +122,10 @@ def _models():
             if embedding_model
             else None
         )
-        interpreter = (
-            FallbackSearch(
-                Ollama(
-                    settings.AI_SEARCH_OLLAMA_URL,
-                    search_model,
-                    timeout=settings.AI_SEARCH_INTERPRET_TIMEOUT,
-                ),
-                fallback,
-            )
-            if search_model
-            else fallback
-        )
+        # The rules parse filters, budgets and model names. A described need is read by
+        # the local model later in the turn (understanding.py), with time to read it whole,
+        # instead of by a short parsing call that a CPU host cannot answer in time.
+        interpreter = fallback
         judge = (
             Ollama(
                 settings.AI_SEARCH_OLLAMA_URL,
@@ -365,6 +357,7 @@ def _search_turn(request, ctx, session, guest_hash, message, photos, active, def
             else None
         ),
         defer_judgment=defer_review and not photos,
+        reader=judge_model if connection.vendor == "postgresql" else None,
     )
     return result, cards, active in public
 
@@ -389,6 +382,8 @@ def _review(request, ctx, session_id):
             preview_ids=None if settings.KAPO_TEST_FIXTURES else (),
             validate_results=validate,
             confirm_matches=confirm_matches,
+            reader=judge_model,
+            categories=catalog_categories(),
         )
     session = SearchSession.objects.get(pk=session_id)
     body = result_body(session, result, cards)
@@ -476,9 +471,16 @@ def result_body(session, result, cards):
         **({"visual_search": True} if result.visual_search else {}),
         **({"model_review_pending": True} if result.review_pending else {}),
         **cards,
+        **({"reasons": _shown_reasons(result.reasons, cards)} if result.reasons else {}),
         "usage": _usage(session.owner_user_id, session.guest_session_hash),
         **({"clarification": reply["clarification"]} if "clarification" in reply else {}),
     }
+
+
+def _shown_reasons(reasons, cards):
+    """The model's reason for each listing card the buyer sees."""
+    shown = {item["id"] for item in cards["exact_matches"] + cards.get("similar_matches", [])}
+    return {key: why for key, why in reasons.items() if key in shown}
 
 
 def history_turn_data(row):

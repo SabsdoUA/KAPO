@@ -70,9 +70,10 @@ The verified Alpha uses the bilingual parser and PostgreSQL lexical ranking with
 On a fresh machine, start the Supply profile once to create the Compose network, then create the private model server and download its embedding model.
 
 ```powershell
-docker run -d --name kapo-local-ollama --restart unless-stopped --network kapo-local_default --network-alias ollama -e OLLAMA_NO_CLOUD=1 -e OLLAMA_NUM_PARALLEL=1 -e OLLAMA_MAX_LOADED_MODELS=2 -v kapo-local-models:/root/.ollama ollama/ollama:0.40.18
+docker run -d --name kapo-local-ollama --restart unless-stopped --network kapo-local_default --network-alias ollama -e OLLAMA_NO_CLOUD=1 -e OLLAMA_NUM_PARALLEL=1 -e OLLAMA_MAX_LOADED_MODELS=3 -v kapo-local-models:/root/.ollama ollama/ollama:0.40.18
 docker exec kapo-local-ollama ollama pull bge-m3
 docker exec kapo-local-ollama ollama pull qwen3:0.6b
+docker exec kapo-local-ollama ollama pull qwen3.5:9b
 docker exec kapo-local-ollama ollama pull hf.co/ggml-org/SmolVLM-256M-Instruct-GGUF:Q8_0
 ```
 
@@ -83,7 +84,8 @@ Set these values in the local `.env`, then rerun the Supply bootstrap command. T
 ```dotenv
 AI_MODEL=rules
 AI_SEARCH_OLLAMA_URL=http://kapo-local-ollama:11434
-AI_SEARCH_OLLAMA_MODEL=
+AI_SEARCH_OLLAMA_MODEL=qwen3.5:9b
+KAPO_OLLAMA_THREADS=4
 AI_SEARCH_EMBEDDING_MODEL=bge-m3
 AI_SEARCH_VISION_MODEL=hf.co/ggml-org/SmolVLM-256M-Instruct-GGUF:Q8_0
 AI_SEARCH_VISION_MODE=caption
@@ -92,7 +94,13 @@ MODERATION_OLLAMA_MODEL=qwen3:0.6b
 KAPO_OLLAMA_KEEP_RESIDENT=1
 ```
 
-The resident-model option is intended for the dedicated Docker runner at `http://ollama:11434`. It keeps BGE-M3 and Qwen loaded across idle periods. The two runners use roughly 2 GB combined on this host. The Search and Moderation workers check for unloaded models every 30 seconds and preload them separately from user requests. After an Ollama restart, check both models with `docker exec kapo-local-ollama ollama ps`. To restore idle expiry, set `KAPO_OLLAMA_KEEP_RESIDENT=0`, recreate the application services, and restart Ollama to clear the models already in memory.
+The resident-model option is intended for the dedicated Docker runner at `http://ollama:11434`. It keeps BGE-M3, the Moderation Qwen model and the search model loaded across idle periods. With `qwen3.5:9b` the three runners use roughly 9 GB on this host. The Search and Moderation workers check for unloaded models every 30 seconds and preload them separately from user requests. After an Ollama restart, check both models with `docker exec kapo-local-ollama ollama ps`. To restore idle expiry, set `KAPO_OLLAMA_KEEP_RESIDENT=0`, recreate the application services, and restart Ollama to clear the models already in memory.
+
+### Described needs
+
+`AI_SEARCH_OLLAMA_MODEL` lets buyers describe what they need in their own words ("I want to get into music", "something for my new car"). The model first reads the whole request with the earlier messages of the same search and names kinds of items that would serve it, a budget, exclusions, or one question it must ask first. Retrieval then embeds the request and every named kind and fuses the nearest listings from all active listings that pass the hard filters, so a listing is found even when its title shares no word with the request. The model finally reads the best eight candidates and returns the ones that help, each with a short reason shown on its card. Model names and short queries whose words appear in a listing title ("iphone 16 pro", "gucci bag") skip the model and answer from the index at once.
+
+Ollama reloads a model whenever the thread count or context size changes, so every AI/Search call sends the same `num_ctx` and the `KAPO_OLLAMA_THREADS` value, and the Search worker keeps the search model resident next to BGE-M3 and the Moderation model; the runner therefore needs `OLLAMA_MAX_LOADED_MODELS=3`. On an 8-core CPU shared with the rest of the stack, 4 threads generated about 3.4 tokens per second against about 1 with all 8. Expect about 25–35 seconds for the first, indexed answer to a described need and about 60 more for the model's review of the candidates.
 
 Buyer photo search uses SmolVLM captions for similarity on the CPU profile. Exact model matches require legible brand and model evidence from a structured vision model and independent agreement with the catalog. Both installed Qwen3.5 tags exceeded the inference deadline in local CPU probes. Qwen3 0.6B handles text and BGE-M3 embeds text, including product terms extracted from photos. AI/Search decodes and resizes up to three JPEG, PNG or WebP images per turn and sends the cleaned pixels to the local runner. Conversation history stores search terms and result references. Labelled Alpha examples remain unavailable for purchase.
 

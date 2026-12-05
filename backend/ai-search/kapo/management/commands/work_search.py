@@ -85,6 +85,9 @@ class Command(BaseCommand):
         start_warmup(
             settings.AI_SEARCH_OLLAMA_URL, settings.AI_SEARCH_EMBEDDING_MODEL, embedding=True
         )
+        # The search model reads described needs during a buyer's turn; keep it loaded with
+        # the same context size and threads the turn uses, so no turn waits for a reload.
+        start_warmup(settings.AI_SEARCH_OLLAMA_URL, settings.AI_SEARCH_OLLAMA_MODEL, num_ctx=4096)
         start_enrichment()
         interval = 3 if options["poll"] else 60
         next_tick = next_cleanup = next_embedding = next_repair = 0

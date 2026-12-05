@@ -19,7 +19,21 @@ def keep_alive(endpoint: str) -> int | str:
     return "30m"
 
 
-def start_warmup(endpoint: str, model: str, *, embedding: bool = False) -> None:
+def model_options(**options: Any) -> dict[str, Any]:
+    """Generation options with the operator's CPU thread count for the local runner.
+
+    Ollama reloads a model whenever the thread count changes, so every caller of a model
+    sends the same value. On a shared CPU host fewer threads than cores avoid the stalls
+    that a busy core causes for every other thread."""
+    threads = os.getenv("KAPO_OLLAMA_THREADS", "")
+    if threads.isdigit() and 0 < int(threads) <= 64:
+        options["num_thread"] = int(threads)
+    return options
+
+
+def start_warmup(
+    endpoint: str, model: str, *, embedding: bool = False, num_ctx: int = 2048
+) -> None:
     if not model or model.endswith(("-cloud", ":cloud")) or keep_alive(endpoint) != -1:
         return
 
@@ -42,7 +56,7 @@ def start_warmup(endpoint: str, model: str, *, embedding: bool = False) -> None:
                                 **payload,
                                 "messages": [],
                                 "stream": False,
-                                "options": {"num_ctx": 2048},
+                                "options": model_options(num_ctx=num_ctx),
                             },
                             timeout=60,
                         )

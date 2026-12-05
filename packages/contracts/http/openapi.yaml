@@ -9643,6 +9643,15 @@
             "type": "boolean",
             "description": "These are indexed results; request the local model's review of them with the review operation."
           },
+          "reasons": {
+            "type": "object",
+            "description": "Why the local model picked a shown listing, keyed by listing id, in the session language.",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 140
+            }
+          },
           "visual_search": {
             "type": "boolean",
             "description": "Results use photo evidence. Exact matches require catalog model evidence."
