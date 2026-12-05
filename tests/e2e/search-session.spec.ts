@@ -114,3 +114,77 @@ test("a guest can start fresh from a private conversation link", async ({
   await composer.fill("A new guest search");
   await expect(send).toBeEnabled();
 });
+
+test("indexed results appear at once and the model review replaces them", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/me", (route) => route.fulfill({ status: 401 }));
+  const usage = { remaining: 5, reset_at: "2026-12-06T00:00:00Z" };
+  await page.route("**/api/v1/search/sessions", (route) =>
+    route.fulfill({
+      status: 201,
+      json: { session_id: sessionId, version: 0, usage },
+    }),
+  );
+  const listing = {
+    id: "5f0c3a1e-9a51-4c34-8c55-1a0a7f9f3b21",
+    revision_id: "0e7cb0b4-2a7f-4a0e-9d1c-6d3c2b8a1f10",
+    version: 1,
+    title: "Leather motorcycle jacket",
+    price: { amount_cents: 12000, currency: "EUR" },
+    condition: "used",
+    location: "Nitra",
+    image_url: "/alpha/03cec.webp",
+    seller: {
+      id: "7b1d2c3e-4f50-4a61-8b72-9c83d4e5f601",
+      display_name: "Seller",
+    },
+    review_pending: false,
+    purchase_eligible: true,
+    fulfillment_options: [],
+  };
+  const indexed = {
+    session_id: sessionId,
+    version: 1,
+    criteria,
+    exact_matches: [],
+    alternatives: [],
+    usage,
+    model_review_pending: true,
+  };
+  const turnBody = page.waitForRequest("**/sessions/" + sessionId + "/turns");
+  await page.route(
+    "**/api/v1/search/sessions/" + sessionId + "/turns",
+    (route) => route.fulfill({ json: indexed }),
+  );
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const review = page.waitForRequest("**/sessions/" + sessionId + "/review");
+  await page.route(
+    "**/api/v1/search/sessions/" + sessionId + "/review",
+    async (route) => {
+      await held;
+      await route.fulfill({
+        json: {
+          ...indexed,
+          model_review_pending: undefined,
+          exact_matches: [listing],
+        },
+      });
+    },
+  );
+  await page.goto("/");
+  const composer = page.getByRole("textbox", { name: "Search catalog" });
+  await composer.fill("A gift for my dad who rides motorcycles");
+  await composer.press("Enter");
+  expect((await turnBody).postDataJSON()).toMatchObject({ defer_review: true });
+  expect((await review).headers()["if-match"]).toBe("1");
+  await expect(
+    page.getByText("AI is still checking which listings fit…"),
+  ).toBeVisible();
+  release();
+  await expect(page.getByText("Leather motorcycle jacket")).toBeVisible();
+  await expect(
+    page.getByText("AI is still checking which listings fit…"),
+  ).toHaveCount(0);
+});

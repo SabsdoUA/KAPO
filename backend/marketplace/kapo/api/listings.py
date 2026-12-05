@@ -217,13 +217,9 @@ def _finish(receipt, identifier):
 
 
 def _verify_publish(owner, draft_id):
-    require_identity_grant(
-        issuer="marketplace",
-        key=getattr(settings, "MARKETPLACE_IDENTITY_KEY", ""),
-        actor=owner,
-        action="listings.publish",
-        resource={"listing_id": str(draft_id)},
-    )
+    from ..publication import require_publish_grant
+
+    require_publish_grant(owner, draft_id)
 
 
 def _draft_data(draft):

@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import connection
 from django.db.models import Exists, OuterRef
 
-from .indexing import store_embedding
+from .indexing import listing_tags, store_embedding
 from .models import ListingEmbedding, ListingProjection
 from .providers.ollama import Ollama
 
@@ -28,7 +28,9 @@ def index_missing(versions, *, limit=None):
     for row in rows[:limit].iterator(chunk_size=32):
         if versions is not None and row.source_version != versions[row.pk]:
             continue
-        vector = provider.embed(f"{row.title}\n{row.description}", version)
+        tags = listing_tags(row.pk, row.approved_revision_id)
+        text = "\n".join((row.title, row.description, ", ".join(tags))).strip()
+        vector = provider.embed(text, version)
         if vector is None:
             raise TimeoutError("The embedding provider did not return a usable vector.")
         indexed += store_embedding(row.pk, row.approved_revision_id, version, vector)

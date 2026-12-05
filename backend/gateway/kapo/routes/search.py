@@ -7,8 +7,10 @@ from http.client import HTTPException
 from ..middleware import RoutePolicy, _reject
 from .listings import ID, _body, _target
 
-ROUTE = re.compile(rf"/api/v1/search/(?:sessions(?:/{ID}/turns)?|comparisons)")
+ROUTE = re.compile(rf"/api/v1/search/(?:sessions(?:/{ID}/(?:turns|review))?|comparisons)")
 TURN = re.compile(rf"/api/v1/search/sessions/{ID}/turns")
+# A review waits for the local model like a turn does.
+MODEL_WAIT = re.compile(rf"/api/v1/search/sessions/{ID}/(?:turns|review)")
 SAVED = re.compile(rf"/api/v1/saved-searches(?:/{ID})?")
 HISTORY = re.compile(rf"/api/v1/search/history(?:/{ID})?")
 NOTIFICATIONS = re.compile(rf"/api/v1/(?:notifications(?:/{ID}/read)?|me/notification-preferences)")
@@ -61,7 +63,7 @@ async def dispatch(scope, receive, send, exchange, host, port):
             payload,
             host=host,
             port=port,
-            timeout=175 if photo_turn else 115 if TURN.fullmatch(scope["path"]) else 25,
+            timeout=175 if photo_turn else 115 if MODEL_WAIT.fullmatch(scope["path"]) else 25,
         )
     except OverflowError:
         await _reject(send, 413, "PAYLOAD_TOO_LARGE")

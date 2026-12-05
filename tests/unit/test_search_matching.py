@@ -1,6 +1,7 @@
 """Word matching and seller extraction rules behind AI search and listing assistance."""
 
 import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -165,6 +166,51 @@ def test_model_judgment_rates_every_listed_code(kapo, monkeypatch):
         sent["answer"] = answer
         monkeypatch.setitem(ollama._COOLDOWN, "until", 0.0)
         assert client.judge_listings("gift", listings).error_code == "MODEL_UNAVAILABLE"
+
+
+def test_listing_search_words_stream_and_yield_to_buyers(kapo, monkeypatch):
+    ollama = kapo["ollama"]
+    answer = '{"en": ["puppy", "family dog"], "sk": ["šteňa", "šteňa"]}'
+    lines = [
+        json.dumps({"message": {"content": answer[:20]}, "done": False}).encode() + b"\n",
+        json.dumps({"message": {"content": answer[20:]}, "done": False}).encode() + b"\n",
+        json.dumps({"message": {"content": ""}, "done": True, "done_reason": "stop"}).encode(),
+    ]
+    state = {"closed": 0, "sent": None}
+
+    class Response:
+        status = 200
+
+        def __init__(self):
+            self.lines = iter(lines)
+
+        def readline(self, limit):
+            return next(self.lines, b"")
+
+    class Connection:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def request(self, method, path, body, headers):
+            state["sent"] = json.loads(body)
+
+        def getresponse(self):
+            return Response()
+
+        def close(self):
+            state["closed"] += 1
+
+    monkeypatch.setattr(ollama, "HTTPConnection", Connection)
+    client = ollama.Ollama("http://ollama:11434", "qwen3.5:9b", timeout=5)
+    tags = client.listing_tags("Pes", "Predám šteniatko.", yield_to=lambda: False)
+    assert tags == {"en": ["puppy", "family dog"], "sk": ["šteňa"]}
+    assert state["sent"]["stream"] is True
+    assert set(state["sent"]["format"]["required"]) == {"en", "sk"}
+    # A buyer's search stops the background request at once.
+    clock = iter(range(0, 100, 2))
+    monkeypatch.setattr(ollama, "monotonic", lambda: next(clock))
+    assert client.listing_tags("Pes", "Predám šteniatko.", yield_to=lambda: True) is None
+    assert state["closed"] == 2
 
 
 def test_slow_or_busy_model_falls_back_without_a_long_pause(kapo, monkeypatch):

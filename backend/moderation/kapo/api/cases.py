@@ -5,7 +5,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.db import OperationalError
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from kapo_support.http import ApiProblem, CursorCodec, page_limit
@@ -18,7 +18,7 @@ from kapo_support.private_api import (
 )
 
 from ..decisions import decide_as_staff
-from ..models.cases import ModerationCase, Status
+from ..models.cases import Decision, ModerationCase, Status
 
 
 def _api(method):
@@ -77,7 +77,10 @@ def _data(row):
         "rule_version": row.rule_version,
         "listing_id": row.listing_id,
     }
-    latest = row.decisions.order_by("-version").first()
+    ordered = getattr(row, "ordered_decisions", None)
+    latest = (
+        row.decisions.order_by("-version").first() if ordered is None else next(iter(ordered), None)
+    )
     if latest is not None:
         data["reason"] = latest.reason
         data.update(
@@ -123,7 +126,11 @@ def review_queue(request, actor):
     state = request.GET.get("state")
     if state and state not in Status.values:
         raise ApiProblem(422, "INVALID_CASE_STATE", "Choose a valid queue state.")
-    rows = ModerationCase.objects.order_by("created_at", "pk")
+    rows = ModerationCase.objects.prefetch_related(
+        Prefetch(
+            "decisions", queryset=Decision.objects.order_by("-version"), to_attr="ordered_decisions"
+        )
+    ).order_by("created_at", "pk")
     rows = (
         rows.filter(status=state)
         if state

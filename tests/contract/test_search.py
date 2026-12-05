@@ -164,3 +164,19 @@ def test_comparisons_are_bounded_and_include_unknown_facts():
     validator(PUBLIC["components"]["schemas"]["Comparison"]).validate(
         {"listing_id": ID, "facts": {}, "unknown_fields": ["shipping"]}
     )
+
+
+def test_deferred_review_replaces_indexed_results_without_a_new_version():
+    turn = operation(TURNS, "post")
+    review = operation(f"{SESSIONS}/{{id}}/review", "post")
+    assert review["security"] == turn["security"]
+    assert review["x-actor"] == "Search session owner"
+    assert {"$ref": "#/components/parameters/IfMatch"} in review["parameters"]
+    assert {"401", "403", "404", "409", "412", "428", "503"} <= review["responses"].keys()
+    assert "requestBody" not in review
+    command(turn).validate({"message": "darček pre otca", "defer_review": True})
+    assert not command(turn).is_valid({"message": "darček", "defer_review": "yes"})
+    schema = reply(review, 200).schema
+    assert schema["$ref"] == "#/components/schemas/SearchResult"
+    properties = PUBLIC["components"]["schemas"]["SearchResult"]["properties"]
+    assert properties["model_review_pending"]["type"] == "boolean"

@@ -89,11 +89,29 @@ function uploadTurn(
   });
 }
 
+function replySummary(result: SearchResult): SearchHistoryTurn['reply'] {
+  return {
+    criteria: result.criteria,
+    match_count: result.exact_matches.length,
+    alternative_count:
+      result.alternatives.length + (result.similar_matches?.length ?? 0),
+    preview_count:
+      (result.catalog_previews?.length ?? 0) +
+      (result.catalog_preview_alternatives?.length ?? 0) +
+      (result.catalog_preview_similar?.length ?? 0),
+    ...(result.clarification ? { clarification: result.clarification } : {}),
+    ...(result.answer ? { answer: result.answer } : {}),
+    ...(result.suggestion ? { suggestion: result.suggestion } : {}),
+  };
+}
+
 type State = {
   scope: string;
   result?: SearchResult;
   message?: string;
   pending?: boolean;
+  // Indexed results are shown while the local model reviews them.
+  reviewing?: boolean;
   restoring?: boolean;
   restoreError?: string;
   photoTurn?: boolean;
@@ -167,6 +185,44 @@ export function useConversationalSearch(scope: string, locale: Locale) {
     [scope],
   );
 
+  // The local model's judgment replaces the indexed results of the latest turn. A new
+  // turn aborts it through the shared controller; on failure the indexed results stay.
+  async function review(
+    sessionId: string,
+    version: number,
+    controller: AbortController,
+  ) {
+    try {
+      const result = await post<SearchResult>(
+        'sessions/' + sessionId + '/review',
+        {},
+        controller.signal,
+        version,
+      );
+      if (controller.signal.aborted) return;
+      session.current = { scope, value: result };
+      setState((old) => {
+        if (old.scope !== scope) return old;
+        const turns = old.turns ?? [];
+        const latest = turns[turns.length - 1];
+        const turn =
+          result.history_turn ??
+          (latest && { ...latest, reply: replySummary(result) });
+        return {
+          ...old,
+          result,
+          reviewing: false,
+          turns: turn ? [...turns.slice(0, -1), turn] : turns,
+        };
+      });
+    } catch {
+      if (controller.signal.aborted) return;
+      setState((old) =>
+        old.scope === scope ? { ...old, reviewing: false } : old,
+      );
+    }
+  }
+
   async function submit(
     message: string,
     activeListing?: string,
@@ -230,6 +286,7 @@ export function useConversationalSearch(scope: string, locale: Locale) {
           {
             message: text,
             ...(activeListing ? { active_listing_id: activeListing } : {}),
+            defer_review: true,
           },
           controller.signal,
           current.version,
@@ -244,28 +301,17 @@ export function useConversationalSearch(scope: string, locale: Locale) {
         message:
           text ||
           (locale === 'sk' ? 'Vyhľadávanie podľa fotky' : 'Photo search'),
-        reply: {
-          criteria: result.criteria,
-          match_count: result.exact_matches.length,
-          alternative_count:
-            result.alternatives.length + (result.similar_matches?.length ?? 0),
-          preview_count:
-            (result.catalog_previews?.length ?? 0) +
-            (result.catalog_preview_alternatives?.length ?? 0) +
-            (result.catalog_preview_similar?.length ?? 0),
-          ...(result.clarification
-            ? { clarification: result.clarification }
-            : {}),
-          ...(result.answer ? { answer: result.answer } : {}),
-          ...(result.suggestion ? { suggestion: result.suggestion } : {}),
-        },
+        reply: replySummary(result),
       };
       setState((old) => ({
         scope,
         result,
         message: text,
+        reviewing: !!result.model_review_pending,
         turns: [...(old.scope === scope ? (old.turns ?? []) : []), turn],
       }));
+      if (result.model_review_pending)
+        void review(current.session_id, result.version, controller);
       return true;
     } catch (error) {
       if (controller.signal.aborted) return false;

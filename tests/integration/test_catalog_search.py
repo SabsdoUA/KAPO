@@ -104,9 +104,21 @@ for supply in (False, True):
             assert [row["id"] for row in result(sort=sort)["items"]] == expected_order
             prefix = "supply.listings" if supply else "listings"
             previous_cursor = signing.dumps([f"{prefix}::{sort}", 1], salt="alpha.catalog")
-            assert result(sort=sort, limit=1, cursor=previous_cursor)["items"][0]["id"] == (
-                expected_order[1]
-            )
+            continued = result(sort=sort, limit=1, cursor=previous_cursor)
+            assert continued["items"][0]["id"] == expected_order[1]
+            # Seek cursors continue exactly where the previous page ended, across ties.
+            walked, cursor = [], None
+            while True:
+                batch = result(sort=sort, limit=2, **({"cursor": cursor} if cursor else {}))
+                walked.extend(row["id"] for row in batch["items"])
+                cursor = batch["next_cursor"]
+                if not cursor:
+                    break
+            assert walked == expected_order, sort
+            following = result(sort=sort, limit=1, cursor=continued["next_cursor"])
+            assert following["items"][0]["id"] == expected_order[2]
+            other = "newest" if sort != "newest" else "views"
+            assert page(sort=other, cursor=continued["next_cursor"]).status_code == 400
 
 listing = Listing.objects.create(seller_id=seller, category=category)
 revision = ListingRevision.objects.create(

@@ -168,6 +168,12 @@ with override_settings(
                "reason": "Fixture approved.", "rule_version": 2}
     denied = review_call(cases.review_decision, seller, case_id=new_revision, payload=payload)
     assert denied.status_code == 403
+    # A staff grant does not cover the reviewer's own listing.
+    ModerationCase.objects.filter(pk=new_revision).update(seller_id=staff)
+    own = review_call(cases.review_decision, staff, case_id=new_revision, payload=payload)
+    assert own.status_code == 403
+    assert ModerationCase.objects.get(pk=new_revision).status == Status.PENDING
+    ModerationCase.objects.filter(pk=new_revision).update(seller_id=seller)
     answer = review_call(cases.review_decision, staff, case_id=new_revision, payload=payload)
     assert answer.status_code == 201 and answer["Cache-Control"] == "no-store"
     seller_result = review_call(cases.case_resource, seller, case_id=new_revision)

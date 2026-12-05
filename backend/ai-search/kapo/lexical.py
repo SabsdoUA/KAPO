@@ -127,18 +127,12 @@ def tokens(text):
     return [ALIASES.get(word, word) for word in re.findall(r"[^\W_]+", text)]
 
 
-def phrase_at(words, phrase):
-    return next(
-        (i for i in range(len(words) - len(phrase) + 1) if words[i : i + len(phrase)] == phrase),
-        None,
-    )
-
-
-def lexical_fields(title, description, attributes):
+def lexical_fields(title, description, attributes, tags=()):
+    """Indexed words; model-written search words extend the description."""
     model = attributes.get("model", "")
     return {
         "lexical_title": " ".join(tokens(title)),
-        "lexical_description": " ".join(tokens(description)),
+        "lexical_description": " ".join(tokens("\n".join((description, *tags)))),
         "lexical_model": " ".join(tokens(model)) if isinstance(model, str) else "",
     }
 

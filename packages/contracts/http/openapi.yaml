@@ -3628,6 +3628,10 @@
                   },
                   "active_listing_id": {
                     "$ref": "#/components/schemas/Id"
+                  },
+                  "defer_review": {
+                    "type": "boolean",
+                    "description": "Return indexed results at once and leave the local model's review to the review operation."
                   }
                 },
                 "required": [
@@ -3669,6 +3673,83 @@
             }
           }
         }
+      }
+    },
+    "/search/sessions/{id}/review": {
+      "post": {
+        "operationId": "reviewSearchTurn",
+        "x-actor": "Search session owner",
+        "security": [
+          {
+            "guest": [],
+            "csrf": []
+          },
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SearchResult",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "Replace the indexed results of the latest turn with the local model's judgment. The criteria version does not change; a newer turn makes the review fail with 412, and a turn with nothing to review fails with 409. When the model gives no answer the indexed results are returned unchanged."
       }
     },
     "/search/comparisons": {
@@ -9558,6 +9639,10 @@
       "SearchResult": {
         "type": "object",
         "properties": {
+          "model_review_pending": {
+            "type": "boolean",
+            "description": "These are indexed results; request the local model's review of them with the review operation."
+          },
           "visual_search": {
             "type": "boolean",
             "description": "Results use photo evidence. Exact matches require catalog model evidence."

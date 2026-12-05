@@ -173,6 +173,7 @@ export function Alpha() {
     !searchResult.answer &&
     !searchResult.clarification &&
     !discovery.state.pending &&
+    !discovery.state.reviewing &&
     !discovery.state.error &&
     !discovery.state.catalogUnavailable;
   const discoveryFeedback = (
@@ -180,6 +181,7 @@ export function Alpha() {
       <SearchFeedback
         locale={lang}
         pending={discovery.state.pending}
+        reviewing={discovery.state.reviewing}
         photoTurn={discovery.state.photoTurn}
         uploadProgress={discovery.state.uploadProgress}
         error={discovery.state.error}

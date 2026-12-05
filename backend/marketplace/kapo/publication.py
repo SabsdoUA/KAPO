@@ -377,6 +377,22 @@ def expire_moderation():
 
 
 SELLER_ACTIONS = {"pause", "resume", "mark_sold", "mark_available"}
+# Actions that put a listing back in the public catalog or make it purchasable again.
+REPUBLISH_ACTIONS = {"resume", "mark_available"}
+
+
+def require_publish_grant(owner: UUID, listing_id: UUID) -> None:
+    """Ask Identity whether this seller may publish now. Fails closed when Identity is down."""
+    from django.conf import settings
+    from kapo_support.private_api import require_identity_grant
+
+    require_identity_grant(
+        issuer="marketplace",
+        key=getattr(settings, "MARKETPLACE_IDENTITY_KEY", ""),
+        actor=owner,
+        action="listings.publish",
+        resource={"listing_id": str(listing_id)},
+    )
 
 
 def change_listing_status(
@@ -385,6 +401,10 @@ def change_listing_status(
     """Apply a seller's reversible status change to a listing they own."""
     if action not in SELLER_ACTIONS:
         raise ApiProblem(422, "INVALID_LISTING_ACTION", "Choose a supported listing action.")
+    if action in REPUBLISH_ACTIONS:
+        # A publishing restriction must also block re-publishing a paused or sold listing.
+        # Checked before the row lock so the Identity call never holds a transaction open.
+        require_publish_grant(owner, listing_id)
     with transaction.atomic():
         listing = _listing(listing_id, owner=owner)
         require_version(if_match, listing.version)

@@ -6,6 +6,7 @@ export function SearchFeedback({
   error,
   resetAt,
   pending,
+  reviewing,
   photoTurn,
   uploadProgress,
   retry,
@@ -15,6 +16,7 @@ export function SearchFeedback({
   error?: string | undefined;
   resetAt?: string | undefined;
   pending?: boolean | undefined;
+  reviewing?: boolean | undefined;
   photoTurn?: boolean | undefined;
   uploadProgress?: number | null | undefined;
   retry: () => void;
@@ -42,6 +44,15 @@ export function SearchFeedback({
           : sk
             ? 'Hľadám ponuky…'
             : 'Searching listings…'}
+      </p>
+    );
+  }
+  if (reviewing && !error) {
+    return (
+      <p role="status" className="search-review">
+        {sk
+          ? 'AI ešte overuje, ktoré ponuky sa hodia…'
+          : 'AI is still checking which listings fit…'}
       </p>
     );
   }

@@ -7,7 +7,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-from django.db import OperationalError, close_old_connections
+from django.db import OperationalError, close_old_connections, transaction
 from django.utils import timezone
 from kapo_support.events import EventConsumer, InvalidEvent
 from kapo_support.http import ApiProblem
@@ -15,6 +15,7 @@ from kapo_support.ollama_warmup import start_warmup
 from kapo_support.supply_worker import run_worker
 
 from ...embeddings import index_missing
+from ...enrichment import start_enrichment
 from ...indexing import LISTING_EVENTS, index_event, reconcile
 from ...limits import reconcile_abandoned
 from ...marketplace import catalog_page, source_snapshots
@@ -49,17 +50,21 @@ def search_events(publish):
             raise RuntimeError("Marketplace has not supplied this listing.")
         return snapshots[0]
 
-    def apply(event, _using):
+    def embed_now(versions):
+        try:
+            index_missing(versions, limit=1)
+        except (TimeoutError, ValueError, OSError):
+            LOGGER.warning("Embedding for a published listing will be retried.")
+
+    def apply(event, using):
         if event["type"] in LISTING_EVENTS:
             if index_event(event, load):
                 # Lexical search sees the projection at once. Embed the new revision now
                 # rather than in the periodic sweep, and let the sweep retry on failure.
-                try:
-                    index_missing(
-                        {UUID(event["aggregate_id"]): event["aggregate_version"]}, limit=1
-                    )
-                except (TimeoutError, ValueError):
-                    LOGGER.warning("Embedding for a published listing will be retried.")
+                # The model call runs after the inbox commit, so a slow or failing model
+                # never holds the transaction and projection row lock or undoes the index.
+                versions = {UUID(event["aggregate_id"]): event["aggregate_version"]}
+                transaction.on_commit(lambda: embed_now(versions), using=using, robust=True)
             if event["type"] == "listing.published":
                 match_publication(event)
         elif event["type"] == "identity.consent_changed":
@@ -80,6 +85,7 @@ class Command(BaseCommand):
         start_warmup(
             settings.AI_SEARCH_OLLAMA_URL, settings.AI_SEARCH_EMBEDDING_MODEL, embedding=True
         )
+        start_enrichment()
         interval = 3 if options["poll"] else 60
         next_tick = next_cleanup = next_embedding = next_repair = 0
         cursors = {False: None, True: None}

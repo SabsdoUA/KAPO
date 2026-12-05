@@ -80,6 +80,8 @@ class TurnResult:
     exact_versions: dict[UUID, int] | None = None
     # Listings the local model judged a possible but not a clear fit, shown as similar.
     similar_listing_ids: tuple[UUID, ...] = ()
+    # Indexed results are shown at once; the local model's judgment follows on request.
+    review_pending: bool = False
 
 
 def save_answer(session_id, *, user_id, guest_hash, if_match, message, answer, validate_results):
@@ -400,6 +402,7 @@ def refine(
     personalize=None,
     visual_facts=None,
     judge=None,
+    defer_judgment=False,
 ) -> TurnResult:
     session = _owned_session(session_id, user_id, guest_hash)
     require_version(if_match, session.criteria_version)
@@ -534,8 +537,10 @@ def refine(
         # The buyer's own sentence keeps context (who it is for, what it is used for) that
         # the extracted product words lose; a filter-only follow-up reuses the query.
         own_words = bool(intent.strip()) and set(_tokens(query)) <= set(_tokens(intent))
-        vector = embed(intent if own_words else query) if embed and product_text else None
+        embed_text = (intent if own_words else query) if product_text else ""
+        vector = embed(embed_text) if embed and embed_text else None
     judged = None
+    review = None
     if judge is not None and catalog_search and not visual and query.strip():
         if query == prior_query and session.context.get("judged_query") == query:
             # A follow-up that only changes filters keeps the model's earlier choice; the
@@ -546,21 +551,13 @@ def refine(
             )
         else:
             options = {"text": query, "vector": vector, "model_version": model_version}
-            indexed = list(
-                exact_listings(updated, **options, listing_ids=inventory_ids).values_list(
-                    "pk", flat=True
-                )[:24]
-            )
+            indexed = _indexed(updated, options, inventory_ids)
             if needs_judgment(query, indexed):
                 request = intent if own_words else f"{query}. {intent}"
-                judged = judge(updated, request=request, **options, listing_ids=inventory_ids)
-                if judged is not None and settled_by_index(query):
-                    # A model name is matched exactly by the index; another model or
-                    # variant the model judged a fit is offered as similar instead.
-                    judged = Judgment(
-                        tuple(pk for pk in judged.good if pk in indexed),
-                        tuple(pk for pk in judged.good if pk not in indexed) + judged.maybe,
-                    )
+                if defer_judgment:
+                    review = {"query": query, "request": request, "embed": embed_text}
+                else:
+                    judged = _judged(judge, updated, request, options, inventory_ids, indexed)
     with transaction.atomic():
         session = _owned_session(session_id, user_id, guest_hash, lock=True)
         require_version(if_match, session.criteria_version)
@@ -572,6 +569,7 @@ def refine(
                     raise
                 active = None
         retrieval = {"text": query, "model_version": model_version, "vector": vector}
+        similar = []
         if visual:
             ids, alternatives = visual_matches(
                 updated, visual, **retrieval, listing_ids=inventory_ids
@@ -598,61 +596,19 @@ def refine(
                 if len(matched_categories) == 1:
                     updated.category = matched_categories[0]
         else:
-
-            def retrieve():
-                limit = 48 if confirm_matches is not None else 24
-                if judged is not None:
-                    matches = listings_in_order(
-                        updated, judged.good, listing_ids=inventory_ids, limit=limit
-                    )
-                else:
-                    matches = conversational_listings(
-                        updated,
-                        **retrieval,
-                        listing_ids=inventory_ids,
-                        preferred_ids=preferred_ids,
-                        limit=limit,
-                    )
-                if confirm_matches is not None:
-                    return confirm_matches(matches, previews=False, limit=24)
-                return matches
-
-            matches = retrieve()
-            ids = tuple(row.pk for row in matches)
-            similar = (
-                listings_in_order(
-                    updated,
-                    [pk for pk in judged.maybe if pk not in ids],
-                    listing_ids=inventory_ids,
-                    limit=12,
-                )
-                if judged is not None
-                else []
+            found = _catalog_results(
+                updated,
+                retrieval,
+                judged,
+                inventory_ids=inventory_ids,
+                preview_ids=preview_ids,
+                preferred_ids=preferred_ids,
+                confirm_matches=confirm_matches,
+                catalog_search=catalog_search,
             )
-            alternatives = (
-                tuple(near_matches(updated, **retrieval, listing_ids=inventory_ids))
-                if not ids and catalog_search
-                else ()
-            )
-            previews = ()
-            preview_alternatives = ()
-            if not ids and (preview_ids is None or preview_ids):
-                preview_matches = conversational_listings(
-                    updated,
-                    **retrieval,
-                    listing_ids=preview_ids,
-                    previews=True,
-                    limit=24 if confirm_matches is not None else 12,
-                )
-                if confirm_matches is not None:
-                    preview_matches = confirm_matches(preview_matches, previews=True, limit=12)
-                matches.extend(preview_matches)
-                previews = tuple(row.pk for row in preview_matches)
-                if not previews:
-                    preview_alternatives = tuple(
-                        near_matches(updated, **retrieval, listing_ids=preview_ids, previews=True)
-                    )
-            if not ids and not previews and catalog_search:
+            matches, ids, similar, alternatives, previews, preview_alternatives = found
+            # While the model still reviews the turn, an empty result is not final yet.
+            if not ids and not previews and catalog_search and review is None:
                 suggestion = refinement_hint(updated, query, alternatives, session.locale)
         result = TurnResult(
             session.criteria_version + 1,
@@ -668,6 +624,7 @@ def refine(
             if visual
             else {row.pk: row.source_version for row in (*matches, *similar)},
             similar_listing_ids=tuple(row.pk for row in similar),
+            review_pending=review is not None,
         )
         result = replace(
             result, history_turn=_save_turn(session, history_message, result, validate_results)
@@ -688,6 +645,172 @@ def refine(
             "judged_query": query if judged is not None else "",
             "judged_ids": list(map(str, judged.good if judged else ())),
             "judged_similar": list(map(str, judged.maybe if judged else ())),
+            "review": {**review, "version": updated.version, "suggestion": suggestion}
+            if review
+            else None,
         }
         session.save(update_fields=["criteria_version", "active_listing_id", "context"])
+    return result
+
+
+def _indexed(criteria, options, listing_ids):
+    return list(
+        exact_listings(criteria, **options, listing_ids=listing_ids).values_list("pk", flat=True)[
+            :24
+        ]
+    )
+
+
+def _judged(judge, criteria, request, options, listing_ids, indexed):
+    judged = judge(criteria, request=request, **options, listing_ids=listing_ids)
+    if judged is not None and settled_by_index(options["text"]):
+        # A model name is matched exactly by the index; another model or variant the
+        # model judged a fit is offered as similar instead.
+        judged = Judgment(
+            tuple(pk for pk in judged.good if pk in indexed),
+            tuple(pk for pk in judged.good if pk not in indexed) + judged.maybe,
+        )
+    return judged
+
+
+def _catalog_results(
+    criteria,
+    retrieval,
+    judged,
+    *,
+    inventory_ids,
+    preview_ids,
+    preferred_ids,
+    confirm_matches,
+    catalog_search=True,
+):
+    """Matches, their ids, similar listings, alternatives, previews and preview alternatives."""
+    limit = 48 if confirm_matches is not None else 24
+    if judged is not None:
+        matches = listings_in_order(criteria, judged.good, listing_ids=inventory_ids, limit=limit)
+    else:
+        matches = conversational_listings(
+            criteria,
+            **retrieval,
+            listing_ids=inventory_ids,
+            preferred_ids=preferred_ids,
+            limit=limit,
+        )
+    if confirm_matches is not None:
+        matches = confirm_matches(matches, previews=False, limit=24)
+    ids = tuple(row.pk for row in matches)
+    similar = (
+        listings_in_order(
+            criteria,
+            [pk for pk in judged.maybe if pk not in ids],
+            listing_ids=inventory_ids,
+            limit=12,
+        )
+        if judged is not None
+        else []
+    )
+    alternatives = (
+        tuple(near_matches(criteria, **retrieval, listing_ids=inventory_ids))
+        if not ids and catalog_search
+        else ()
+    )
+    previews = ()
+    preview_alternatives = ()
+    if not ids and (preview_ids is None or preview_ids):
+        preview_matches = conversational_listings(
+            criteria,
+            **retrieval,
+            listing_ids=preview_ids,
+            previews=True,
+            limit=24 if confirm_matches is not None else 12,
+        )
+        if confirm_matches is not None:
+            preview_matches = confirm_matches(preview_matches, previews=True, limit=12)
+        matches = [*matches, *preview_matches]
+        previews = tuple(row.pk for row in preview_matches)
+        if not previews:
+            preview_alternatives = tuple(
+                near_matches(criteria, **retrieval, listing_ids=preview_ids, previews=True)
+            )
+    return matches, ids, similar, alternatives, previews, preview_alternatives
+
+
+def review(
+    session_id: UUID,
+    *,
+    user_id: UUID | None,
+    guest_hash: str | None,
+    if_match: str | None,
+    judge,
+    embed=None,
+    model_version: str = "",
+    inventory_ids=None,
+    preview_ids=(),
+    validate_results=None,
+    confirm_matches=None,
+) -> TurnResult:
+    """Replace the indexed results of the latest turn with the local model's judgment.
+
+    The criteria and their version stay as they are, so a new turn sent meanwhile wins and
+    this review is discarded. When the model gives no answer the indexed results stand."""
+    session = _owned_session(session_id, user_id, guest_hash)
+    require_version(if_match, session.criteria_version)
+    pending = session.context.get("review")
+    if not pending or pending.get("version") != session.criteria_version:
+        raise ApiProblem(409, "REVIEW_NOT_PENDING", "These results are already final.")
+    criteria = _previous(session)
+    query = pending["query"]
+    vector = embed(pending["embed"]) if embed and pending["embed"] else None
+    options = {"text": query, "vector": vector, "model_version": model_version}
+    indexed = _indexed(criteria, options, inventory_ids)
+    judged = _judged(judge, criteria, pending["request"], options, inventory_ids, indexed)
+    with transaction.atomic():
+        session = _owned_session(session_id, user_id, guest_hash, lock=True)
+        require_version(if_match, session.criteria_version)
+        if session.context.get("review") != pending:
+            raise ApiProblem(409, "REVIEW_NOT_PENDING", "These results are already final.")
+        retrieval = {"text": query, "model_version": model_version, "vector": vector}
+        found = _catalog_results(
+            criteria,
+            retrieval,
+            judged,
+            inventory_ids=inventory_ids,
+            preview_ids=preview_ids,
+            preferred_ids=[],
+            confirm_matches=confirm_matches,
+        )
+        matches, ids, similar, alternatives, previews, preview_alternatives = found
+        suggestion = pending.get("suggestion", "")
+        if not ids and not previews:
+            suggestion = refinement_hint(criteria, query, alternatives, session.locale)
+        result = TurnResult(
+            session.criteria_version,
+            criteria,
+            ids,
+            alternatives=alternatives,
+            query=query,
+            preview_listing_ids=previews,
+            preview_alternatives=preview_alternatives,
+            suggestion=suggestion,
+            exact_versions={row.pk: row.source_version for row in (*matches, *similar)},
+            similar_listing_ids=tuple(row.pk for row in similar),
+        )
+        turn = session.turns.order_by("-pk").first() if session.owner_user_id else None
+        reply = validate_results(result) if validate_results is not None else None
+        if turn is not None and reply is not None:
+            turn.reply = reply
+            turn.save(update_fields=["reply"])
+            result = replace(result, history_turn=turn)
+        session.context = {
+            **session.context,
+            "exact_listing_ids": list(map(str, ids)),
+            "preview_listing_ids": list(map(str, previews)),
+            "alternatives": [(str(pk), names) for pk, names in alternatives],
+            "preview_alternatives": [(str(pk), names) for pk, names in preview_alternatives],
+            "judged_query": query if judged is not None else "",
+            "judged_ids": list(map(str, judged.good if judged else ())),
+            "judged_similar": list(map(str, judged.maybe if judged else ())),
+            "review": None,
+        }
+        session.save(update_fields=["context"])
     return result

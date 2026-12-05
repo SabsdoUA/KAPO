@@ -287,7 +287,10 @@ print(json.dumps([str(rule.pattern) for rule in urlpatterns]))
             assert policy is None, path
             continue
         assert policy is not None and policy.audience == owner, path
-        if owner in {"marketplace", "moderation"} or path.startswith("/api/v1/me"):
+        if listings.LISTING_VIEWS.fullmatch(path):
+            # Guests may report a listing view; the route still requires CSRF and origin.
+            assert not policy.authenticated and policy.guest_csrf, path
+        elif owner in {"marketplace", "moderation"} or path.startswith("/api/v1/me"):
             assert policy.authenticated, path
         if supply_route:
             identity_only = listings.route_for(path, supply_enabled=False)

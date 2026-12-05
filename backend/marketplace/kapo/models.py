@@ -254,6 +254,14 @@ class Listing(models.Model):
                 name="listing_distinct_revision_pointers",
             ),
         ]
+        indexes = [
+            # Serves the public catalog's newest-first seek pagination.
+            models.Index(
+                fields=["-created_at", "id"],
+                condition=models.Q(visibility=Visibility.PUBLIC),
+                name="listing_public_recent",
+            ),
+        ]
 
 
 class Condition(models.TextChoices):

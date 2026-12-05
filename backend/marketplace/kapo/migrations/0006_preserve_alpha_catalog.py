@@ -150,7 +150,8 @@ def drop_guards(apps, schema_editor):
             f"{CATEGORY_TRIGGER}_update",
             f"{CATEGORY_TRIGGER}_insert",
         ):
-            schema_editor.execute(f"DROP TRIGGER {name}")
+            # A later SQLite table rebuild can already have dropped the listing triggers.
+            schema_editor.execute(f"DROP TRIGGER IF EXISTS {name}")
 
 
 class Migration(migrations.Migration):

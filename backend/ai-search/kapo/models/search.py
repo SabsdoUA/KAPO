@@ -172,3 +172,13 @@ class ListingEmbedding(models.Model):
                 name="search_embedding_vector_dimensions",
             ),
         ]
+
+
+class ListingEnrichment(models.Model):
+    """Model-written search words for one approved revision of a listing."""
+
+    listing = models.OneToOneField(ListingProjection, on_delete=models.CASCADE)
+    revision_id = models.UUIDField()
+    model_version = models.CharField(max_length=160)
+    tags = models.JSONField(default=list)
+    updated_at = models.DateTimeField(auto_now=True)

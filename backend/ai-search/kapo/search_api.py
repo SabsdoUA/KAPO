@@ -16,7 +16,7 @@ from django.views.decorators.csrf import csrf_exempt
 from kapo_support.http import ApiProblem, require_version
 from kapo_support.private_api import caller, json_body
 
-from .conversations import _owned_session, compare_listings, refine, save_answer
+from .conversations import _owned_session, compare_listings, refine, review, save_answer
 from .identity import authorize
 from .judging import judged_listings
 from .limits import (
@@ -30,6 +30,7 @@ from .limits import (
     settle,
 )
 from .marketplace import catalog_categories, current_summaries, projection_versions
+from .model_activity import search_running
 from .models import SearchSession
 from .models.usage import AccountUsage, GuestUsage, SignalSource
 from .providers.offline import FallbackSearch, OfflineSearch
@@ -180,8 +181,13 @@ def _turn(request, ctx, session_id):
     if request.content_type == "multipart/form-data":
         data, photos = photo_fields(request)
     else:
-        data = json_body(request, required={"message"}, optional={"active_listing_id"})
+        data = json_body(
+            request, required={"message"}, optional={"active_listing_id", "defer_review"}
+        )
     message = data["message"]
+    defer_review = data.get("defer_review", False)
+    if not isinstance(defer_review, bool):
+        raise ApiProblem(422, "INVALID_SEARCH_MESSAGE", "Choose whether to defer the review.")
     if not isinstance(message, str) or len(message) > 500 or (not message.strip() and not photos):
         raise ApiProblem(422, "INVALID_SEARCH_MESSAGE", "Enter a search of up to 500 characters.")
     guest_hash, _ = _guest(request, ctx.actor)
@@ -212,35 +218,37 @@ def _turn(request, ctx, session_id):
         deadline_seconds=185 if photos else 125,
     )
     succeeded = False
-    try:
-        if assistant_question:
-            answer = answer or answer_question(message, photos, session.locale)
-            cards = {
-                key: []
-                for key in (
-                    "exact_matches",
-                    "alternatives",
-                    "catalog_previews",
-                    "catalog_preview_alternatives",
+    # Background model work yields while this turn runs.
+    with search_running():
+        try:
+            if assistant_question:
+                answer = answer or answer_question(message, photos, session.locale)
+                cards = {
+                    key: []
+                    for key in (
+                        "exact_matches",
+                        "alternatives",
+                        "catalog_previews",
+                        "catalog_preview_alternatives",
+                    )
+                }
+                result = save_answer(
+                    session_id,
+                    user_id=ctx.actor,
+                    guest_hash=guest_hash,
+                    if_match=request.headers.get("If-Match"),
+                    message=message,
+                    answer=answer,
+                    validate_results=lambda result: turn_reply(result, cards),
                 )
-            }
-            result = save_answer(
-                session_id,
-                user_id=ctx.actor,
-                guest_hash=guest_hash,
-                if_match=request.headers.get("If-Match"),
-                message=message,
-                answer=answer,
-                validate_results=lambda result: turn_reply(result, cards),
-            )
-            succeeded = True
-        else:
-            result, cards, active_is_public = _search_turn(
-                request, ctx, session, guest_hash, message, photos, active
-            )
-            succeeded = not result.clarification
-    finally:
-        settle(reservation, succeeded=succeeded, actual_cost_micros=0)
+                succeeded = True
+            else:
+                result, cards, active_is_public = _search_turn(
+                    request, ctx, session, guest_hash, message, photos, active, defer_review
+                )
+                succeeded = not result.clarification
+        finally:
+            settle(reservation, succeeded=succeeded, actual_cost_micros=0)
 
     if not assistant_question and succeeded and ctx.actor and active and active_is_public:
         record_signal(
@@ -264,16 +272,8 @@ def _turn(request, ctx, session_id):
     return JsonResponse(body)
 
 
-def _search_turn(request, ctx, session, guest_hash, message, photos, active):
-    categories = catalog_categories()
-    current_active = active or session.active_listing_id
-    public = current_summaries([current_active]) if current_active else {}
-    visible_active = public or (
-        current_summaries([current_active], previews=True) if current_active else {}
-    )
-    visual_facts = analyze_photos(photos, categories) if photos else None
-    model, ollama, judge_model = _models()
-    model_version = settings.AI_SEARCH_EMBEDDING_MODEL
+def _retrieval_tools(ollama, model_version):
+    """Query embedding, match confirmation and reply validation shared by turns and reviews."""
 
     def embed(query):
         if ollama is None or not model_version or connection.vendor != "postgresql":
@@ -327,6 +327,20 @@ def _search_turn(request, ctx, session, guest_hash, message, photos, active):
             },
         }
 
+    return embed, confirm_matches, validate, cards
+
+
+def _search_turn(request, ctx, session, guest_hash, message, photos, active, defer_review=False):
+    categories = catalog_categories()
+    current_active = active or session.active_listing_id
+    public = current_summaries([current_active]) if current_active else {}
+    visible_active = public or (
+        current_summaries([current_active], previews=True) if current_active else {}
+    )
+    visual_facts = analyze_photos(photos, categories) if photos else None
+    model, ollama, judge_model = _models()
+    model_version = settings.AI_SEARCH_EMBEDDING_MODEL
+    embed, confirm_matches, validate, cards = _retrieval_tools(ollama, model_version)
     result = refine(
         session.pk,
         user_id=ctx.actor,
@@ -350,8 +364,37 @@ def _search_turn(request, ctx, session, guest_hash, message, photos, active):
             if judge_model is not None and connection.vendor == "postgresql"
             else None
         ),
+        defer_judgment=defer_review and not photos,
     )
     return result, cards, active in public
+
+
+def _review(request, ctx, session_id):
+    guest_hash, _ = _guest(request, ctx.actor)
+    _owned_session(session_id, ctx.actor, guest_hash)
+    _, ollama, judge_model = _models()
+    if judge_model is None or connection.vendor != "postgresql":
+        raise ApiProblem(409, "REVIEW_NOT_PENDING", "These results are already final.")
+    model_version = settings.AI_SEARCH_EMBEDDING_MODEL
+    embed, confirm_matches, validate, cards = _retrieval_tools(ollama, model_version)
+    with search_running():
+        result = review(
+            session_id,
+            user_id=ctx.actor,
+            guest_hash=guest_hash,
+            if_match=request.headers.get("If-Match"),
+            judge=partial(judged_listings, judge_model),
+            embed=embed if ollama is not None else None,
+            model_version=model_version,
+            preview_ids=None if settings.KAPO_TEST_FIXTURES else (),
+            validate_results=validate,
+            confirm_matches=confirm_matches,
+        )
+    session = SearchSession.objects.get(pk=session_id)
+    body = result_body(session, result, cards)
+    if result.history_turn is not None:
+        body["history_turn"] = history_turn_data(result.history_turn)
+    return JsonResponse(body)
 
 
 def result_cards(result, expected=None, *, confirmed=None):
@@ -431,6 +474,7 @@ def result_body(session, result, cards):
         **({"answer": result.answer} if result.answer else {}),
         **({"suggestion": result.suggestion} if result.suggestion else {}),
         **({"visual_search": True} if result.visual_search else {}),
+        **({"model_review_pending": True} if result.review_pending else {}),
         **cards,
         "usage": _usage(session.owner_user_id, session.guest_session_hash),
         **({"clarification": reply["clarification"]} if "clarification" in reply else {}),
@@ -497,12 +541,14 @@ def search_api(request, action, session_id=None):
             raise ApiProblem(401, "UNTRUSTED_CALLER", "Search requires a trusted gateway.")
         if request.method != "POST":
             raise ApiProblem(405, "METHOD_NOT_ALLOWED", "Use a POST request.")
-        if action != "turn":
+        if action not in ("turn", "review"):
             charge_session_request(ctx.client_scope, settings.SECRET_KEY, _policy())
         if action == "session":
             response = _session(request, ctx)
         elif action == "turn":
             response = _turn(request, ctx, session_id)
+        elif action == "review":
+            response = _review(request, ctx, session_id)
         else:
             response = _comparison(request, ctx)
     except ApiProblem as error:

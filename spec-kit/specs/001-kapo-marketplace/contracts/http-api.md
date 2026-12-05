@@ -80,7 +80,8 @@ Withdrawal of conversation opt-in prevents further use of both stored and newly 
 | DELETE /favorites/{listing_id} | Owner | → 204 |
 | GET /favorites | Owner | → visible favorite list with unavailable state where needed |
 | POST /search/sessions | Guest/user | locale → owned session/version/guest allowance |
-| POST /search/sessions/{id}/turns | Session owner + version | message,active_listing_id? → SearchResult or explicit clarification; model timeout retains last result |
+| POST /search/sessions/{id}/turns | Session owner + version | message,active_listing_id?,defer_review? → SearchResult or explicit clarification; model timeout retains last result; defer_review returns indexed results with model_review_pending |
+| POST /search/sessions/{id}/review | Session owner + version | → SearchResult of the latest turn judged by the local model, same version; 409 when nothing is pending, indexed results kept when the model gives no answer |
 | POST /search/comparisons | Guest/user | listing_ids (max 4),session_id? → verified fact comparison with unknowns labeled |
 | GET /search/models | Signed-in user | Configured search and listing assistant models |
 | GET /search/history | Signed-in owner | q?, cursor? → conversation titles and last activity, newest first |

@@ -88,7 +88,9 @@ def grant_upload(
         draft = Draft.objects.select_for_update().filter(pk=draft_id, owner_id=owner).first()
         if draft is None:
             raise ApiProblem(404, "DRAFT_NOT_FOUND", "This draft is unavailable.")
-        used = set(draft.uploads.exclude(state=UploadState.CLEANUP).values_list("position", flat=True))
+        used = set(
+            draft.uploads.exclude(state=UploadState.CLEANUP).values_list("position", flat=True)
+        )
         position = next(
             (candidate for candidate in range(MAX_PHOTOS) if candidate not in used), None
         )

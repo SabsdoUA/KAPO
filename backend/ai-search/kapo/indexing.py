@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .lexical import lexical_fields
-from .models import ListingEmbedding, ListingProjection
+from .models import ListingEmbedding, ListingEnrichment, ListingProjection
 from .providers.offline import folded
 
 LISTING_EVENTS = {
@@ -67,7 +67,12 @@ def apply_snapshot(snapshot: ListingSnapshot) -> bool:
     fields = asdict(snapshot)
     fields.pop("listing_id")
     fields.update(
-        lexical_fields(snapshot.title, snapshot.description, snapshot.verified_attributes)
+        lexical_fields(
+            snapshot.title,
+            snapshot.description,
+            snapshot.verified_attributes,
+            listing_tags(snapshot.listing_id, snapshot.approved_revision_id),
+        )
     )
     for name in ("brand", "color", "geography"):
         fields[name] = normalize_filter(fields[name])
@@ -140,4 +145,41 @@ def store_embedding(
         model_version=model_version,
         defaults={"revision_id": revision_id, "dimensions": len(vector), "vector": vector},
     )
+    return True
+
+
+def listing_tags(listing_id: UUID, revision_id: UUID | None) -> list[str]:
+    """Model-written search words for this approved revision, in every language."""
+    if revision_id is None:
+        return []
+    tags = (
+        ListingEnrichment.objects.filter(listing_id=listing_id, revision_id=revision_id)
+        .values_list("tags", flat=True)
+        .first()
+    )
+    if not isinstance(tags, dict):
+        return []
+    return [phrase for phrases in tags.values() for phrase in phrases]
+
+
+@transaction.atomic
+def store_enrichment(listing_id: UUID, revision_id: UUID, model_version: str, tags: dict) -> bool:
+    """Index the search words and re-embed the listing with them."""
+    current = ListingProjection.objects.select_for_update().filter(pk=listing_id).first()
+    if not current or not current.eligible or current.approved_revision_id != revision_id:
+        return False
+    ListingEnrichment.objects.update_or_create(
+        listing=current,
+        defaults={"revision_id": revision_id, "model_version": model_version, "tags": tags},
+    )
+    fields = lexical_fields(
+        current.title,
+        current.description,
+        current.verified_attributes,
+        listing_tags(listing_id, revision_id),
+    )
+    for name, value in fields.items():
+        setattr(current, name, value)
+    current.save(update_fields=list(fields))
+    ListingEmbedding.objects.filter(listing=current).delete()
     return True

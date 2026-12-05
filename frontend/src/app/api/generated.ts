@@ -180,6 +180,7 @@ export type SearchHistoryDetail = {
   catalog_unavailable?: boolean;
 };
 export type SearchResult = {
+  model_review_pending?: boolean;
   visual_search?: boolean;
   similar_matches?: Array<ListingSummary>;
   catalog_preview_similar?: Array<ListingSummary>;
@@ -1397,7 +1398,7 @@ export interface ApiOperations {
   submitSearchTurn: {
     method: 'POST';
     path: '/search/sessions/{id}/turns';
-    body: { message: string; active_listing_id?: Id };
+    body: { message: string; active_listing_id?: Id; defer_review?: boolean };
     pathParameters: { id: Id };
     headerParameters: { 'If-Match': string };
     queryParameters: never;
@@ -1413,6 +1414,26 @@ export interface ApiOperations {
       '422': Error;
       '428': Error;
       '429': GuestQuotaError;
+      '503': Error;
+    };
+  };
+  reviewSearchTurn: {
+    method: 'POST';
+    path: '/search/sessions/{id}/review';
+    body: never;
+    pathParameters: { id: Id };
+    headerParameters: { 'If-Match': string };
+    queryParameters: never;
+    responses: {
+      '200': SearchResult;
+      '400': Error;
+      '401': Error;
+      '403': Error;
+      '404': Error;
+      '409': Error;
+      '412': Error;
+      '422': Error;
+      '428': Error;
       '503': Error;
     };
   };

@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/v1/search/models", search_models),
     path("api/v1/search/sessions", search_api, {"action": "session"}),
     path("api/v1/search/sessions/<uuid:session_id>/turns", search_api, {"action": "turn"}),
+    path("api/v1/search/sessions/<uuid:session_id>/review", search_api, {"action": "review"}),
     path("api/v1/search/comparisons", search_api, {"action": "comparison"}),
     path("api/v1/search/history", history),
     path("api/v1/search/history/<uuid:session_id>", history),

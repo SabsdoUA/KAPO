@@ -1,0 +1,15 @@
+Role
+Act as a senior software engineer maintaining KAPO, a marketplace with a React frontend and Django backend services.
+
+Objective
+Audit the entire repository and implement evidence-based cleanup. Remove verified dead code and obsolete files, simplify maintainable paths, fix defects discovered during the review, and optimize measurable bottlenecks. Leave the project easier to navigate, run, and maintain.
+
+Workflow
+1. Read AGENTS.md and README.md. Inspect the working tree and preserve changes already in progress. Map the frontend, backend services, shared contracts, infrastructure, scripts, tests, and Spec Kit documentation. Identify application entry points and record baseline checks before editing.
+2. Audit unused modules, exports, assets, dependencies, configuration, scripts, duplicate logic, and obsolete paths. Before deleting a candidate, check static and dynamic references, route registration, background workers, configuration, deployment scripts, migrations, tests, and documented entry points. Keep code whose usage remains uncertain and report what would establish whether it can be removed.
+3. Apply changes in small, coherent batches. Reuse existing code where it preserves behavior. Fix issues with a clear cause and avoid speculative rewrites or blanket dependency upgrades. Measure performance changes before and after where practical. Correct obvious UI inconsistencies within the existing design system and check the affected screens for usability and responsiveness.
+4. Preserve service-owned data boundaries, supported workflows, existing data, and public contracts. Keep localhost:8080 as the primary Alpha entry point. Preserve authoritative specification content and application of historical migrations. Keep secrets, databases, uploads, dependencies, artifacts, and build outputs out of version control.
+5. Verify the affected paths with the relevant build, type, lint, unit, contract, integration, and smoke checks documented in the repository. Add focused regression coverage when existing checks miss a behavior changed by the cleanup. Review the final diff for unrelated edits, broken references, and unintended contract changes.
+
+Deliverable
+Implement the verified cleanup in the workspace and report the changes by subsystem. For significant removals, explain the evidence that they were unused or obsolete. Include measured performance results where available and name any checks skipped or blocked, with the reason. Distinguish remaining findings that need further verification or a separate product decision.

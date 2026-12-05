@@ -408,3 +408,167 @@ assert wants_answer("Describe this photo.", photo_context=True)
 assert not wants_answer("Where can I find something similar to this photo?", photo_context=True)
 """,
     )
+
+
+def test_model_written_search_words_follow_the_approved_revision():
+    run(
+        "-c",
+        """
+import django
+from dataclasses import replace
+from uuid import uuid4
+
+from django.core.management import call_command
+
+django.setup()
+call_command("migrate", verbosity=0)
+
+from kapo.candidates import _lexical_candidates
+from kapo.indexing import ListingSnapshot, listing_tags, reconcile, store_enrichment
+from kapo.models import ListingEmbedding, ListingProjection
+
+pk, revision = uuid4(), uuid4()
+snapshot = ListingSnapshot(
+    pk, 1, revision, uuid4(), title="Pes", description="Predám šteniatko, očkované.",
+    price_cents=30000, condition="used", geography="nitra", eligible=True,
+)
+reconcile([snapshot])
+rows = ListingProjection.objects.all()
+assert not _lexical_candidates(rows, ["puppy"], newest=False)
+
+tags = {"en": ["puppy", "family dog"], "sk": ["šteňa"], "uk": ["цуценя"]}
+assert store_enrichment(pk, revision, "qwen|search-tags-v1", tags)
+assert listing_tags(pk, revision) == ["puppy", "family dog", "šteňa", "цуценя"]
+assert [row.pk for row in _lexical_candidates(rows, ["puppy"], newest=False)] == [pk]
+# Replaying the same snapshot keeps the words; they never change the listing's own text.
+reconcile([snapshot])
+row = ListingProjection.objects.get(pk=pk)
+assert "puppy" in row.lexical_description and row.description == snapshot.description
+assert not ListingEmbedding.objects.exists()
+
+# A new approved revision is described afresh: the old words no longer apply.
+changed = replace(snapshot, source_version=2, approved_revision_id=uuid4(), title="Mačka")
+reconcile([changed])
+assert listing_tags(pk, changed.approved_revision_id) == []
+assert "puppy" not in ListingProjection.objects.get(pk=pk).lexical_description
+assert not store_enrichment(pk, revision, "qwen|search-tags-v1", tags)
+""",
+    )
+
+
+def test_indexed_results_come_first_and_the_model_review_replaces_them():
+    run(
+        "-c",
+        """
+import django
+from datetime import timedelta
+from functools import partial
+from uuid import uuid4
+
+from django.core.management import call_command
+from django.utils import timezone
+
+django.setup()
+call_command("migrate", verbosity=0)
+
+from kapo.conversations import refine, review
+from kapo.indexing import ListingSnapshot, reconcile
+from kapo.judging import judged_listings
+from kapo.models import SearchSession
+from kapo.providers.offline import OfflineSearch
+from kapo_support.adapters import Outcome, ProviderResult
+from kapo_support.http import ApiProblem
+
+category, actor, now = uuid4(), uuid4(), timezone.now()
+rows = {}
+for title in ("Leather handbag", "Red lipstick", "Lawn mower"):
+    rows[title] = uuid4()
+    reconcile([ListingSnapshot(
+        rows[title], 1, uuid4(), category, title=title, description="Good condition.",
+        price_cents=2000, condition="used", geography="nitra", eligible=True, created_at=now,
+    )])
+
+
+class Judge:
+    model = "fake-judge"
+
+    def __init__(self, words, outcome=Outcome.SUCCEEDED):
+        self.words, self.outcome, self.calls = words, outcome, 0
+
+    def judge_listings(self, request, listings):
+        self.calls += 1
+        good = [code for code, text in listings if any(w in text for w in self.words)]
+        return ProviderResult(self.outcome, timezone.now(), value={"good": good, "maybe": []})
+
+
+def validate(result):
+    return {"match_count": len(result.exact_listing_ids)}
+
+
+def turn(session, judge, message, **options):
+    return refine(
+        session.pk, user_id=actor, guest_hash=None, if_match=str(session.criteria_version),
+        message=message, model=OfflineSearch(), category_rules=lambda pk: {}, categories={},
+        judge=partial(judged_listings, judge), validate_results=validate, **options,
+    )
+
+
+def reviewed(session, judge, version):
+    return review(
+        session.pk, user_id=actor, guest_hash=None, if_match=str(version),
+        judge=partial(judged_listings, judge), validate_results=validate,
+    )
+
+
+def problem(call):
+    try:
+        call()
+    except ApiProblem as error:
+        return error.status
+    raise AssertionError("expected a problem")
+
+
+session = SearchSession.objects.create(
+    owner_user_id=actor, locale="en", expires_at=now + timedelta(minutes=5)
+)
+gift = Judge(["handbag", "lipstick"])
+first = turn(session, gift, "I want to buy a gift for my girlfriend", defer_judgment=True)
+# The turn answers from the index without waiting for the model.
+assert first.review_pending and gift.calls == 0 and first.version == 1 and not first.suggestion
+session.refresh_from_db()
+assert session.context["review"]["version"] == 1
+
+result = reviewed(session, gift, 1)
+assert gift.calls == 1 and not result.review_pending
+assert set(result.exact_listing_ids) == {rows["Leather handbag"], rows["Red lipstick"]}
+# The same version and the same history entry now hold the judged result.
+session.refresh_from_db()
+assert session.criteria_version == result.version == 1
+assert session.turns.count() == 1 and session.turns.get().reply == {"match_count": 2}
+assert session.context["judged_ids"] and session.context["review"] is None
+# A review is used once; a filter-only follow-up keeps the judgment without deferring.
+assert problem(lambda: reviewed(session, gift, 1)) == 409
+recent = turn(session, gift, "only listings added this week", defer_judgment=True)
+assert not recent.review_pending and gift.calls == 1
+assert set(recent.exact_listing_ids) == {rows["Leather handbag"], rows["Red lipstick"]}
+
+# A newer turn wins over a review that was still waiting.
+session.refresh_from_db()
+late = Judge(["mower"])
+turn(session, late, "a present for my dad who loves his garden", defer_judgment=True)
+session.refresh_from_db()
+stale = session.criteria_version
+turn(session, late, "something for my sister who likes to cook", defer_judgment=True)
+assert problem(lambda: reviewed(session, late, stale)) == 412
+
+# When the model gives no answer the indexed results stand and the review is over.
+session = SearchSession.objects.create(
+    owner_user_id=actor, locale="en", expires_at=now + timedelta(minutes=5)
+)
+down = Judge([], outcome=Outcome.FAILED)
+indexed = turn(session, down, "lipstick for my girlfriend's birthday next week", defer_judgment=True)
+assert indexed.review_pending, indexed
+kept = reviewed(session, down, 1)
+assert down.calls == 1 and kept.exact_listing_ids == indexed.exact_listing_ids, (indexed, kept)
+""",
+    )

@@ -273,6 +273,14 @@
       "type": "string",
       "pattern": "^[a-zA-Z0-9_./:-]{0,160}$"
     },
+    "AI_SEARCH_INTERPRET_TIMEOUT": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]?$"
+    },
+    "AI_SEARCH_JUDGE_TIMEOUT": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]?$"
+    },
     "AI_SEARCH_ASSISTANT_MODEL": {
       "type": "string"
     },

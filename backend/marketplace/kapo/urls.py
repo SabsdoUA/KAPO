@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID, uuid5
 
 from django.conf import settings
@@ -19,7 +20,7 @@ from .reputation import profile_reputation
 from .search_inventory import search_inventory
 
 
-def page(request, rows, render, scope, *, batch_renderer=False, cache_first_page=False):
+def page(request, rows, render, scope, *, cache_first_page=False):
     try:
         limit = int(request.GET.get("limit", 24))
         offset = 0
@@ -35,7 +36,7 @@ def page(request, rows, render, scope, *, batch_renderer=False, cache_first_page
 
     def load():
         batch = list(rows[offset : offset + limit + 1])
-        items = render(batch[:limit]) if batch_renderer else [render(row) for row in batch[:limit]]
+        items = [render(row) for row in batch[:limit]]
         return items, len(batch) > limit
 
     items, has_next = (
@@ -45,6 +46,38 @@ def page(request, rows, render, scope, *, batch_renderer=False, cache_first_page
     )
     cursor = signing.dumps([scope, offset + limit], salt="alpha.catalog") if has_next else None
     return JsonResponse({"items": items, "next_cursor": cursor})
+
+
+def seek_page(request, scope, rows_after, render):
+    """A catalog page that continues after the previous page's last sort key."""
+    salt = "kapo.catalog.seek.v1"
+    try:
+        limit = int(request.GET.get("limit", 24))
+        after, offset = None, 0
+        if "cursor" in request.GET:
+            try:
+                decoded = signing.loads(request.GET["cursor"], salt=salt)
+            except signing.BadSignature:
+                # An offset cursor issued before seek pagination continues once, then
+                # the reply carries a seek cursor.
+                decoded = signing.loads(request.GET["cursor"], salt="alpha.catalog")
+                if decoded[0] != scope or len(decoded) != 2:
+                    raise ValueError from None
+                offset = int(decoded[1])
+            else:
+                if decoded[0] != scope:
+                    raise ValueError
+                after = (int(decoded[1]), datetime.fromisoformat(decoded[2]), UUID(decoded[3]))
+        if not 1 <= limit <= 100 or offset < 0:
+            raise ValueError
+    except (ValueError, signing.BadSignature, IndexError, TypeError, AttributeError):
+        return supply_catalog.catalog_error("INVALID_PAGE", 400)
+    batch = list(rows_after(after)[offset : offset + limit + 1])
+    cursor = None
+    if len(batch) > limit:
+        rank, created_at, pk = supply_catalog.sort_key(batch[limit - 1])
+        cursor = signing.dumps([scope, rank, created_at.isoformat(), str(pk)], salt=salt)
+    return JsonResponse({"items": render(batch[:limit]), "next_cursor": cursor})
 
 
 @require_safe
@@ -65,7 +98,7 @@ def listings(request):
     if len(query) > 200:
         return supply_catalog.catalog_error("INVALID_QUERY", 400)
     sort = request.GET.get("sort", "relevance")
-    if sort not in supply_catalog.DEMO_SORT_FIELDS:
+    if sort not in supply_catalog.CATALOG_SORTS:
         return supply_catalog.catalog_error("INVALID_SORT", 400)
     category = request.GET.get("category", "")
     category_id = None
@@ -76,12 +109,13 @@ def listings(request):
             return supply_catalog.catalog_error("INVALID_CATEGORY", 400)
     include_approved = getattr(settings, "MARKETPLACE_SUPPLY_ENABLED", False)
     prefix = "supply.listings" if include_approved else "listings"
-    return page(
+    return seek_page(
         request,
-        supply_catalog.public_items(category_id, sort, query, include_approved=include_approved),
-        lambda batch: supply_catalog.render_items(batch, include_approved=include_approved),
         f"{prefix}:{category}:{sort}" + (f":q:{query}" if query else ""),
-        batch_renderer=True,
+        lambda after: supply_catalog.public_items(
+            category_id, sort, query, include_approved=include_approved, after=after
+        ),
+        lambda batch: supply_catalog.render_items(batch, include_approved=include_approved),
     )
 
 

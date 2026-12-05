@@ -152,6 +152,9 @@ def decide_as_staff(
         raise ApiProblem(400, "IDEMPOTENCY_KEY_REQUIRED", "Supply an operation key.")
     with transaction.atomic():
         case = _case(case_id)
+        if case.seller_id is not None and case.seller_id == staff_actor:
+            # A staff grant never covers reviewing one's own listing.
+            raise ApiProblem(403, "NOT_AUTHORIZED", "You cannot decide on your own listing.")
         _exact_revision(case, revision_id, rule_version)
         try:
             receipt, created = IdempotencyRecord.claim(

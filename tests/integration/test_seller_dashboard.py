@@ -112,12 +112,26 @@ def test_status_changes_are_owner_scoped_versioned_and_reach_search():
     run_probe(
         PUBLISHED
         + """
+import kapo.publication as publication
 from kapo.api.seller_dashboard import listing_status
 from kapo.publication import change_listing_status
 from kapo.search_inventory import search_inventory
 from kapo.supply_catalog import public_rows
+from kapo_support.http import ApiProblem as Problem
 from kapo_support.records import Outbox
 
+restricted = set()
+grants = []
+identity_grant = publication.require_publish_grant
+
+
+def grant(owner, listing_id):
+    grants.append((owner, listing_id))
+    if owner in restricted:
+        raise Problem(403, "NOT_AUTHORIZED", "This action is unavailable to your account.")
+
+
+publication.require_publish_grant = grant
 listing = publish()
 version = str(listing.version)
 problem(404, lambda: change_listing_status(uuid4(), listing.pk, version, action="pause"))
@@ -144,7 +158,19 @@ assert apply_moderation(uuid4(), revision.pk, outcome="approved", version=1)
 listing.refresh_from_db()
 assert listing.visibility == "private" and listing.published_revision_id == revision.pk
 
+# A publishing restriction also blocks re-publishing, and an unreachable Identity fails closed.
+restricted.add(seller)
+current = str(listing.version)
+problem(403, lambda: change_listing_status(seller, listing.pk, current, action="resume"))
+restricted.clear()
+publication.require_publish_grant = identity_grant
+problem(503, lambda: change_listing_status(seller, listing.pk, current, action="resume"))
+publication.require_publish_grant = grant
+listing.refresh_from_db()
+assert listing.visibility == "private" and not public_rows().filter(pk=listing.pk).exists()
+
 resumed = change_listing_status(seller, listing.pk, str(listing.version), action="resume")
+assert grants[-1] == (seller, listing.pk)
 assert public_rows().filter(pk=listing.pk).exists()
 sold = change_listing_status(seller, listing.pk, str(resumed.version), action="mark_sold")
 assert sold.inventory_state == "sold" and sold.seller_marked_sold
@@ -169,6 +195,9 @@ with override_settings(MARKETPLACE_GATEWAY_KEY=key):
         ), listing_id=listing.pk)
 
     assert post({"action": "mark_available"}, sold.version, actor=uuid4()).status_code == 404
+    restricted.add(seller)
+    assert post({"action": "mark_available"}, sold.version).status_code == 403
+    restricted.clear()
     reply = post({"action": "mark_available"}, sold.version)
     assert reply.status_code == 200, reply.content
     assert json.loads(reply.content)["version"] == sold.version + 1
