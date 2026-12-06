@@ -1,4 +1,6 @@
-FROM kapo-backend:local
+# Bootstrap passes the tooling image built for the same stack (local or test).
+ARG BACKEND_IMAGE=kapo-backend:local
+FROM ${BACKEND_IMAGE}
 LABEL io.kapo.frontend="approved"
 USER root
 COPY artifacts/frontend-active/ /app/frontend/

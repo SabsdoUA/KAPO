@@ -1,3 +1,10 @@
+# Probe often while a container starts, then rarely: each probe starts a Python process.
+x-http-probe: &http-probe
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 60s
+  start_interval: 1s
 services:
   gateway:
     environment:
@@ -16,6 +23,9 @@ services:
     environment:
       IDENTITY_CALLER_KEYS: '{"gateway":"${IDENTITY_GATEWAY_KEY}","notifications":"${IDENTITY_NOTIFICATIONS_KEY}","marketplace":"${MARKETPLACE_IDENTITY_KEY:?Missing Marketplace Identity key}","moderation":"${MODERATION_IDENTITY_KEY:?Missing Moderation Identity key}","ai-search":"${AI_SEARCH_IDENTITY_KEY:?Missing AI Search Identity key}"}'
   marketplace:
+    depends_on:
+      object-storage:
+        condition: service_healthy
     environment: &marketplace_supply
       MARKETPLACE_SUPPLY_ENABLED: "1"
       KAPO_TEST_FIXTURES: ${KAPO_TEST_FIXTURES:-0}
@@ -51,6 +61,9 @@ services:
       args: {SERVICE: moderation}
     profiles: [full]
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment: &moderation_supply
       APP_ENV: local
       PROVIDER_MODE: fake
@@ -64,10 +77,8 @@ services:
       MODERATION_OLLAMA_MODEL: ${MODERATION_OLLAMA_MODEL:-}
       KAPO_OLLAMA_KEEP_RESIDENT: ${KAPO_OLLAMA_KEEP_RESIDENT:-0}
     healthcheck:
-      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+      <<: *http-probe
+      test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]
   moderation-supply-worker:
     image: ${COMPOSE_PROJECT_NAME:-kapo-local}-moderation
     profiles: [full]
@@ -87,6 +98,9 @@ services:
       args: {SERVICE: ai-search}
     profiles: [full]
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment: &ai_search_supply
       APP_ENV: local
       DJANGO_SETTINGS_MODULE: kapo.settings
@@ -113,10 +127,8 @@ services:
       AI_SEARCH_IDENTITY_KEY: ${AI_SEARCH_IDENTITY_KEY:?Missing AI Search Identity key}
       AI_SEARCH_NOTIFICATIONS_KEY: ${AI_SEARCH_NOTIFICATIONS_KEY:?Missing AI Search Notifications key}
     healthcheck:
-      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+      <<: *http-probe
+      test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]
   ai-search-worker:
     image: ${COMPOSE_PROJECT_NAME:-kapo-local}-ai-search
     profiles: [full]
@@ -142,10 +154,8 @@ services:
       default:
         aliases: [notifications-web] # Service address used by the Gateway.
     healthcheck:
-      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+      <<: *http-probe
+      test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]
     environment: &search_notifications
       APP_ENV: local
       DJANGO_SETTINGS_MODULE: kapo.settings
@@ -163,6 +173,8 @@ services:
     depends_on:
       ai-search-worker:
         condition: service_started
+      kafka:
+        condition: service_healthy
       mailpit:
         condition: service_started
     environment: *search_notifications

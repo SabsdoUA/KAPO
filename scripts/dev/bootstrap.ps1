@@ -169,7 +169,7 @@ try {
                 if ($LASTEXITCODE -ne 0) { throw 'Supply topic provisioning failed.' }
             }
         }
-        & docker build -f infrastructure/docker/gateway.Dockerfile -t "kapo-gateway:$imageTag" .
+        & docker build -f infrastructure/docker/gateway.Dockerfile --build-arg "BACKEND_IMAGE=kapo-backend:$imageTag" -t "kapo-gateway:$imageTag" .
         if ($LASTEXITCODE -ne 0) { throw 'Gateway build failed.' }
         & docker @appCompose build
         if ($LASTEXITCODE -ne 0) { throw 'Active service build failed.' }
