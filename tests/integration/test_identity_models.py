@@ -256,6 +256,7 @@ def start(purpose, token=""):
     flow = start_flow(purpose, "/account/settings", token)
     params = parse_qs(urlsplit(flow.authorization_url).query)
     assert params["code_challenge_method"] == ["S256"]
+    assert params["prompt"] == ["select_account"]
     assert params["nonce"][0] and params["code_challenge"][0]
     return flow, params["state"][0]
 
