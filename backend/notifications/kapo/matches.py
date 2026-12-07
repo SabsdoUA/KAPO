@@ -151,8 +151,10 @@ def deliver_chat_one() -> bool:
     now = timezone.now()
     with transaction.atomic():
         job = (
-            ChatDelivery.objects.select_for_update(skip_locked=True)
-            .select_related("notification__savedmatchorigin")
+            # Lock only the job row: PostgreSQL refuses FOR UPDATE across the
+            # outer join to the match origin.
+            ChatDelivery.objects.select_for_update(skip_locked=True, of=("self",))
+            .select_related("notification")
             .filter(state=State.QUEUED, available_at__lte=now)
             .order_by("available_at", "pk")
             .first()
