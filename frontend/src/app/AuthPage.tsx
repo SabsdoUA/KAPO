@@ -126,12 +126,23 @@ export function AuthPage({
   );
   const authError = new URLSearchParams(window.location.search).get('error');
   const next = new URLSearchParams(window.location.search).get('next');
+  const checkoutListing =
+    new URLSearchParams(window.location.search).get('listing') ?? '';
   const loginDestination =
     next === 'new-listing'
       ? pendingNewListing()
       : next === 'my-listings'
         ? '/my-listings'
-        : '/';
+        : next === 'checkout' &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+              checkoutListing,
+            )
+          ? '/checkout/' + checkoutListing.toLowerCase()
+          : next === 'messages'
+            ? '/messages'
+            : next === 'purchases'
+              ? '/purchases'
+              : '/';
   const errorMessage =
     authError === 'ownership'
       ? lang === 'sk'

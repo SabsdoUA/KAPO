@@ -156,14 +156,14 @@ try {
             $appCompose += @('--env-file',$supplyEnv)
         }
         if ($Supply) {
-            foreach ($name in @('AI_SEARCH_GATEWAY_KEY','AI_SEARCH_IDENTITY_KEY','NOTIFICATIONS_GATEWAY_KEY','AI_SEARCH_NOTIFICATIONS_KEY')) {
+            foreach ($name in @('AI_SEARCH_GATEWAY_KEY','AI_SEARCH_IDENTITY_KEY','NOTIFICATIONS_GATEWAY_KEY','AI_SEARCH_NOTIFICATIONS_KEY','COMMERCE_GATEWAY_KEY','MESSAGING_GATEWAY_KEY','MARKETPLACE_COMMERCE_KEY','MESSAGING_COMMERCE_KEY','COMMERCE_IDENTITY_KEY')) {
                 if (-not (Select-String -Quiet -LiteralPath $supplyEnv -Pattern "^$name=")) {
                     $searchKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
                     [IO.File]::AppendAllLines($supplyEnv, [string[]]@('',("$name=" + $searchKey)))
                 }
             }
-            $appCompose += @('-f','infrastructure/compose/supply.yml')
-            $active.services += @([pscustomobject]@{name='moderation'}, [pscustomobject]@{name='ai-search'})
+            $appCompose += @('-f','infrastructure/compose/supply.yml','-f','infrastructure/compose/orders.yml')
+            $active.services += @([pscustomobject]@{name='moderation'}, [pscustomobject]@{name='ai-search'}, [pscustomobject]@{name='messaging'}, [pscustomobject]@{name='commerce'})
             foreach ($topic in @('kapo.supply.events', 'kapo.events.dlq')) {
                 & docker @appCompose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $topic --partitions 1 --replication-factor 1
                 if ($LASTEXITCODE -ne 0) { throw 'Supply topic provisioning failed.' }

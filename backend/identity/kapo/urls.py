@@ -24,6 +24,7 @@ urlpatterns = [
     path("api/v1/profiles/<uuid:user_id>", accounts.public_profile),
     path("api/v1/ops/users/<uuid:user_id>/restrictions", accounts.restrict_user),
     path("internal/v1/identity/authorize", accounts.authorize),
+    path("internal/v1/identity/display-names", accounts.display_names),
     path("internal/v1/identity/saved-match-recipient", accounts.saved_match_recipient),
     path("internal/v1/identity/resolve-session", accounts.resolve),
     path("internal/v1/identity/account-mail/next", accounts.next_account_mail),

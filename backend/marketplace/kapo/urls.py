@@ -9,7 +9,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 from kapo_support.service import readiness
 
-from . import supply_catalog
+from . import reservations, supply_catalog
 from .api import listings as seller
 from .api import seller_dashboard
 from .api.vision import listing_photo
@@ -171,6 +171,12 @@ urlpatterns = [
         listing_photo,
     ),
     path("internal/v1/marketplace/search-inventory", search_inventory),
+    path("internal/v1/commerce/listings/<uuid:listing_id>", reservations.purchase_snapshot),
+    path("internal/v1/commerce/listings/<uuid:listing_id>/reservations", reservations.reserve),
+    path(
+        "internal/v1/commerce/listings/<uuid:listing_id>/reservations/<uuid:hold_id>/release",
+        reservations.release,
+    ),
     path("internal/v1/moderation/decisions/apply", seller.apply_moderation_decision),
     path("internal/v1/listing-revisions/<uuid:revision_id>/review", seller.review_snapshot),
     path("api/v1/listing-drafts", seller.draft_collection),

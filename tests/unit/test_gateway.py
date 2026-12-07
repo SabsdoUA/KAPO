@@ -40,3 +40,21 @@ def test_traversal_and_mutation_are_denied(monkeypatch, tmp_path):
 
 def test_head_has_no_body(monkeypatch, tmp_path):
     assert request("/", monkeypatch, tmp_path, "HEAD")[1]["body"] == b""
+
+
+def test_order_routes_are_allowlisted_and_authenticated(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "backend/gateway"))
+    routes = importlib.import_module("kapo.routes.commerce")
+    order = "/api/v1/orders/" + "0" * 8 + "-0000-4000-8000-" + "0" * 12
+    for path, audience in (
+        ("/api/v1/checkout/" + order[-36:], "commerce"),
+        (order + "/decision", "commerce"),
+        (order + "/shipment/label", "commerce"),
+        ("/api/v1/delivery-points", "commerce"),
+        ("/api/v1/conversations/" + order[-36:] + "/read", "messaging"),
+    ):
+        policy = routes.route_for(path, commerce_enabled=True, messaging_enabled=True)
+        assert policy is not None and policy.audience == audience and policy.authenticated
+    for path in (order + "/shipment/../decision", "/api/v1/orders/1", "/internal/v1/orders"):
+        assert routes.route_for(path, commerce_enabled=True, messaging_enabled=True) is None
+    assert routes.route_for(order, commerce_enabled=False, messaging_enabled=True) is None

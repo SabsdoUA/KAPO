@@ -65,6 +65,26 @@ const MySearchesPage = lazy(() =>
     default: MySearchesPage,
   })),
 );
+const CheckoutPage = lazy(() =>
+  import('../features/orders/CheckoutPage').then(({ CheckoutPage }) => ({
+    default: CheckoutPage,
+  })),
+);
+const MessagesPage = lazy(() =>
+  import('../features/orders/MessagesPage').then(({ MessagesPage }) => ({
+    default: MessagesPage,
+  })),
+);
+const OrderPage = lazy(() =>
+  import('../features/orders/OrdersPages').then(({ OrderPage }) => ({
+    default: OrderPage,
+  })),
+);
+const PurchasesPage = lazy(() =>
+  import('../features/orders/OrdersPages').then(({ PurchasesPage }) => ({
+    default: PurchasesPage,
+  })),
+);
 const ReviewQueue = lazy(() =>
   import('../features/moderation/ReviewQueue').then(({ ReviewQueue }) => ({
     default: ReviewQueue,
@@ -127,7 +147,9 @@ export function Alpha() {
     restoredId === null || (!!owner && searchResult?.session_id === restoredId);
   const waitingForSession =
     !sessionReady &&
-    (/^\/my-listings\/[^/]+\/edit$/.test(loc.pathname) ||
+    (/^\/(my-listings\/[^/]+\/edit|checkout\/[^/]+|orders\/[^/]+|messages(\/[^/]+)?)$/.test(
+      loc.pathname,
+    ) ||
       [
         '/profile',
         '/account/settings',
@@ -137,6 +159,7 @@ export function Alpha() {
         '/favorites',
         '/saved-searches',
         '/saved-searches/alerts',
+        '/purchases',
       ].includes(loc.pathname));
   const [notice, setNotice] = useState('');
   const favorites = useFavorites(
@@ -422,6 +445,54 @@ export function Alpha() {
             }
           />
           <Route path="/listings/:id" element={<Detail {...props} />} />
+          <Route
+            path="/checkout/:id"
+            element={
+              <DeferredRoute t={t}>
+                <CheckoutPage
+                  key={sessionKey}
+                  lang={lang}
+                  signedIn={!!account}
+                  email={account?.email}
+                />
+              </DeferredRoute>
+            }
+          />
+          <Route
+            path="/orders/:id"
+            element={
+              <DeferredRoute t={t}>
+                <OrderPage key={sessionKey} lang={lang} signedIn={!!account} />
+              </DeferredRoute>
+            }
+          />
+          <Route
+            path="/purchases"
+            element={
+              <DeferredRoute t={t}>
+                <PurchasesPage
+                  key={sessionKey}
+                  lang={lang}
+                  signedIn={!!account}
+                />
+              </DeferredRoute>
+            }
+          />
+          {['/messages', '/messages/:id'].map((path) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <DeferredRoute t={t}>
+                  <MessagesPage
+                    key={sessionKey}
+                    lang={lang}
+                    signedIn={!!account}
+                  />
+                </DeferredRoute>
+              }
+            />
+          ))}
           <Route
             path="*"
             element={

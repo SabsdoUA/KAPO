@@ -45,9 +45,9 @@ const navGroups = [
     'Workspace',
     [
       ['Prehľad účtu', 'Account overview', '61845'],
-      ['Správy', 'Messages', '6549d'],
+      ['Správy', 'Messages', '6549d', '/messages'],
       ['Moje inzeráty', 'My listings', '4ad5f', '/my-listings'],
-      ['Moje nákupy', 'My purchases', 'e2e76'],
+      ['Moje nákupy', 'My purchases', 'e2e76', '/purchases'],
     ],
   ],
   [

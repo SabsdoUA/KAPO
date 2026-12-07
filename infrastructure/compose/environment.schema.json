@@ -236,6 +236,40 @@
     "GOOGLE_REDIRECT_URI": {
       "type": "string"
     },
+    "COMMERCE_RATE_CARD": {
+      "type": "string"
+    },
+    "PACKETA_API_KEY": {
+      "type": "string"
+    },
+    "PACKETA_API_PASSWORD": {
+      "type": "string"
+    },
+    "PACKETA_ESHOP": {
+      "type": "string"
+    },
+    "PACKETA_SK_HOME_CARRIER_ID": {
+      "type": "string",
+      "pattern": "^([0-9]+)?$"
+    },
+    "GLS_API_URL": {
+      "type": "string",
+      "pattern": "^(https://api(\\.test)?\\.mygls\\.(sk|cz|hu|ro|si|hr|rs))?$"
+    },
+    "GLS_USERNAME": {
+      "type": "string"
+    },
+    "GLS_PASSWORD": {
+      "type": "string"
+    },
+    "GLS_CLIENT_NUMBER": {
+      "type": "string",
+      "pattern": "^([0-9]+)?$"
+    },
+    "GLS_POINT_SOURCE": {
+      "type": "string",
+      "enum": ["", "public", "test"]
+    },
     "GUEST_AI_SUCCESS_LIMIT": {
       "type": "string",
       "pattern": "^[1-9][0-9]*$"

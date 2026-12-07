@@ -130,4 +130,6 @@ if identity_enabled or os.environ.get("AI_SEARCH_GATEWAY_KEY"):
         search_port=int(os.environ.get("GATEWAY_AI_SEARCH_PORT", "8000")),
         identity_enabled=identity_enabled,
         notifications_key=os.environ.get("NOTIFICATIONS_GATEWAY_KEY"),
+        commerce_key=os.environ.get("COMMERCE_GATEWAY_KEY"),
+        messaging_key=os.environ.get("MESSAGING_GATEWAY_KEY"),
     )

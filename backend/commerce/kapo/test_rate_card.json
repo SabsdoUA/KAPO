@@ -1,0 +1,15 @@
+{
+  "version": "test-2026-12",
+  "label": "Test price list for the simulated carrier profile; not a carrier tariff",
+  "test": true,
+  "max_weight_g": 5000,
+  "max_dims_cm": [60, 40, 35],
+  "services": {
+    "packeta.pickup_point": 290,
+    "packeta.locker": 290,
+    "packeta.address": 450,
+    "gls.pickup_point": 320,
+    "gls.locker": 320,
+    "gls.address": 490
+  }
+}

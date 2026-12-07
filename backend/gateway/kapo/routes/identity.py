@@ -95,8 +95,18 @@ def mount_identity(
     search_port=8000,
     identity_enabled=True,
     notifications_key=None,
+    commerce_key=None,
+    messaging_key=None,
 ):
-    from . import listings, search
+    from . import commerce, listings, search
+
+    def order_route(path):
+        if identity_enabled:
+            return commerce.route_for(
+                path,
+                commerce_enabled=bool(commerce_key),
+                messaging_enabled=bool(messaging_key),
+            )
 
     def marketplace_route(path):
         if identity_enabled:
@@ -108,6 +118,7 @@ def mount_identity(
         return (
             (route_for(path) if identity_enabled else None)
             or marketplace_route(path)
+            or order_route(path)
             or (search.route_for(path) if search_key else None)
         )
 
@@ -143,7 +154,7 @@ def mount_identity(
         if search_key and search.route_for(path):
             await search.dispatch(scope, receive, send, exchange, search_host, search_port)
             return
-        supply = marketplace_route(path)
+        supply = marketplace_route(path) or order_route(path)
         if supply is not None:
             await listings.dispatch(scope, receive, send, supply)
             return
@@ -242,6 +253,8 @@ def mount_identity(
             **({"moderation": moderation_key} if moderation_key is not None else {}),
             **({"ai-search": search_key} if search_key else {}),
             **({"notifications": notifications_key} if notifications_key else {}),
+            **({"commerce": commerce_key} if commerce_key else {}),
+            **({"messaging": messaging_key} if messaging_key else {}),
         },
         csrf_key=csrf_key,
     )

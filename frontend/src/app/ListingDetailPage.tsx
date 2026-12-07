@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { ListingDetail } from './api/generated';
 import { useListing } from './api/catalog';
+import { authPaths } from './authPaths';
 import { recordListingView } from './api/seller';
 import { listingCondition } from './listingCondition';
 import { price, Failure, ListingPhoto, type PageProps } from './listingUi';
@@ -206,13 +207,25 @@ function ListingDetails({
                 {slovak ? 'Spravovať inzerát' : 'Manage listing'}
               </Link>
             ) : (
-              item.purchase_eligible && (
+              item.purchase_eligible &&
+              (item.shipping_available ? (
+                <Link
+                  className="button button-primary detail-contact"
+                  to={
+                    props.accountId
+                      ? `/checkout/${item.id}`
+                      : `${authPaths.login}?next=checkout&listing=${item.id}`
+                  }
+                >
+                  {slovak ? 'Kúpiť' : 'Buy'}
+                </Link>
+              ) : (
                 <p className="detail-contact detail-contact-unavailable">
                   {slovak
-                    ? 'Správy predajcom zatiaľ v Alpha nie sú dostupné.'
-                    : 'Seller messaging is unavailable in Alpha.'}
+                    ? 'Predajca ponúka iba osobný odber. Dohodnutie odberu pripravujeme.'
+                    : 'The seller offers in-person pickup only. Arranging pickup is coming later.'}
                 </p>
-              )
+              ))
             )}
             <div className="detail-actions">
               <button
