@@ -7,7 +7,7 @@ from ..middleware import RoutePolicy
 ID = r"[0-9a-fA-F-]{36}"
 COMMERCE = re.compile(
     rf"/api/v1/(?:checkout/{ID}(?:/quote)?|delivery-points"
-    rf"|orders(?:/{ID}(?:/decision|/shipment(?:/handover|/refresh|/label)?)?)?)"
+    rf"|orders(?:/{ID}(?:/decision|/cancel|/shipment(?:/handover|/refresh|/label)?)?)?)"
 )
 MESSAGING = re.compile(rf"/api/v1/conversations(?:/{ID}/(?:messages|read))?")
 

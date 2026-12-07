@@ -11,6 +11,7 @@ urlpatterns = [
     path("api/v1/orders", api.order_collection),
     path("api/v1/orders/<uuid:order_id>", api.order_detail),
     path("api/v1/orders/<uuid:order_id>/decision", api.order_decision),
+    path("api/v1/orders/<uuid:order_id>/cancel", api.order_cancel),
     path("api/v1/orders/<uuid:order_id>/shipment", api.shipment_retry),
     path("api/v1/orders/<uuid:order_id>/shipment/handover", api.shipment_handover),
     path("api/v1/orders/<uuid:order_id>/shipment/refresh", api.shipment_refresh),

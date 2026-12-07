@@ -179,6 +179,31 @@ class Gls:
             raise CarrierUnavailable("GLS GetPrintedLabels: no label")
         return label
 
+    def cancel(self, parcel_id: str) -> None:
+        # GLS deletes parcel data until the courier collects the parcel.
+        body = _call("DeleteLabels", {"ParcelIdList": [int(parcel_id)]})
+        errors = _errors(body, "DeleteLabelsErrorList")
+        if errors:
+            text = "; ".join(
+                f"{e.get('ErrorCode')}: {e.get('ErrorDescription', '')}" for e in errors
+            )
+            raise CarrierRejected(f"GLS DeleteLabels: {text}"[:300])
+
+    def check_access(self) -> str:
+        """Prove the account with a read-only parcel list query; nothing is created."""
+        now = timezone.now()
+        body = _call(
+            "GetParcelList",
+            {"PrintDateFrom": _date(now - timedelta(days=1)), "PrintDateTo": _date(now)},
+        )
+        errors = _errors(body, "GetParcelListErrors")
+        if errors:
+            text = "; ".join(
+                f"{e.get('ErrorCode')}: {e.get('ErrorDescription', '')}" for e in errors
+            )
+            raise CarrierRejected(f"GLS GetParcelList: {text}"[:300])
+        return "Account accepted"
+
     def track(self, parcel_id: str, tracking_number: str) -> Tracking:
         body = _call(
             "GetParcelStatuses",

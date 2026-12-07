@@ -114,6 +114,13 @@ class SimulatedCarrier:
             raise CarrierRejected("Unknown simulated parcel")
         return test_label(self.name, row.reference, parcel_id, "")
 
+    def cancel(self, parcel_id: str) -> None:
+        if not SimulatedParcel.objects.filter(carrier=self.name, parcel_id=parcel_id).exists():
+            raise CarrierRejected("Unknown simulated parcel")
+
+    def check_access(self) -> str:
+        return "Simulated carrier (test profile)"
+
     def track(self, parcel_id: str, tracking_number: str) -> Tracking:
         # The test carrier confirms receipt only after the seller reports the handover.
         return Tracking(code="sim", text="Simulated status", handed_over=False)

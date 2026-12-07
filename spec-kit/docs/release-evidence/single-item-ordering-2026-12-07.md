@@ -89,3 +89,22 @@ Deployed with `bootstrap.ps1 -Profile full -Providers fake -Supply`; `commerce`,
   the nullable side of an outer join`) on PostgreSQL; it now locks the listing row only.
   SQLite tests did not catch this.
 - GLS point search failed on HTTP 403 from the map host until a user agent was set.
+
+## Readiness for real carriers (second pass, 7 December 2026)
+
+- Bundled KAPO price list `kapo-sk-2026-12`; a service appears once its carrier's
+  credentials are set. `scripts/dev/configure-carriers.ps1` stores them in `.env` and runs
+  `check_carriers`.
+- `check_carriers` against the real APIs with deliberately wrong credentials: Packeta
+  `IncorrectApiPasswordFault`, GLS test host `-1: Unauthorized`; both reported as FAILED,
+  nothing created. GLS public map: 632 ParcelShops, 1,184 ParcelLockers.
+- Alpha after redeploy: `check_carriers` reports missing credentials and no offers;
+  checkout shows `NO_DELIVERY_SERVICE`; order, conversation and cancel routes answer
+  through the gateway (401 signed out, 200 signed in).
+- Test stack, browser, two accounts: buyer chose the real GLS ParcelShop "Babymia,
+  Ďurková 18, Nitra" (public feed), order `KP-31B2B012` €42.20; seller accepted with a
+  GLS sender address (TEST parcel 8120242029), then cancelled before handover. Attempts
+  `create:registered`, `cancel:cancelled`; the buyer, after signing in again, sees the
+  acceptance and a separate cancellation message; the item is offered again.
+- Integration test for cancellation: role checks, replay, refused after handover,
+  Marketplace release retried by the worker.

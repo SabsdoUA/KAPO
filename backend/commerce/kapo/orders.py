@@ -351,15 +351,16 @@ def _mark_unavailable(order_id: UUID, reason: str) -> Order:
     return order
 
 
-def _release_hold(order: Order) -> None:
+def _release_hold(order: Order) -> bool:
     try:
-        clients.marketplace(
+        status, _ = clients.marketplace(
             "POST",
             f"/internal/v1/commerce/listings/{order.listing_id}/reservations/{order.pk}/release",
             {},
         )
     except clients.Unavailable:
-        pass  # The hold stays until a retry; it never makes the item sell twice.
+        return False  # The hold stays until a retry; it never makes the item sell twice.
+    return status in {200, 404}
 
 
 def decide(actor: UUID, order_id: UUID, body: dict) -> Order:
@@ -542,7 +543,10 @@ def register_shipment(order_id: UUID) -> Shipment | None:
     now = timezone.now()
     with transaction.atomic():
         shipment = Shipment.objects.select_for_update().filter(pk=order_id).first()
-        if shipment is None or shipment.registration == Registration.REGISTERED:
+        if shipment is None or shipment.registration in {
+            Registration.REGISTERED,
+            Registration.CANCELLED,
+        }:
             return shipment
         if (
             shipment.registration == Registration.SUBMITTING
@@ -621,6 +625,99 @@ def label(actor: UUID, order_id: UUID) -> bytes:
     return pdf
 
 
+CANCELLABLE_HANDOVER = {Handover.NOT_READY, Handover.AWAITING}
+
+
+def cancel_order(actor: UUID, order_id: UUID) -> Order:
+    """Withdraw an accepted order before handover: the parcel is cancelled at the carrier,
+    the item returns to sale and the buyer is told. Repeating it returns the same result."""
+    order = _seller_order(order_id, actor)
+    if order.status == OrderStatus.CANCELLED:
+        return order
+    if order.status != OrderStatus.ACCEPTED:
+        raise ApiProblem(409, "NOT_CANCELLABLE", "Only an accepted order can be cancelled.")
+    shipment = Shipment.objects.filter(pk=order.pk).first()
+    now = timezone.now()
+    if shipment is not None:
+        if shipment.handover not in CANCELLABLE_HANDOVER:
+            raise ApiProblem(
+                409, "ALREADY_HANDED_OVER", "The parcel was already handed to the carrier."
+            )
+        if (
+            shipment.registration == Registration.SUBMITTING
+            and shipment.lease_until
+            and shipment.lease_until > now
+        ):
+            raise ApiProblem(
+                409, "CARRIER_BUSY", "The carrier is still answering. Try again.", retryable=True
+            )
+        carrier = adapter(shipment.carrier, simulated=shipment.simulated)
+        parcel_id = shipment.carrier_shipment_id
+        if not parcel_id and shipment.registration in {
+            Registration.UNKNOWN,
+            Registration.SUBMITTING,
+        }:
+            # A lost answer may still have created a parcel; find it so it can be withdrawn.
+            try:
+                found = carrier.lookup(_parcel_request(shipment))
+            except (CarrierUnavailable, CarrierRejected):
+                raise ApiProblem(
+                    503, "CARRIER_UNAVAILABLE", "The carrier did not answer.", retryable=True
+                ) from None
+            parcel_id = found.carrier_shipment_id if found else ""
+        if parcel_id:
+            try:
+                carrier.cancel(parcel_id)
+            except CarrierRejected as error:
+                _attempt(shipment, "cancel", "failed", str(error))
+                raise ApiProblem(
+                    409,
+                    "CARRIER_REFUSED_CANCEL",
+                    "The carrier no longer allows cancelling this parcel.",
+                ) from None
+            except CarrierUnavailable as error:
+                _attempt(shipment, "cancel", "unknown", str(error))
+                raise ApiProblem(
+                    503, "CARRIER_UNAVAILABLE", "The carrier did not answer.", retryable=True
+                ) from None
+            _attempt(shipment, "cancel", "cancelled", parcel_id)
+    with transaction.atomic():
+        locked = Order.objects.select_for_update().get(pk=order.pk)
+        if locked.status == OrderStatus.ACCEPTED:
+            locked.status = OrderStatus.CANCELLED
+            locked.status_reason = "seller_cancelled"
+            locked.hold_release_pending = True
+            locked.version += 1
+            locked.save(
+                update_fields=["status", "status_reason", "hold_release_pending", "version"]
+            )
+            Shipment.objects.filter(pk=locked.pk).update(
+                registration=Registration.CANCELLED,
+                lease_until=None,
+                label_pdf=None,
+                updated_at=timezone.now(),
+            )
+            # The acceptance message stays in the history; the cancellation is a new one.
+            _notice(locked, "request", "order_request", "seller", locked.version)
+            _notice(locked, "sent", "order_sent", "buyer", locked.version)
+            _notice(locked, "cancelled", "order_outcome", "buyer", locked.version)
+    release_cancelled_holds(locked)
+    deliver_notices(locked)
+    return Order.objects.get(pk=locked.pk)
+
+
+def release_cancelled_holds(order: Order | None = None, *, limit: int = 20) -> int:
+    rows = Order.objects.filter(status=OrderStatus.CANCELLED, hold_release_pending=True)
+    if order is not None:
+        rows = rows.filter(pk=order.pk)
+    released = 0
+    for row in rows[:limit]:
+        if _release_hold(row):
+            Order.objects.filter(pk=row.pk).update(hold_release_pending=False)
+            released += 1
+    return released
+
+
 def report_handover(actor: UUID, order_id: UUID) -> Order:
     order = _seller_order(order_id, actor)
     with transaction.atomic():
@@ -648,19 +745,26 @@ def refresh_tracking(actor: UUID, order_id: UUID) -> Order:
                 carrier_confirmed_at=timezone.now(),
             )
         return order
+    if not track_shipment(shipment):
+        raise ApiProblem(503, "TRACKING_UNAVAILABLE", "The carrier did not answer.", retryable=True)
+    return order
+
+
+def track_shipment(shipment: Shipment) -> bool:
+    """Read the carrier status once; the worker calls this for parcels not yet confirmed."""
+    now = timezone.now()
+    Shipment.objects.filter(pk=shipment.pk).update(last_tracked_at=now)
     try:
         status = adapter(shipment.carrier, simulated=False).track(
             shipment.carrier_shipment_id, shipment.tracking_number
         )
     except (CarrierUnavailable, CarrierRejected):
-        raise ApiProblem(
-            503, "TRACKING_UNAVAILABLE", "The carrier did not answer.", retryable=True
-        ) from None
+        return False
     update = {"carrier_status": status.text[:200], "carrier_status_code": status.code[:20]}
     if status.handed_over and shipment.handover != Handover.CARRIER_CONFIRMED:
-        update |= {"handover": Handover.CARRIER_CONFIRMED, "carrier_confirmed_at": timezone.now()}
-    Shipment.objects.filter(pk=order.pk).update(**update)
-    return order
+        update |= {"handover": Handover.CARRIER_CONFIRMED, "carrier_confirmed_at": now}
+    Shipment.objects.filter(pk=shipment.pk).update(**update)
+    return True
 
 
 # ---------------------------------------------------------------- views

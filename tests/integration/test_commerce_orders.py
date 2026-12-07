@@ -296,3 +296,51 @@ assert orders.label(seller, order.pk).startswith(b"%PDF")
 problem(404, lambda: orders.label(outsider, order.pk))
 """
     )
+
+
+def test_seller_cancels_before_handover_and_the_item_returns_to_sale():
+    run_probe(
+        """
+item = listing()
+(order, _), _ = request(item)
+orders.decide(seller, order.pk, ACCEPT)
+assert Shipment.objects.get(pk=order.pk).registration == "registered"
+problem(403, lambda: orders.cancel_order(buyer, order.pk))
+problem(404, lambda: orders.cancel_order(outsider, order.pk))
+cancelled = orders.cancel_order(seller, order.pk)
+assert cancelled.status == "cancelled" and cancelled.status_reason == "seller_cancelled"
+assert orders.cancel_order(seller, order.pk).status == "cancelled"  # replay
+shipment = Shipment.objects.get(pk=order.pk)
+assert shipment.registration == "cancelled" and not shipment.label_pdf
+assert [row.action + ":" + row.outcome for row in shipment.history.order_by("number")] == [
+    "create:registered", "cancel:cancelled",
+]
+assert LISTINGS[str(item)]["hold_id"] is None and not cancelled.hold_release_pending
+assert MESSAGES[f"order:{order.pk}:cancelled"]["card"]["status"] == "cancelled"
+assert MESSAGES[f"order:{order.pk}:outcome"]["card"]["status"] == "accepted"
+problem(409, lambda: orders.label(seller, order.pk))
+problem(409, lambda: orders.retry_shipment(seller, order.pk))
+assert orders.register_shipment(order.pk).registration == "cancelled"
+assert orders.checkout_options(other_buyer, item)["purchase_possible"]
+
+# After the seller reports the handover the order can no longer be cancelled.
+shipped = listing()
+(kept, _), _ = request(shipped)
+orders.decide(seller, kept.pk, ACCEPT)
+orders.report_handover(seller, kept.pk)
+refused = problem(409, lambda: orders.cancel_order(seller, kept.pk))
+assert refused.body["code"] == "ALREADY_HANDED_OVER"
+
+# A hold Marketplace could not release yet is released by a later pass.
+later = listing()
+(pending, _), _ = request(later)
+orders.decide(seller, pending.pk, ACCEPT)
+real_marketplace = clients.marketplace
+def down(*args, **kwargs):
+    raise clients.Unavailable()
+clients.marketplace = down
+assert orders.cancel_order(seller, pending.pk).hold_release_pending
+clients.marketplace = real_marketplace
+assert orders.release_cancelled_holds() == 1 and LISTINGS[str(later)]["hold_id"] is None
+"""
+    )

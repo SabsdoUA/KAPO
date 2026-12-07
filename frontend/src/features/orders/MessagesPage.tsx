@@ -179,6 +179,10 @@ function outcomeText(lang: Locale, message: ConversationMessage) {
     return sk
       ? `Predajca prijal tvoju žiadosť ${card.number}. Pripravuje zásielku cez ${serviceLabel(lang, card.carrier, card.service)}.`
       : `The seller accepted your request ${card.number} and is preparing the shipment via ${serviceLabel(lang, card.carrier, card.service)}.`;
+  if (status === 'cancelled')
+    return sk
+      ? `Predajca zrušil objednávku ${card.number}. Zásielka nebude odoslaná a nič sa neúčtuje.`
+      : `The seller cancelled order ${card.number}. Nothing will be shipped or charged.`;
   if (status === 'declined')
     return sk
       ? `Predajca odmietol tvoju žiadosť ${card.number}. Nič sa neúčtuje.`

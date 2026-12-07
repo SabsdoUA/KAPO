@@ -16,6 +16,7 @@ class OrderStatus(models.TextChoices):
     ACCEPTED = "accepted", "Accepted by seller"
     DECLINED = "declined", "Declined by seller"
     UNAVAILABLE = "unavailable", "Item no longer available"
+    CANCELLED = "cancelled", "Cancelled by seller after acceptance"
 
 
 class Carrier(models.TextChoices):
@@ -64,6 +65,8 @@ class Order(models.Model):
     )
     decided_at = models.DateTimeField(null=True, blank=True)
     status_reason = models.CharField(max_length=40, blank=True)
+    # A cancelled order whose Marketplace hold still has to be returned to inventory.
+    hold_release_pending = models.BooleanField(default=False)
     version = models.PositiveBigIntegerField(default=1)
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -122,6 +125,7 @@ class Registration(models.TextChoices):
     REGISTERED = "registered", "Registered with the carrier"
     FAILED = "failed", "Rejected by the carrier"
     UNKNOWN = "unknown", "Carrier outcome unknown"
+    CANCELLED = "cancelled", "Withdrawn from the carrier"
 
 
 class Handover(models.TextChoices):
@@ -159,6 +163,7 @@ class Shipment(models.Model):
     carrier_status = models.CharField(max_length=200, blank=True)
     carrier_status_code = models.CharField(max_length=20, blank=True)
     carrier_confirmed_at = models.DateTimeField(null=True, blank=True)
+    last_tracked_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

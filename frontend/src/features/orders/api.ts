@@ -77,9 +77,14 @@ export type DeliveryPoint = {
 };
 
 export type OrderStatus =
-  'awaiting_seller' | 'accepted' | 'declined' | 'unavailable';
+  'awaiting_seller' | 'accepted' | 'declined' | 'unavailable' | 'cancelled';
 export type Registration =
-  'not_started' | 'submitting' | 'registered' | 'failed' | 'unknown';
+  | 'not_started'
+  | 'submitting'
+  | 'registered'
+  | 'failed'
+  | 'unknown'
+  | 'cancelled';
 export type Handover =
   'not_ready' | 'awaiting_handover' | 'seller_reported' | 'carrier_confirmed';
 
@@ -287,6 +292,12 @@ export const decideOrder = (orderId: string, body: unknown) =>
   orderRequest<Order>(`/api/v1/orders/${id(orderId)}/decision`, {
     method: 'POST',
     body,
+  });
+
+export const cancelOrder = (orderId: string) =>
+  orderRequest<Order>(`/api/v1/orders/${id(orderId)}/cancel`, {
+    method: 'POST',
+    body: {},
   });
 
 export const shipmentAction = (

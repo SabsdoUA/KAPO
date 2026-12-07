@@ -49,6 +49,7 @@ def test_order_routes_are_allowlisted_and_authenticated(monkeypatch):
     for path, audience in (
         ("/api/v1/checkout/" + order[-36:], "commerce"),
         (order + "/decision", "commerce"),
+        (order + "/cancel", "commerce"),
         (order + "/shipment/label", "commerce"),
         ("/api/v1/delivery-points", "commerce"),
         ("/api/v1/conversations/" + order[-36:] + "/read", "messaging"),

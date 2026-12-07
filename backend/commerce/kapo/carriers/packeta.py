@@ -86,7 +86,11 @@ class Packeta:
             ("currency", "EUR"),
             ("value", f"{parcel.value_cents / 100:.2f}"),
             ("weight", f"{parcel.weight_g / 1000:.3f}"),
-            ("eshop", settings.PACKETA_ESHOP),
+        ]
+        if settings.PACKETA_ESHOP:
+            # The sender label is required only when the account has several senders.
+            attributes.append(("eshop", settings.PACKETA_ESHOP))
+        attributes += [
             (
                 "size",
                 [
@@ -123,6 +127,20 @@ class Packeta:
             return base64.b64decode(result.text or "", validate=True)
         except ValueError:
             raise CarrierUnavailable("Packeta packetLabelPdf: invalid PDF") from None
+
+    def cancel(self, packet_id: str) -> None:
+        # Allowed until the packet enters the Packeta network; refused afterwards.
+        _call("cancelPacket", [("packetId", packet_id)])
+
+    def check_access(self) -> str:
+        """Prove the API password without touching a packet: an unknown ID is refused."""
+        try:
+            _call("packetStatus", [("packetId", "1")])
+        except CarrierRejected as error:
+            if "IncorrectApiPassword" in str(error):
+                raise
+            return "API password accepted"
+        return "API password accepted"
 
     def track(self, packet_id: str, tracking_number: str) -> Tracking:
         result = _call("packetStatus", [("packetId", packet_id)])

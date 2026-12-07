@@ -90,6 +90,7 @@ const statuses: Record<OrderStatus, Pair> = {
     'Predmet už nie je dostupný',
     'The item is no longer available',
   ],
+  cancelled: ['Predajca objednávku zrušil', 'Cancelled by the seller'],
 };
 
 export const statusLabel = (lang: Locale, status: OrderStatus) =>
@@ -113,6 +114,7 @@ const registrations: Record<Registration, Pair> = {
     'Dopravca neodpovedal. Výsledok overíme pred ďalším pokusom.',
     'The carrier did not answer. We check the result before trying again.',
   ],
+  cancelled: ['Zásielka bola zrušená', 'The shipment was cancelled'],
 };
 
 export const registrationLabel = (lang: Locale, value: Registration) =>
@@ -149,6 +151,10 @@ export function reasonLabel(lang: Locale, reason: string) {
     item_unavailable: [
       'Predmet už nie je na predaj.',
       'The item is no longer for sale.',
+    ],
+    seller_cancelled: [
+      'Predajca nemohol predmet odoslať. Predmet je znova v predaji.',
+      'The seller could not ship the item. It is back on sale.',
     ],
     terms_changed: [
       'Inzerát sa medzitým zmenil.',
@@ -204,6 +210,26 @@ export function errorMessage(lang: Locale, code: string) {
     TRACKING_UNAVAILABLE: [
       'Dopravca neodpovedal. Skús to neskôr.',
       'The carrier did not answer. Try later.',
+    ],
+    NOT_CANCELLABLE: [
+      'Zrušiť sa dá iba prijatá objednávka.',
+      'Only an accepted order can be cancelled.',
+    ],
+    ALREADY_HANDED_OVER: [
+      'Balík už bol odovzdaný dopravcovi, objednávku nemožno zrušiť.',
+      'The parcel was already handed to the carrier, so the order cannot be cancelled.',
+    ],
+    CARRIER_REFUSED_CANCEL: [
+      'Dopravca už nepovoľuje zrušiť túto zásielku.',
+      'The carrier no longer allows cancelling this shipment.',
+    ],
+    CARRIER_UNAVAILABLE: [
+      'Dopravca neodpovedal. Skús to o chvíľu.',
+      'The carrier did not answer. Try again shortly.',
+    ],
+    CARRIER_BUSY: [
+      'Dopravca ešte spracúva zásielku. Skús to o chvíľu.',
+      'The carrier is still processing the shipment. Try again shortly.',
     ],
     INVALID_FIELDS: [
       'Skontroluj označené polia.',

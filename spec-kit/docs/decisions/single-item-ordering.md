@@ -31,6 +31,7 @@ signed private requests and delivers Messaging cards from its own outbox.
 | `POST /api/v1/orders` (Idempotency-Key) | send the request; 409 `TERMS_CHANGED` returns the new quote |
 | `GET /api/v1/orders?role=buyer\|seller`, `GET /api/v1/orders/{id}` | participant views, fields restricted by role and stage |
 | `POST /api/v1/orders/{id}/decision` | seller only: `accept` with parcel size (and GLS sender address) or `decline` |
+| `POST /api/v1/orders/{id}/cancel` | seller only: withdraw an accepted order before handover; the parcel is cancelled at the carrier and the item returns to sale |
 | `POST /api/v1/orders/{id}/shipment` | seller retry after a failed or unknown registration |
 | `POST /api/v1/orders/{id}/shipment/handover`, `/refresh` | seller reports handover; carrier status check |
 | `GET /api/v1/orders/{id}/shipment/label` | seller label PDF, only after the carrier returned it |
@@ -41,9 +42,10 @@ signed private requests and delivers Messaging cards from its own outbox.
 - Fees: KAPO's 3% commission on the item value is charged to the seller
   (`kapo-commission-3pct-v1`, half-up integer cents). The buyer pays item price plus
   delivery; the buyer fee is EUR 0.00 and is shown as such.
-- Prices: a delivery service is offered only when the item ships, the carrier can be
-  called in the profile and KAPO's price list (`COMMERCE_RATE_CARD`) gives it a price.
-  Without a price list nothing is offered.
+- Prices: a delivery service is offered only when the item ships, the carrier's
+  credentials are set and KAPO's price list gives it a price. The bundled
+  `backend/commerce/kapo/rate_card.json` (`kapo-sk-2026-12`, flat prices for one parcel
+  up to 5 kg) applies unless `COMMERCE_RATE_CARD` holds other JSON or a file path.
 - Revalidation: the order is created only if the server recomputes the same terms
   (item price, revision, service, delivery price, fee policy, price-list version).
 - Several buyers may send requests. The unit is held in Marketplace when the seller
@@ -54,8 +56,17 @@ signed private requests and delivers Messaging cards from its own outbox.
   there is no payment step in this slice. When payments arrive, registration moves after
   the payment is captured.
 - Three states are tracked separately: purchase confirmation (order status), shipment
-  registration (`not_started`, `submitting`, `registered`, `failed`, `unknown`) and
-  physical handover (`awaiting_handover`, `seller_reported`, `carrier_confirmed`).
+  registration (`not_started`, `submitting`, `registered`, `failed`, `unknown`,
+  `cancelled`) and physical handover (`awaiting_handover`, `seller_reported`,
+  `carrier_confirmed`). The Commerce worker reads the carrier status of parcels not yet
+  confirmed every 30 minutes.
+- Cancellation: until the seller reports the handover, the seller can cancel an
+  accepted order, for example when the carrier keeps rejecting the shipment or the item
+  cannot be sent. Commerce cancels the parcel at the carrier first (Packeta
+  `cancelPacket`, GLS `DeleteLabels`; after a lost response GLS is searched by client
+  reference), then marks the order `cancelled`, releases the Marketplace hold (retried
+  by the worker if Marketplace is down) and sends the buyer a separate message. A
+  carrier that refuses the cancellation leaves the order unchanged.
 - No network call happens inside a database lock. The decision commits before the
   carrier call. A carrier timeout leaves the shipment `unknown`; the next attempt looks
   the parcel up first (GLS: `GetParcelList` by client reference), so a retry does not
@@ -88,17 +99,24 @@ refuse simulation outside the local and test profiles.
 
 ## Settings for real shipments
 
-Put these in `.env` (all optional; without them the service is not offered):
+Run `pwsh -File scripts/dev/configure-carriers.ps1`: it asks for the values below, stores
+them in `.env` (never committed), restarts Alpha and runs
+`python -m django check_carriers`, which proves the credentials with read-only calls
+(Packeta `packetStatus` of a non-existent packet, GLS `GetParcelList`) and lists the
+offered services and the Packeta Slovak home-delivery carrier ids. Without a carrier's
+credentials its services are not offered.
 
-- `COMMERCE_RATE_CARD`: JSON `{"version", "label", "max_weight_g", "max_dims_cm",
+- `COMMERCE_RATE_CARD` (optional, replaces the bundled price list): JSON or a file path with `{"version", "label", "max_weight_g", "max_dims_cm",
   "services": {"packeta.pickup_point": cents, "packeta.locker": cents,
   "packeta.address": cents, "gls.pickup_point": cents, "gls.locker": cents,
   "gls.address": cents}}`. Prices come from KAPO's carrier contracts.
 - Packeta: `PACKETA_API_KEY` and `PACKETA_API_PASSWORD` (client section of the Packeta
   account), `PACKETA_ESHOP` (sender indication registered in Packeta),
   `PACKETA_SK_HOME_CARRIER_ID` (Slovak home-delivery carrier id from the carrier feed).
-  Every packet created with these settings is real and billable.
+  Packets created with these settings are real; Packeta charges a packet once it enters
+  its network, and an unused one can be cancelled.
 - GLS: `GLS_USERNAME`, `GLS_PASSWORD`, `GLS_CLIENT_NUMBER` from a MyGLS contract, and
   `GLS_API_URL` (`https://api.test.mygls.sk` for GLS's test system,
   `https://api.mygls.sk` for production). `GLS_POINT_SOURCE=public` reads the public
-  GLS Slovakia point map.
+  GLS Slovakia point map. Courier pickup at each seller's own address (the parcel's
+  `PickupAddress`) must be enabled in the GLS contract.

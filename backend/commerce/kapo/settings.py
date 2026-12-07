@@ -20,9 +20,13 @@ COMMERCE_CARRIER_SIMULATION = os.environ.get("COMMERCE_CARRIER_SIMULATION") == "
 if COMMERCE_CARRIER_SIMULATION and os.environ.get("APP_ENV") not in {"local", "test"}:
     raise RuntimeError("Simulated carriers are restricted to local and test profiles")
 
-# KAPO's carrier price list: {"version", "label", "max_weight_g", "max_dims_cm", "services"}.
-# Without a price list no delivery method is offered, because none has a known price.
+# KAPO's carrier price list: {"version", "label", "max_weight_g", "max_dims_cm", "services"},
+# given as JSON or as the path of a JSON file. Empty: the bundled rate_card.json (or the
+# test price list in the simulated profile). A service is offered only with a price.
 _rate_card = os.environ.get("COMMERCE_RATE_CARD", "").strip()
+if _rate_card and not _rate_card.startswith("{"):
+    with open(_rate_card, encoding="utf8") as _file:
+        _rate_card = _file.read()
 COMMERCE_RATE_CARD = json.loads(_rate_card) if _rate_card else None
 
 # Packeta: no sandbox exists; these settings create real packets when supplied.

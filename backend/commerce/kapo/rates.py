@@ -18,6 +18,8 @@ FEE_POLICY_VERSION = "kapo-commission-3pct-v1"
 COMMISSION_BPS = 300
 BUYER_FEE_CENTS = 0
 TEST_RATE_CARD = Path(__file__).with_name("test_rate_card.json")
+# KAPO's own buyer prices; COMMERCE_RATE_CARD (JSON or a file path) replaces them.
+DEFAULT_RATE_CARD = Path(__file__).with_name("rate_card.json")
 
 SERVICES = (
     ("packeta", "pickup_point"),
@@ -84,6 +86,8 @@ def rate_card() -> RateCard | None:
     if raw is None and settings.COMMERCE_CARRIER_SIMULATION:
         raw = json.loads(TEST_RATE_CARD.read_text(encoding="utf8"))
         test = True
+    elif raw is None:
+        raw = json.loads(DEFAULT_RATE_CARD.read_text(encoding="utf8"))
     if not isinstance(raw, dict):
         return None
     dims = sorted((int(value) for value in raw["max_dims_cm"]), reverse=True)

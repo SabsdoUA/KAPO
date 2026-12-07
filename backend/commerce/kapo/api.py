@@ -124,6 +124,12 @@ def order_decision(request, actor, order_id):
 
 
 @_api("POST")
+def order_cancel(request, actor, order_id):
+    orders.cancel_order(actor, order_id)
+    return _fresh(order_id, actor)
+
+
+@_api("POST")
 def shipment_retry(request, actor, order_id):
     orders.retry_shipment(actor, order_id)
     return _fresh(order_id, actor)

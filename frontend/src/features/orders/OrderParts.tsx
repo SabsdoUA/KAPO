@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ListingPhoto, price } from '../../app/listingUi';
 import type { Locale } from '../../locales';
 import {
+  cancelOrder,
   decideOrder,
   labelUrl,
   loadOrder,
@@ -636,7 +637,29 @@ function ShipmentView({
       setBusy('');
     }
   }
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  async function cancel() {
+    setBusy('cancel');
+    setError('');
+    try {
+      onUpdate(await cancelOrder(order.id));
+    } catch (reason) {
+      setError(
+        errorMessage(
+          lang,
+          reason instanceof OrderError ? reason.code : 'NETWORK',
+        ),
+      );
+      setConfirmCancel(false);
+    } finally {
+      setBusy('');
+    }
+  }
   const registered = shipment.registration === 'registered';
+  const cancellable =
+    seller &&
+    shipment.registration !== 'submitting' &&
+    ['not_ready', 'awaiting_handover'].includes(shipment.handover);
   return (
     <section className="shipment" aria-label={t('Zásielka', 'Shipment')}>
       <h3>{t('Zásielka', 'Shipment')}</h3>
@@ -769,7 +792,50 @@ function ShipmentView({
             {t('Overiť stav u dopravcu', 'Check carrier status')}
           </button>
         )}
+        {cancellable && !confirmCancel && (
+          <button
+            type="button"
+            className="button button-quiet"
+            disabled={!!busy}
+            onClick={() => setConfirmCancel(true)}
+          >
+            {t('Zrušiť objednávku', 'Cancel order')}
+          </button>
+        )}
       </div>
+      {cancellable && confirmCancel && (
+        <div
+          className="decision-form"
+          role="group"
+          aria-label={t('Zrušiť objednávku', 'Cancel the order')}
+        >
+          <p>
+            {t(
+              'Zrušiť objednávku? Zásielku stiahneme u dopravcu, kupujúci dostane správu a predmet sa vráti do predaja.',
+              'Cancel this order? The shipment is withdrawn at the carrier, the buyer is told and the item goes back on sale.',
+            )}
+          </p>
+          <div className="checkout-actions">
+            <button
+              type="button"
+              className="button button-danger"
+              disabled={!!busy}
+              aria-busy={busy === 'cancel'}
+              onClick={() => void cancel()}
+            >
+              {t('Zrušiť objednávku', 'Cancel order')}
+            </button>
+            <button
+              type="button"
+              className="button button-quiet"
+              disabled={!!busy}
+              onClick={() => setConfirmCancel(false)}
+            >
+              {t('Späť', 'Back')}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

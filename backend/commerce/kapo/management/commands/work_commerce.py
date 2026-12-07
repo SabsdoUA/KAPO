@@ -8,7 +8,9 @@ from django.db import OperationalError, close_old_connections
 from django.utils import timezone
 
 from kapo import orders
-from kapo.models import Registration, Shipment
+from kapo.models import Handover, Registration, Shipment
+
+TRACK_EVERY = timedelta(minutes=30)
 
 
 def run_once() -> int:
@@ -28,6 +30,21 @@ def run_once() -> int:
         Shipment.objects.filter(pk=order_id).update(updated_at=timezone.now())
         orders.register_shipment(order_id)
         work += 1
+    work += orders.release_cancelled_holds()
+    # Parcels awaiting carrier confirmation are read every half hour, so both sides see
+    # the handover without pressing refresh.
+    due = (
+        Shipment.objects.filter(
+            registration=Registration.REGISTERED,
+            simulated=False,
+            order__status="accepted",
+            handover__in=[Handover.AWAITING, Handover.SELLER_REPORTED],
+        )
+        .exclude(last_tracked_at__gt=timezone.now() - TRACK_EVERY)
+        .order_by("last_tracked_at")[:5]
+    )
+    for shipment in due:
+        orders.track_shipment(shipment)
     return work
 
 
