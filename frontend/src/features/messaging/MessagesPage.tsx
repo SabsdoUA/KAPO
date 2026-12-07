@@ -9,9 +9,12 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { authPaths } from '../../app/authPaths';
 import { useListing } from '../../app/api/catalog';
+import type { SavedSearchPage } from '../../app/api/generated';
+import { request } from '../searches/SaveSearchButton';
 import { price } from '../../app/listingUi';
 import type { Locale } from '../../locales';
 import { reasonLabel, serviceLabel, statusLabel } from '../orders/labels';
@@ -1020,6 +1023,7 @@ function MessageBody({
         {message.card.listing_id && (
           <MatchPreview listingId={message.card.listing_id} lang={lang} t={t} />
         )}
+        <MatchedSearches ids={message.card.saved_search_ids ?? []} t={t} />
         {meta}
       </div>
     );
@@ -1105,6 +1109,27 @@ function FileRow({
     </a>
   ) : (
     <span className="chat-file">{body}</span>
+  );
+}
+
+function MatchedSearches({ ids, t }: { ids: string[]; t: ChatText }) {
+  const searches = useQuery({
+    queryKey: ['saved-searches', 'chat'],
+    queryFn: () => request<SavedSearchPage>('saved-searches?limit=100'),
+    enabled: ids.length > 0,
+    staleTime: 60_000,
+  });
+  if (ids.length === 0) return null;
+  const names = ids.map(
+    (id) =>
+      searches.data?.items.find((item) => item.id === id)?.criteria.query ||
+      t.savedSearch,
+  );
+  return (
+    <p className="chat-match-source">
+      {t.matchedBy}:{' '}
+      <Link to="/saved-searches">{[...new Set(names)].join(', ')}</Link>
+    </p>
   );
 }
 

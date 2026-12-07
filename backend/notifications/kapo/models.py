@@ -49,6 +49,8 @@ class NotificationPreferences(models.Model):
 class SavedMatchOrigin(models.Model):
     notification = models.OneToOneField(Notification, on_delete=models.PROTECT)
     listing_version = models.PositiveBigIntegerField()
+    # Saved searches that matched, so the KAPO chat can say which search found it.
+    source_searches = models.JSONField(default=list)
 
 
 class ChatDelivery(models.Model):

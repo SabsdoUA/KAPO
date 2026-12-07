@@ -312,6 +312,8 @@ def verify_chat_delivery():
     # Matches queued by the email scenario above are not part of this check.
     ChatDelivery.objects.update(state=State.SUPPRESSED)
 
+    first_search, second_search = sorted(str(uuid4()) for _ in range(2))
+
     def match(listing, version=1):
         event_id = uuid4()
         event = {
@@ -326,6 +328,10 @@ def verify_chat_delivery():
                 "listing_id": str(listing),
                 "listing_version": version,
                 "match_id": str(event_id),
+                "source_searches": [
+                    {"id": second_search, "version": 1},
+                    {"id": first_search, "version": 3},
+                ],
             },
         }
         with patch("kapo.matches._eligible", return_value=True):
@@ -345,6 +351,8 @@ def verify_chat_delivery():
     assert len(posted) == 1
     assert posted[0]["dedup_key"] == f"saved_match:{actor}:{listing}"
     assert posted[0]["kind"] == "saved_match" and posted[0]["user_id"] == str(actor)
+    # The card names every saved search that found the listing, once.
+    assert posted[0]["card"]["saved_search_ids"] == [first_search, second_search]
     job = ChatDelivery.objects.get(notification__subject_ref=listing)
     assert job.state == State.DELIVERED
 

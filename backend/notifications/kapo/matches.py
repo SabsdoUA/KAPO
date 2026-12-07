@@ -68,6 +68,8 @@ def saved_matches(publish):
                 raise ValueError
             UUID(data["listing_id"])
             UUID(data["user_id"])
+            for source in data.get("source_searches", []):
+                UUID(source["id"])
         except (TypeError, ValueError, KeyError, AttributeError):
             raise InvalidEvent("Invalid saved search match.") from None
 
@@ -85,7 +87,10 @@ def saved_matches(publish):
         )
         if not created:
             return
-        SavedMatchOrigin.objects.create(notification=notice, listing_version=version)
+        sources = sorted({str(UUID(source["id"])) for source in data.get("source_searches", [])})
+        SavedMatchOrigin.objects.create(
+            notification=notice, listing_version=version, source_searches=sources
+        )
         ChatDelivery.objects.create(notification=notice)
         if NotificationPreferences.objects.filter(
             user_id=user, saved_search_email_enabled=True
@@ -171,6 +176,7 @@ def deliver_chat_one() -> bool:
                         "listing_id": str(notice.subject_ref),
                         "listing_version": version,
                         "notification_id": str(notice.pk),
+                        "saved_search_ids": notice.savedmatchorigin.source_searches,
                     },
                 }
             )

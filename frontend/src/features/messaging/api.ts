@@ -40,6 +40,7 @@ export type ChatMessage = {
   card: OrderCardSnapshot & {
     listing_id?: string;
     listing_version?: number;
+    saved_search_ids?: string[];
   };
   card_revision: number;
   attachments: Attachment[];

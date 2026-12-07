@@ -48,6 +48,8 @@ const sk = {
   unavailable: 'Tento rozhovor nie je dostupný.',
   matchTitle: 'Nový inzerát pre tvoje uložené vyhľadávanie',
   matchGone: 'Inzerát už nie je dostupný.',
+  matchedBy: 'Zhoda s vyhľadávaním',
+  savedSearch: 'Uložené vyhľadávanie',
   mySearches: 'Moje vyhľadávania',
   write: 'Napísať predajcovi',
   unread: (count: number) =>
@@ -108,6 +110,8 @@ const en: typeof sk = {
   unavailable: 'This conversation is unavailable.',
   matchTitle: 'New listing for your saved search',
   matchGone: 'This listing is no longer available.',
+  matchedBy: 'Matched your search',
+  savedSearch: 'Saved search',
   mySearches: 'My searches',
   write: 'Message the seller',
   unread: (count: number) => `${count} unread`,
