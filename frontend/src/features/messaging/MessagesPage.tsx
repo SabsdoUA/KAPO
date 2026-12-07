@@ -595,6 +595,19 @@ function Thread({
       node.scrollTop = node.scrollHeight;
     }
   }, [count]);
+  // Photos, previews and cards settle after the first scroll. While the reader
+  // is at the newest message, keep it in view as the history grows.
+  const height = useRef(0);
+  useEffect(() => {
+    const node = scroller.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (stick.current) node.scrollTop = node.scrollHeight;
+      height.current = node.scrollHeight;
+    });
+    [...node.children].forEach((child) => observer.observe(child));
+    return () => observer.disconnect();
+  }, [count, loaded !== undefined]);
 
   const update = useCallback(
     (clientId: string, change: (row: Outgoing) => Outgoing) =>
@@ -771,8 +784,10 @@ function Thread({
         ref={scroller}
         onScroll={(event) => {
           const node = event.currentTarget;
-          stick.current =
-            node.scrollHeight - node.scrollTop - node.clientHeight < 80;
+          // A scroll caused by content growing is not the reader moving away.
+          if (node.scrollHeight === height.current)
+            stick.current =
+              node.scrollHeight - node.scrollTop - node.clientHeight < 80;
           if (node.scrollTop < 60 && loaded?.hasMore && olderState === 'idle')
             loadOlder();
         }}
