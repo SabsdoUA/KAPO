@@ -165,7 +165,7 @@ async def upload(scope, receive, send, origin):
         data = await _body(receive, length)
         if len(data) != length:
             raise ValueError("Incomplete upload")
-        status, _, _ = await asyncio.to_thread(
+        status, *_ = await asyncio.to_thread(
             _exchange, "object-storage", 8333, "PUT", _target(scope), headers, data, 65536
         )
     except OverflowError:
