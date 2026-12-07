@@ -51,6 +51,28 @@ class SavedMatchOrigin(models.Model):
     listing_version = models.PositiveBigIntegerField()
 
 
+class ChatDelivery(models.Model):
+    """A notice waiting to appear in the account's pinned KAPO chat in Messaging.
+
+    Eligibility is checked again right before delivery, so a paused or deleted search,
+    changed criteria or a listing that is no longer available suppresses the message.
+    """
+
+    notification = models.OneToOneField(Notification, on_delete=models.PROTECT)
+    state = models.CharField(max_length=12, choices=State.choices, default=State.QUEUED)
+    attempts = models.PositiveIntegerField(default=0)
+    available_at = models.DateTimeField(default=timezone.now)
+    last_error = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(state__in=State.values), name="chat_delivery_known_state"
+            ),
+        ]
+        indexes = [models.Index(fields=["state", "available_at"], name="chat_ready_jobs")]
+
+
 class EmailDelivery(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     notification = models.ForeignKey(Notification, on_delete=models.PROTECT)

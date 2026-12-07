@@ -6,7 +6,7 @@ from kapo_support.supply_worker import run_worker
 
 from ...email import process_one
 from ...mailpit import MailpitProvider
-from ...matches import delivery_context, saved_matches
+from ...matches import deliver_chat_one, delivery_context, saved_matches
 from ...models import Kind
 
 
@@ -20,5 +20,8 @@ class Command(BaseCommand):
         run_worker(
             "kapo-local.notifications.matches",
             saved_matches,
-            lambda: process_one(provider, delivery_context, kinds=(Kind.SAVED_MATCH,)),
+            lambda: (
+                deliver_chat_one()
+                | process_one(provider, delivery_context, kinds=(Kind.SAVED_MATCH,))
+            ),
         )

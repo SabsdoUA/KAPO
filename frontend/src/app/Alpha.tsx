@@ -71,7 +71,7 @@ const CheckoutPage = lazy(() =>
   })),
 );
 const MessagesPage = lazy(() =>
-  import('../features/orders/MessagesPage').then(({ MessagesPage }) => ({
+  import('../features/messaging/MessagesPage').then(({ MessagesPage }) => ({
     default: MessagesPage,
   })),
 );

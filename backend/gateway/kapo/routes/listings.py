@@ -28,6 +28,8 @@ REQUEST_HEADERS = {
     b"x-kapo-context",
 }
 PHOTO_LIMIT = 10 * 1024 * 1024
+# Response headers a download needs; JSON responses carry none of them.
+DOWNLOAD_HEADERS = ("Content-Disposition", "Content-Security-Policy", "Cache-Control")
 
 
 def route_for(path, *, supply_enabled):
@@ -69,20 +71,41 @@ def _exchange(host, port, method, target, headers, payload, limit, timeout=10):
         if len(data) > limit:
             raise ValueError("Upstream response exceeds the limit")
         content_type = response.getheader("Content-Type", "application/json")
-        return response.status, content_type, data
+        extra = {
+            name: response.getheader(name)
+            for name in DOWNLOAD_HEADERS
+            if response.getheader(name) is not None
+        }
+        return response.status, content_type, data, extra
     finally:
         connection.close()
 
 
+def _limits(route, path, method):
+    """Request and response byte limits for one route."""
+    from .commerce import ATTACHMENT_FILE, ATTACHMENT_LIMIT, ATTACHMENT_UPLOAD
+
+    if route.audience == "messaging":
+        upload = method == "POST" and ATTACHMENT_UPLOAD.fullmatch(path)
+        download = method == "GET" and ATTACHMENT_FILE.fullmatch(path)
+        return (
+            ATTACHMENT_LIMIT if upload else 65536,
+            ATTACHMENT_LIMIT if download else 1024 * 1024,
+        )
+    photo = path.endswith("/preview") or "/revisions/" in path
+    return 65536, PHOTO_LIMIT if photo else 1024 * 1024
+
+
 async def dispatch(scope, receive, send, route):
+    request_limit, response_limit = _limits(route, scope["path"], scope["method"])
     try:
-        payload = await _body(receive, 65536)
+        payload = await _body(receive, request_limit)
         headers = {
             key.decode("ascii"): value.decode("latin-1")
             for key, value in scope["headers"]
             if key in REQUEST_HEADERS
         }
-        status, content_type, data = await asyncio.to_thread(
+        status, content_type, data, extra = await asyncio.to_thread(
             _exchange,
             route.audience,
             8000,
@@ -90,10 +113,8 @@ async def dispatch(scope, receive, send, route):
             _target(scope),
             headers,
             payload or None,
-            PHOTO_LIMIT
-            if scope["path"].endswith("/preview") or "/revisions/" in scope["path"]
-            else 1024 * 1024,
-            28 if scope["path"].endswith("/assist") else 10,
+            response_limit,
+            28 if scope["path"].endswith("/assist") else 30 if request_limit > 65536 else 10,
         )
     except OverflowError:
         await _reject(send, 413, "PAYLOAD_TOO_LARGE")
@@ -107,8 +128,12 @@ async def dispatch(scope, receive, send, route):
             "status": status,
             "headers": [
                 (b"content-type", content_type.encode("latin-1")),
-                (b"cache-control", b"no-store"),
+                (b"cache-control", extra.pop("Cache-Control", "no-store").encode("latin-1")),
                 (b"x-content-type-options", b"nosniff"),
+                *(
+                    (name.lower().encode("ascii"), value.encode("latin-1"))
+                    for name, value in extra.items()
+                ),
             ],
         }
     )

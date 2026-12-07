@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ChatError, startChat } from '../features/messaging/api';
+import { chatError } from '../features/messaging/text';
 import type { ListingDetail } from './api/generated';
 import { useListing } from './api/catalog';
 import { authPaths } from './authPaths';
@@ -52,6 +54,24 @@ function ListingDetails({
   const activePhoto = photoIndex < photos.length ? photoIndex : 0;
   const currentPhoto = photos[activePhoto];
   const isOwner = item.seller.id === props.accountId;
+  const navigate = useNavigate();
+  const [chatState, setChatState] = useState<'idle' | 'opening' | string>(
+    'idle',
+  );
+  const canMessage =
+    !isOwner && (item.purchase_eligible || item.review_pending);
+  function messageSeller() {
+    if (!props.accountId) {
+      navigate(`${authPaths.login}?next=listing&listing=${item.id}`);
+      return;
+    }
+    setChatState('opening');
+    startChat(item.id).then(
+      (chat) => navigate(`/messages/${chat.id}`),
+      (reason: unknown) =>
+        setChatState(reason instanceof ChatError ? reason.code : 'NETWORK'),
+    );
+  }
   useEffect(() => {
     if (!isOwner) recordListingView(item.id);
   }, [isOwner, item.id]);
@@ -222,10 +242,26 @@ function ListingDetails({
               ) : (
                 <p className="detail-contact detail-contact-unavailable">
                   {slovak
-                    ? 'Predajca ponúka iba osobný odber. Dohodnutie odberu pripravujeme.'
-                    : 'The seller offers in-person pickup only. Arranging pickup is coming later.'}
+                    ? 'Predajca ponúka iba osobný odber. Dohodni sa s ním v správach.'
+                    : 'The seller offers in-person pickup only. Arrange it in messages.'}
                 </p>
               ))
+            )}
+            {canMessage && (
+              <button
+                type="button"
+                className="button detail-message"
+                aria-busy={chatState === 'opening'}
+                disabled={chatState === 'opening'}
+                onClick={messageSeller}
+              >
+                {slovak ? 'Napísať predajcovi' : 'Message the seller'}
+              </button>
+            )}
+            {chatState !== 'idle' && chatState !== 'opening' && (
+              <p role="alert" className="detail-contact-unavailable">
+                {chatError(lang, chatState)}
+              </p>
             )}
             <div className="detail-actions">
               <button

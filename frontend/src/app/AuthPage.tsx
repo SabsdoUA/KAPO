@@ -138,11 +138,16 @@ export function AuthPage({
               checkoutListing,
             )
           ? '/checkout/' + checkoutListing.toLowerCase()
-          : next === 'messages'
-            ? '/messages'
-            : next === 'purchases'
-              ? '/purchases'
-              : '/';
+          : next === 'listing' &&
+              /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                checkoutListing,
+              )
+            ? '/listings/' + checkoutListing.toLowerCase()
+            : next === 'messages'
+              ? '/messages'
+              : next === 'purchases'
+                ? '/purchases'
+                : '/';
   const errorMessage =
     authError === 'ownership'
       ? lang === 'sk'

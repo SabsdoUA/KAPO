@@ -1,4 +1,4 @@
-/* Checkout, orders and the messages inbox. Uses the shared tokens only. */
+/* Checkout and orders. Uses the shared tokens only. */
 .checkout {
   display: flex;
   flex-direction: column;
@@ -442,130 +442,6 @@
   justify-items: end;
 }
 
-/* Messages. */
-.messages {
-  display: grid;
-  grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
-  gap: var(--space-4);
-  width: 100%;
-  min-height: 70vh;
-}
-.messages-list,
-.messages-thread {
-  min-width: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-}
-.messages-list h1 {
-  margin: 0 0 var(--space-3);
-  font-size: var(--text-xl);
-}
-.messages-list ul {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.conversation-row {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  color: inherit;
-  text-decoration: none;
-}
-.conversation-row > span:first-child {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.conversation-row small {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.conversation-row:hover {
-  background: var(--hover);
-}
-.conversation-row[aria-current='page'] {
-  background: var(--selected);
-}
-.unread-badge {
-  display: grid;
-  place-items: center;
-  min-width: 1.4rem;
-  height: 1.4rem;
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-bold);
-}
-.messages-empty {
-  padding: 2rem;
-  text-align: center;
-}
-.thread {
-  display: grid;
-  gap: var(--space-4);
-}
-.thread-header {
-  display: grid;
-  gap: var(--space-1);
-}
-.thread-header h2 {
-  margin: 0;
-  font-size: var(--text-xl);
-}
-.thread-header h2 a {
-  color: inherit;
-}
-.thread-header small {
-  color: var(--muted);
-}
-.thread-messages {
-  display: grid;
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.thread-message {
-  display: grid;
-  gap: var(--space-2);
-}
-.thread-message > p {
-  margin: 0;
-}
-.thread-meta {
-  color: var(--muted);
-  font-size: var(--text-2xs);
-}
-.thread-outcome {
-  padding: var(--space-3);
-  border-left: 3px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-}
-.thread-outcome[data-status='accepted'] {
-  border-left-color: var(--success);
-}
-.thread-outcome[data-status='declined'],
-.thread-outcome[data-status='unavailable'] {
-  border-left-color: var(--danger);
-}
-.messages-back {
-  display: none;
-}
-
 @media (max-width: 760px) {
   .checkout-fields {
     grid-template-columns: minmax(0, 1fr);
@@ -577,15 +453,5 @@
   .order-confirmation > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-  }
-  .messages {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .messages[data-thread-open] .messages-list,
-  .messages:not([data-thread-open]) .messages-thread {
-    display: none;
-  }
-  .messages-back {
-    display: inline;
   }
 }

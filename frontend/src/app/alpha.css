@@ -449,6 +449,10 @@ small {
 .detail-seller-heading strong {
   font-size: 1.1875rem;
 }
+.detail-seller .detail-message {
+  width: 100%;
+  min-height: 2.875rem;
+}
 .detail-seller .detail-contact {
   width: 100%;
   min-height: var(--control-lg);

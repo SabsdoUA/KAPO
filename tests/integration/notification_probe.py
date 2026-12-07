@@ -169,6 +169,7 @@ def main():
     assert handoff.state == State.SUPPRESSED
     assert len(provider.messages) == submissions
     verify_saved_match_delivery(provider)
+    verify_chat_delivery()
     print("notification delivery passed")
 
 
@@ -291,6 +292,94 @@ def verify_saved_match_delivery(provider):
     job.refresh_from_db()
     assert job.state == State.SUPPRESSED
     assert len(provider.messages) == submissions + 1
+
+
+@override_settings(
+    AI_SEARCH_NOTIFICATIONS_KEY="fixture-notifications-to-search-key",
+    IDENTITY_NOTIFICATIONS_KEY="fixture-notifications-to-identity-key",
+    MESSAGING_NOTIFICATIONS_KEY="fixture-notifications-to-messaging-key",
+)
+def verify_chat_delivery():
+    """Each match reaches the KAPO chat once, only while it is still eligible."""
+    import json
+
+    from kapo.matches import deliver_chat_one, saved_matches
+    from kapo.models import ChatDelivery, State
+    from kapo_support.http import ApiProblem
+
+    actor = uuid4()
+    consumer = saved_matches(lambda *_: None)
+    # Matches queued by the email scenario above are not part of this check.
+    ChatDelivery.objects.update(state=State.SUPPRESSED)
+
+    def match(listing, version=1):
+        event_id = uuid4()
+        event = {
+            "event_id": str(event_id),
+            "type": "saved_search.matched",
+            "producer": "AI/Search",
+            "schema_version": 1,
+            "aggregate_id": str(event_id),
+            "aggregate_version": 1,
+            "data": {
+                "user_id": str(actor),
+                "listing_id": str(listing),
+                "listing_version": version,
+                "match_id": str(event_id),
+            },
+        }
+        with patch("kapo.matches._eligible", return_value=True):
+            consumer.handle(json.dumps(event).encode(), source=("chat", 0, 1), commit=lambda: None)
+
+    listing = uuid4()
+    match(listing)
+    match(listing, version=2)  # A second match for the same listing adds nothing.
+    assert ChatDelivery.objects.filter(notification__subject_ref=listing).count() == 1
+    posted = []
+    with (
+        patch("kapo.matches._eligible", return_value=True),
+        patch("kapo.matches._post_chat", side_effect=lambda body: posted.append(body) or {}),
+    ):
+        assert deliver_chat_one()
+        assert not deliver_chat_one()
+    assert len(posted) == 1
+    assert posted[0]["dedup_key"] == f"saved_match:{actor}:{listing}"
+    assert posted[0]["kind"] == "saved_match" and posted[0]["user_id"] == str(actor)
+    job = ChatDelivery.objects.get(notification__subject_ref=listing)
+    assert job.state == State.DELIVERED
+
+    # A search paused or a listing sold before delivery suppresses the message.
+    paused = uuid4()
+    match(paused)
+    with (
+        patch("kapo.matches._eligible", return_value=False),
+        patch("kapo.matches._post_chat", side_effect=AssertionError),
+    ):
+        assert deliver_chat_one()
+    assert ChatDelivery.objects.get(notification__subject_ref=paused).state == State.SUPPRESSED
+
+    # Messaging outages are retried later without losing the match.
+    later = uuid4()
+    match(later)
+    with (
+        patch("kapo.matches._eligible", return_value=True),
+        patch(
+            "kapo.matches._post_chat",
+            side_effect=ApiProblem(503, "MESSAGING_UNAVAILABLE", "Try again later."),
+        ),
+    ):
+        assert not deliver_chat_one()
+    job = ChatDelivery.objects.get(notification__subject_ref=later)
+    assert job.state == State.QUEUED and job.last_error == "MESSAGING_UNAVAILABLE"
+    assert job.available_at > timezone.now()
+    ChatDelivery.objects.filter(pk=job.pk).update(available_at=timezone.now())
+    with (
+        patch("kapo.matches._eligible", return_value=True),
+        patch("kapo.matches._post_chat", return_value={}),
+    ):
+        assert deliver_chat_one()
+    job.refresh_from_db()
+    assert job.state == State.DELIVERED and job.attempts == 2
 
 
 if __name__ == "__main__":

@@ -351,3 +351,32 @@
     min-height: 40px;
   }
 }
+
+/* Unread messages: a count in the navigation, a dot on the phone menu. */
+.nav-badge {
+  display: grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  margin-left: auto;
+  padding: 0 0.35rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+}
+.mobile-menu-toggle[data-unread] {
+  position: relative;
+}
+.mobile-menu-toggle[data-unread]::after {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--accent);
+  content: '';
+}

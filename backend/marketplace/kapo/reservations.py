@@ -61,11 +61,22 @@ def _snapshot(listing):
     }
 
 
-def _respond(view):
+def _messaging(request):
+    identity = caller(
+        request,
+        key=getattr(settings, "MARKETPLACE_MESSAGING_KEY", ""),
+        issuer="messaging",
+        audience="marketplace",
+    )
+    if identity.actor is not None:
+        raise ApiProblem(403, "NOT_AUTHORIZED", "Use the Messaging service identity.")
+
+
+def _respond(view, authorize=_commerce):
     @csrf_exempt
     def wrapped(request, *args, **kwargs):
         try:
-            _commerce(request)
+            authorize(request)
             response = view(request, *args, **kwargs)
         except ApiProblem as error:
             response = error.response()
@@ -79,8 +90,7 @@ def _respond(view):
     return wrapped
 
 
-@_respond
-def purchase_snapshot(request, listing_id):
+def _current_snapshot(request, listing_id):
     if request.method != "GET":
         raise ApiProblem(405, "METHOD_NOT_ALLOWED", "Use a GET request.")
     listing = (
@@ -104,6 +114,11 @@ def purchase_snapshot(request, listing_id):
             snapshot["availability"] = "reserved"
         return JsonResponse(snapshot)
     return JsonResponse(_snapshot(listing))
+
+
+purchase_snapshot = _respond(_current_snapshot)
+# Messaging reads the same seller, title, cover and availability to open a conversation.
+messaging_snapshot = _respond(_current_snapshot, _messaging)
 
 
 def _uuid(body, name):

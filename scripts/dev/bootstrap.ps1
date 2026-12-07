@@ -156,7 +156,7 @@ try {
             $appCompose += @('--env-file',$supplyEnv)
         }
         if ($Supply) {
-            foreach ($name in @('AI_SEARCH_GATEWAY_KEY','AI_SEARCH_IDENTITY_KEY','NOTIFICATIONS_GATEWAY_KEY','AI_SEARCH_NOTIFICATIONS_KEY','COMMERCE_GATEWAY_KEY','MESSAGING_GATEWAY_KEY','MARKETPLACE_COMMERCE_KEY','MESSAGING_COMMERCE_KEY','COMMERCE_IDENTITY_KEY')) {
+            foreach ($name in @('AI_SEARCH_GATEWAY_KEY','AI_SEARCH_IDENTITY_KEY','NOTIFICATIONS_GATEWAY_KEY','AI_SEARCH_NOTIFICATIONS_KEY','COMMERCE_GATEWAY_KEY','MESSAGING_GATEWAY_KEY','MARKETPLACE_COMMERCE_KEY','MESSAGING_COMMERCE_KEY','COMMERCE_IDENTITY_KEY','MESSAGING_NOTIFICATIONS_KEY','MARKETPLACE_MESSAGING_KEY','MESSAGING_IDENTITY_KEY')) {
                 if (-not (Select-String -Quiet -LiteralPath $supplyEnv -Pattern "^$name=")) {
                     $searchKey = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
                     [IO.File]::AppendAllLines($supplyEnv, [string[]]@('',("$name=" + $searchKey)))

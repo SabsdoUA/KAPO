@@ -18,6 +18,7 @@ export function AppShell({
 }) {
   const isHome = routeKey === '/';
   const isSeller = routeKey === '/sell' || routeKey.startsWith('/my-listings');
+  const isChat = routeKey === '/messages' || routeKey.startsWith('/messages/');
   const assistantPane = <Fragment key="assistant">{assistant}</Fragment>;
   const main = (
     <main key={routeKey} id="main-content" tabIndex={0}>
@@ -27,7 +28,13 @@ export function AppShell({
   return (
     <div
       className={
-        isHome ? 'shell shell-home' : isSeller ? 'shell shell-seller' : 'shell'
+        isHome
+          ? 'shell shell-home'
+          : isSeller
+            ? 'shell shell-seller'
+            : isChat
+              ? 'shell shell-chat'
+              : 'shell'
       }
     >
       <a

@@ -1,20 +1,25 @@
 """Deliver saved-search events through the notification owner."""
 
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
 from kapo_support.events import EventConsumer, InvalidEvent
 from kapo_support.http import ApiProblem
 from kapo_support.private_api import signed_json
 
 from .email import ContextUnavailable
 from .models import (
+    ChatDelivery,
     EmailDelivery,
     Kind,
     Locale,
     Notification,
     NotificationPreferences,
     SavedMatchOrigin,
+    State,
 )
 
 
@@ -81,6 +86,7 @@ def saved_matches(publish):
         if not created:
             return
         SavedMatchOrigin.objects.create(notification=notice, listing_version=version)
+        ChatDelivery.objects.create(notification=notice)
         if NotificationPreferences.objects.filter(
             user_id=user, saved_search_email_enabled=True
         ).exists():
@@ -116,3 +122,68 @@ def delivery_context(notice):
     ).exists():
         return None
     return {"link": f"{settings.KAPO_PUBLIC_ORIGIN}/listings/{notice.subject_ref}"}
+
+
+CHAT_RETRY = (5, 30, 120, 600, 1800)
+
+
+def _post_chat(payload):
+    return signed_json(
+        settings.NOTIFICATIONS_MESSAGING_HOST,
+        "/internal/v1/messaging/system-inbox",
+        issuer="notifications",
+        audience="messaging",
+        key=settings.MESSAGING_NOTIFICATIONS_KEY,
+        payload=payload,
+        unavailable_code="MESSAGING_UNAVAILABLE",
+    )
+
+
+def deliver_chat_one() -> bool:
+    """Post one ready saved-search match to the account's KAPO chat, once."""
+    if not settings.MESSAGING_NOTIFICATIONS_KEY:
+        return False
+    now = timezone.now()
+    with transaction.atomic():
+        job = (
+            ChatDelivery.objects.select_for_update(skip_locked=True)
+            .select_related("notification__savedmatchorigin")
+            .filter(state=State.QUEUED, available_at__lte=now)
+            .order_by("available_at", "pk")
+            .first()
+        )
+        if job is None:
+            return False
+        notice = job.notification
+        job.attempts += 1
+        try:
+            version = notice.savedmatchorigin.listing_version
+            if not _eligible(notice.user_id, notice.subject_ref, version):
+                job.state = State.SUPPRESSED
+                job.save(update_fields=["state", "attempts"])
+                return True
+            _post_chat(
+                {
+                    "dedup_key": notice.dedup_key,
+                    "user_id": str(notice.user_id),
+                    "kind": "saved_match",
+                    "card": {
+                        "listing_id": str(notice.subject_ref),
+                        "listing_version": version,
+                        "notification_id": str(notice.pk),
+                    },
+                }
+            )
+        except (ApiProblem, ContextUnavailable) as error:
+            code = error.body["code"] if isinstance(error, ApiProblem) else "SEARCH_UNAVAILABLE"
+            delay = CHAT_RETRY[min(job.attempts, len(CHAT_RETRY)) - 1]
+            job.available_at = now + timedelta(seconds=delay)
+            job.last_error = code[:80]
+            if job.attempts >= 12:
+                job.state = State.FAILED
+            job.save(update_fields=["attempts", "available_at", "last_error", "state"])
+            return False
+        job.state = State.DELIVERED
+        job.last_error = ""
+        job.save(update_fields=["state", "attempts", "last_error"])
+    return True

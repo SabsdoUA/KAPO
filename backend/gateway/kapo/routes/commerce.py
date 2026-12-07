@@ -9,7 +9,14 @@ COMMERCE = re.compile(
     rf"/api/v1/(?:checkout/{ID}(?:/quote)?|delivery-points"
     rf"|orders(?:/{ID}(?:/decision|/cancel|/shipment(?:/handover|/refresh|/label)?)?)?)"
 )
-MESSAGING = re.compile(rf"/api/v1/conversations(?:/{ID}/(?:messages|read))?")
+MESSAGING = re.compile(
+    rf"/api/v1/conversations(?:/system/(?:messages|read)"
+    rf"|/{ID}/(?:messages|read|attachments(?:/{ID})?))?"
+)
+# A chat upload or download carries one file of up to 10 MB.
+ATTACHMENT_UPLOAD = re.compile(rf"/api/v1/conversations/{ID}/attachments")
+ATTACHMENT_FILE = re.compile(rf"/api/v1/conversations/{ID}/attachments/{ID}")
+ATTACHMENT_LIMIT = 10 * 1024 * 1024 + 64 * 1024
 
 
 def route_for(path, *, commerce_enabled, messaging_enabled):

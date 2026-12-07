@@ -506,10 +506,14 @@ version = "0.1.0"
 source = { editable = "backend/messaging" }
 dependencies = [
     { name = "kapo-service-support" },
+    { name = "pillow" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "kapo-service-support", editable = "packages/service-support" }]
+requires-dist = [
+    { name = "kapo-service-support", editable = "packages/service-support" },
+    { name = "pillow", specifier = ">=13,<14" },
+]
 
 [[package]]
 name = "kapo-moderation"

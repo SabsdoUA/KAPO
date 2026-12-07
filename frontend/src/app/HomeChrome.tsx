@@ -4,6 +4,7 @@ import { Avatar, type Account } from './account';
 import { authPaths } from './authPaths';
 import { accountCsrf } from './api/accounts';
 import { SearchComposer } from '../features/search/SearchComposer';
+import { useUnreadMessages } from '../features/messaging/unread';
 
 export type { Locale as Lang } from '../locales';
 import type { Locale as Lang } from '../locales';
@@ -78,6 +79,7 @@ export function Sidebar({
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const unread = useUnreadMessages(!!account);
   const sk = lang === 'sk';
   const sell = sk ? 'Predať predmet' : 'Sell an item';
   const signIn = sk ? 'Prihlásiť sa' : 'Sign in';
@@ -140,6 +142,7 @@ export function Sidebar({
         aria-expanded={mobileMenuOpen}
         aria-controls="primary-navigation sidebar-preferences"
         onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+        data-unread={unread > 0 || undefined}
       >
         <svg
           width="20"
@@ -171,6 +174,16 @@ export function Sidebar({
                 <>
                   <NavIcon name={icon} />
                   <span>{label}</span>
+                  {enLabel === 'Messages' && unread > 0 && (
+                    <span
+                      className="nav-badge"
+                      aria-label={
+                        sk ? `${unread} neprečítané` : `${unread} unread`
+                      }
+                    >
+                      {unread > 99 ? '99+' : unread}
+                    </span>
+                  )}
                 </>
               );
               return destination ? (

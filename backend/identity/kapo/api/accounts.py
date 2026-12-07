@@ -462,9 +462,9 @@ def authorize(request, caller):
 
 @_api("POST", internal=True)
 def display_names(request, caller):
-    """Public handles of order participants for Commerce snapshots; no contact data."""
-    if caller.issuer != "commerce" or caller.actor is not None:
-        raise ApiProblem(403, "NOT_AUTHORIZED", "Commerce authorization is required.")
+    """Public handles of order and chat participants; no contact data."""
+    if caller.issuer not in {"commerce", "messaging"} or caller.actor is not None:
+        raise ApiProblem(403, "NOT_AUTHORIZED", "Commerce or Messaging authorization is required.")
     body = _body(request, ("user_ids",))
     ids = body["user_ids"]
     if not isinstance(ids, list) or not 1 <= len(ids) <= 20:

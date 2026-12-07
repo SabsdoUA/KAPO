@@ -172,6 +172,7 @@ urlpatterns = [
     ),
     path("internal/v1/marketplace/search-inventory", search_inventory),
     path("internal/v1/commerce/listings/<uuid:listing_id>", reservations.purchase_snapshot),
+    path("internal/v1/messaging/listings/<uuid:listing_id>", reservations.messaging_snapshot),
     path("internal/v1/commerce/listings/<uuid:listing_id>/reservations", reservations.reserve),
     path(
         "internal/v1/commerce/listings/<uuid:listing_id>/reservations/<uuid:hold_id>/release",

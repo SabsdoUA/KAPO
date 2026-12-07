@@ -1,5 +1,6 @@
-# Single-item purchase requests: Commerce owns orders and shipments, Messaging owns
-# conversations and system cards. Applied with the supply profile.
+# Single-item purchase requests and chat: Commerce owns orders and shipments, Messaging
+# owns conversations, attachments, system cards and each account's KAPO chat.
+# Notifications posts saved-search matches to that chat. Applied with the supply profile.
 # Probe often while a container starts, then rarely: each probe starts a Python process.
 x-http-probe: &http-probe
   interval: 30s
@@ -19,10 +20,17 @@ services:
         condition: service_healthy
   identity:
     environment:
-      IDENTITY_CALLER_KEYS: '{"gateway":"${IDENTITY_GATEWAY_KEY}","notifications":"${IDENTITY_NOTIFICATIONS_KEY}","marketplace":"${MARKETPLACE_IDENTITY_KEY}","moderation":"${MODERATION_IDENTITY_KEY}","ai-search":"${AI_SEARCH_IDENTITY_KEY}","commerce":"${COMMERCE_IDENTITY_KEY:?Missing Commerce Identity key}"}'
+      IDENTITY_CALLER_KEYS: '{"gateway":"${IDENTITY_GATEWAY_KEY}","notifications":"${IDENTITY_NOTIFICATIONS_KEY}","marketplace":"${MARKETPLACE_IDENTITY_KEY}","moderation":"${MODERATION_IDENTITY_KEY}","ai-search":"${AI_SEARCH_IDENTITY_KEY}","commerce":"${COMMERCE_IDENTITY_KEY:?Missing Commerce Identity key}","messaging":"${MESSAGING_IDENTITY_KEY:?Missing Messaging Identity key}"}'
   marketplace:
     environment:
       MARKETPLACE_COMMERCE_KEY: ${MARKETPLACE_COMMERCE_KEY:?Missing Marketplace Commerce key}
+      MARKETPLACE_MESSAGING_KEY: ${MARKETPLACE_MESSAGING_KEY:?Missing Marketplace Messaging key}
+  notifications-search-worker:
+    environment:
+      MESSAGING_NOTIFICATIONS_KEY: ${MESSAGING_NOTIFICATIONS_KEY:?Missing Messaging Notifications key}
+    depends_on:
+      messaging:
+        condition: service_healthy
   messaging:
     image: ${COMPOSE_PROJECT_NAME:-kapo-local}-messaging
     build:
@@ -46,6 +54,9 @@ services:
       MESSAGING_SERVICE_SECRET: ${MESSAGING_SERVICE_SECRET:?Missing Messaging service secret}
       MESSAGING_GATEWAY_KEY: ${MESSAGING_GATEWAY_KEY:?Missing Messaging gateway key}
       MESSAGING_COMMERCE_KEY: ${MESSAGING_COMMERCE_KEY:?Missing Messaging Commerce key}
+      MESSAGING_NOTIFICATIONS_KEY: ${MESSAGING_NOTIFICATIONS_KEY:?Missing Messaging Notifications key}
+      MARKETPLACE_MESSAGING_KEY: ${MARKETPLACE_MESSAGING_KEY:?Missing Marketplace Messaging key}
+      MESSAGING_IDENTITY_KEY: ${MESSAGING_IDENTITY_KEY:?Missing Messaging Identity key}
     healthcheck:
       <<: *http-probe
       test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]
