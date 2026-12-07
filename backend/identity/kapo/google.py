@@ -37,6 +37,9 @@ def authorization(state, nonce, verifier):
             "nonce": nonce,
             "code_challenge": challenge(verifier),
             "code_challenge_method": "S256",
+            # Always show Google's account chooser, even with an active browser
+            # session, so the user can pick or add the account they mean to use.
+            "prompt": "select_account",
         }
     )
 
