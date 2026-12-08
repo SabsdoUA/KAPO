@@ -86,6 +86,7 @@ Withdrawal of conversation opt-in prevents further use of both stored and newly 
 | GET /search/models | Signed-in user | Configured search and listing assistant models |
 | GET /search/history | Signed-in owner | q?, cursor? → conversation titles and last activity, newest first |
 | GET /search/history/{id} | Signed-in owner | cursor? → ordered message and reply pairs, plus current search context on the first page |
+| PATCH /search/history/{id} | Signed-in owner | title → rename the conversation; returns the updated history entry |
 | DELETE /search/history/{id} | Signed-in owner | Remove the conversation, criteria and messages |
 | POST /saved-searches | User | criteria,explicit_confirmation=true → active saved search; no implicit creation from empty results |
 | GET /saved-searches | Owner | → saved criteria/state/version |

@@ -99,6 +99,9 @@
       "sort": "relevance"
     }
   },
+  "renameSearchHistory": {
+    "title": "Birthday gift ideas"
+  },
   "createConversation": {
     "listing_id": "30000000-0000-4000-8000-000000000001"
   },
