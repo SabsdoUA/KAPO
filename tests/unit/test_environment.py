@@ -29,6 +29,12 @@ def test_local_fake_configuration_is_valid() -> None:
     assert environment.validate(local_config()) == []
 
 
+def test_redis_setting_can_be_omitted() -> None:
+    config = local_config()
+    config.pop("REDIS_URL")
+    assert environment.validate(config) == []
+
+
 def test_example_secrets_are_rejected() -> None:
     assert environment.validate(environment.read_environment(ROOT / ".env.example"))
 

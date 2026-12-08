@@ -1,0 +1,256 @@
+/* My searches: a quiet, list-first conversation history in the manner of
+   AI chat apps. Rows are plain text on the panel; surfaces appear only on
+   hover, focus or while a row is being acted on. Buttons, the filter field,
+   the row menu, the dialog and the empty states come from components.css. */
+.search-history {
+  --history-row: 2.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 52rem;
+  width: 100%;
+  min-height: 100%;
+  margin-inline: auto;
+}
+
+/* Header: the search field takes its own line under the title. */
+.history-filter {
+  flex-basis: 100%;
+  min-height: 2.75rem;
+}
+.search-history kbd {
+  flex: none;
+  padding: 0.125rem 0.375rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+}
+.history-filter kbd {
+  margin-right: 0.375rem;
+}
+.history-filter:focus-within kbd {
+  visibility: hidden;
+}
+.history-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+.history-clear {
+  width: 2rem;
+  height: 2rem;
+}
+.history-clear .glyph,
+.history-new .glyph {
+  width: 1rem;
+  height: 1rem;
+}
+.history-new .glyph {
+  color: var(--accent-text);
+}
+
+/* Groups and rows */
+.history-groups {
+  display: grid;
+  gap: var(--space-6);
+}
+.history-groups section {
+  display: grid;
+  gap: var(--space-1);
+}
+.history-groups h2 {
+  margin: 0;
+  padding: 0 var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.5rem;
+}
+.history-groups ul,
+.history-skeleton {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: var(--history-row);
+  border-radius: var(--radius-md);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.history-row:hover,
+.history-row:focus-within,
+.history-row[data-active] {
+  background: var(--hover);
+}
+.history-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  min-height: var(--history-row);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-decoration: none;
+}
+.history-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-title mark {
+  border-radius: 0.2rem;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: inherit;
+}
+.history-link time {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Actions sit over the timestamp's end and fade in on hover/focus. */
+.history-actions {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: 0;
+}
+.history-menu-button {
+  position: absolute;
+  top: 50%;
+  right: 0.375rem;
+  width: var(--control-sm);
+  min-width: 32px;
+  height: var(--control-sm);
+  min-height: 32px;
+  background: var(--hover);
+  opacity: 0;
+  translate: 0 -50%;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+.history-row:is(:hover, :focus-within, [data-active]) .history-menu-button {
+  opacity: 1;
+}
+.history-row:is(:hover, :focus-within, [data-active]) .history-link time {
+  visibility: hidden;
+}
+.history-actions .menu {
+  top: calc(50% + 1.375rem);
+  right: 0.375rem;
+}
+.history-actions .menu[data-placement='above'] {
+  top: auto;
+  bottom: calc(50% + 1.375rem);
+}
+
+/* Inline rename keeps the row's geometry. */
+.history-rename {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  padding: 0 0.375rem 0 var(--space-3);
+  color: var(--accent-text);
+}
+.history-rename input {
+  flex: 1;
+  min-width: 0;
+  height: 2.125rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--focus-ring);
+  border-radius: var(--radius-xs);
+  outline: 0;
+  background: var(--field);
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  box-shadow: 0 0 0 3px var(--focus-halo);
+}
+
+.history-more {
+  justify-self: center;
+}
+
+/* Loading placeholders in the shape of rows. */
+.history-skeleton {
+  gap: var(--space-2);
+  padding-top: 1.75rem;
+}
+.history-skeleton li {
+  height: 1.25rem;
+  margin: var(--space-3);
+}
+.history-skeleton li:nth-child(3n + 1) {
+  width: 62%;
+}
+.history-skeleton li:nth-child(3n + 2) {
+  width: 44%;
+}
+.history-skeleton li:nth-child(3n) {
+  width: 53%;
+}
+
+/* Touch screens have no hover: keep actions visible and targets large. */
+@media (hover: none), (pointer: coarse) {
+  .history-menu-button {
+    position: static;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    background: transparent;
+    opacity: 1;
+    translate: none;
+  }
+  .history-actions {
+    width: auto;
+  }
+  .history-row:is(:hover, :focus-within, [data-active]) .history-link time {
+    visibility: visible;
+  }
+  .history-link {
+    padding-right: var(--space-1);
+  }
+  .search-history kbd {
+    display: none;
+  }
+  .history-actions .menu {
+    top: calc(100% + 0.25rem);
+    right: 0;
+  }
+}
+@media (max-width: 660px) {
+  .history-new span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .history-new {
+    width: var(--control-md);
+    padding: 0;
+  }
+  .history-filter kbd {
+    display: none;
+  }
+}

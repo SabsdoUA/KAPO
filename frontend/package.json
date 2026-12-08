@@ -7,18 +7,24 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
+    "dev": "npm run preview --",
+    "build": "node scripts/build.mjs",
+    "check:bundle": "node -e \"import('vite').then(({ build }) => build({ build: { write: false } }))\"",
+    "test:serve": "vite",
+    "test": "node tests/accounts.mjs && npm run test:profile && npm run test:wishlist && npm run test:search-history",
+    "test:wishlist": "vite build --ssr tests/wishlist.tsx --outDir node_modules/.cache/wishlist && node node_modules/.cache/wishlist/wishlist.js",
+    "test:search-history": "vite build --ssr tests/searchHistory.ts --outDir node_modules/.cache/search-history && node node_modules/.cache/search-history/searchHistory.js",
+    "test:profile": "vite build --ssr tests/profile.tsx --outDir node_modules/.cache/kapo-profile-test && node node_modules/.cache/kapo-profile-test/profile.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "preview": "vite preview --host 127.0.0.1",
+    "preview": "node scripts/build.mjs && vite preview --host 127.0.0.1 --outDir ../artifacts/frontend-active",
     "api:generate": "node scripts/generate-api.mjs",
     "api:check": "node scripts/generate-api.mjs --check && tsc --noEmit --strict --exactOptionalPropertyTypes --skipLibCheck tests/contracts/public-api.types.ts"
   },
   "overrides": {
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.8"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.0.0",
@@ -28,6 +34,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "^1.65.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "10.14.0",

@@ -15,6 +15,7 @@ def test_service_has_one_owned_database():
     assert set(settings["DATABASES"]) == {"default"}
     assert settings["DATABASES"]["default"]["NAME"] == "identity_db"
     assert settings["DATABASES"]["default"]["USER"] == "identity"
+    assert settings["DATABASES"]["default"]["CONN_MAX_AGE"] == 0
     assert settings["DEBUG"] is False
 
 

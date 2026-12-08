@@ -1,3 +1,10 @@
+# Probe often while a container starts, then rarely: each probe starts a Python process.
+x-http-probe: &http-probe
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 60s
+  start_interval: 1s
 services:
   gateway:
     environment:
@@ -11,13 +18,19 @@ services:
       dockerfile: infrastructure/docker/backend.Dockerfile
       args: { SERVICE: marketplace }
     profiles: [full]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [default, catalog-cache]
     environment:
       APP_ENV: local
+      PROVIDER_MODE: ${PROVIDER_MODE:-fake}
       DJANGO_SETTINGS_MODULE: kapo.settings
+      REDIS_URL: ${REDIS_URL-redis://redis:6379/0}
       MARKETPLACE_DATABASE_URL: ${MARKETPLACE_DATABASE_URL:?Missing owner database}
       MARKETPLACE_SERVICE_SECRET: ${MARKETPLACE_SERVICE_SECRET:?Missing service secret}
+      IDENTITY_MARKETPLACE_REPUTATION_KEY: ${IDENTITY_MARKETPLACE_REPUTATION_KEY:-}
     healthcheck:
-      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+      <<: *http-probe
+      test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]

@@ -1,14 +1,21 @@
+# Probe often while a container starts, then rarely: each probe starts a Python process.
+x-http-probe: &http-probe
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 60s
+  start_interval: 1s
 services:
   gateway:
-    image: kapo-gateway:local
+    image: kapo-gateway:${KAPO_IMAGE_TAG:-local}
+    command: [uvicorn, "kapo.asgi:application", --host, 0.0.0.0, --port, "8000", --no-access-log]
     profiles: [full]
-    ports: ['127.0.0.1:8080:8000']
+    restart: unless-stopped
+    ports: ['127.0.0.1:${KAPO_HTTP_PORT:-8080}:8000']
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
     healthcheck:
-      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live', timeout=3)"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+      <<: *http-probe
+      test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/live HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]

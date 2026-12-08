@@ -14,7 +14,6 @@
     "S3_PRIVATE_BUCKET",
     "S3_DERIVATIVE_BUCKET",
     "KAFKA_BOOTSTRAP_SERVERS",
-    "REDIS_URL",
     "SESSION_SECRET",
     "CSRF_SECRET",
     "SERVICE_SIGNING_SECRET",
@@ -237,6 +236,40 @@
     "GOOGLE_REDIRECT_URI": {
       "type": "string"
     },
+    "COMMERCE_RATE_CARD": {
+      "type": "string"
+    },
+    "PACKETA_API_KEY": {
+      "type": "string"
+    },
+    "PACKETA_API_PASSWORD": {
+      "type": "string"
+    },
+    "PACKETA_ESHOP": {
+      "type": "string"
+    },
+    "PACKETA_SK_HOME_CARRIER_ID": {
+      "type": "string",
+      "pattern": "^([0-9]+)?$"
+    },
+    "GLS_API_URL": {
+      "type": "string",
+      "pattern": "^(https://api(\\.test)?\\.mygls\\.(sk|cz|hu|ro|si|hr|rs))?$"
+    },
+    "GLS_USERNAME": {
+      "type": "string"
+    },
+    "GLS_PASSWORD": {
+      "type": "string"
+    },
+    "GLS_CLIENT_NUMBER": {
+      "type": "string",
+      "pattern": "^([0-9]+)?$"
+    },
+    "GLS_POINT_SOURCE": {
+      "type": "string",
+      "enum": ["", "public", "test"]
+    },
     "GUEST_AI_SUCCESS_LIMIT": {
       "type": "string",
       "pattern": "^[1-9][0-9]*$"
@@ -255,6 +288,54 @@
     },
     "AI_MODEL": {
       "type": "string"
+    },
+    "MODERATION_OLLAMA_URL": {
+      "type": "string",
+      "pattern": "^http://(localhost|127[.]0[.]0[.]1|host[.]docker[.]internal|ollama)(:[0-9]{1,5})?/?$"
+    },
+    "MODERATION_OLLAMA_MODEL": {
+      "type": "string"
+    },
+    "KAPO_OLLAMA_KEEP_RESIDENT": {
+      "enum": ["0", "1"]
+    },
+    "KAPO_OLLAMA_THREADS": {
+      "type": "string",
+      "pattern": "^([1-9][0-9]?)?$"
+    },
+    "AI_SEARCH_OLLAMA_URL": {
+      "type": "string",
+      "pattern": "^http://(localhost|127[.]0[.]0[.]1|host[.]docker[.]internal|ollama|kapo-local-ollama)(:[0-9]{1,5})?/?$"
+    },
+    "AI_SEARCH_OLLAMA_MODEL": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_./:-]{0,160}$"
+    },
+    "AI_SEARCH_INTERPRET_TIMEOUT": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]?$"
+    },
+    "AI_SEARCH_JUDGE_TIMEOUT": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]?$"
+    },
+    "AI_SEARCH_ASSISTANT_MODEL": {
+      "type": "string"
+    },
+    "AI_SEARCH_EMBEDDING_MODEL": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_./:-]{0,160}$"
+    },
+    "AI_SEARCH_VISION_MODEL": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_./:-]{0,160}$"
+    },
+    "AI_SEARCH_VISION_MODE": {
+      "enum": ["structured", "caption"]
+    },
+    "AI_SEARCH_LISTING_MODEL": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_./:-]{0,160}$"
     },
     "AI_DAILY_BUDGET_CENTS": {
       "type": "string",

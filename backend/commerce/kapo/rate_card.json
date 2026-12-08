@@ -1,0 +1,14 @@
+{
+  "version": "kapo-sk-2026-12",
+  "label": "KAPO delivery prices for buyers in Slovakia, one parcel up to 5 kg",
+  "max_weight_g": 5000,
+  "max_dims_cm": [60, 40, 35],
+  "services": {
+    "packeta.pickup_point": 299,
+    "packeta.locker": 299,
+    "packeta.address": 449,
+    "gls.pickup_point": 329,
+    "gls.locker": 329,
+    "gls.address": 499
+  }
+}

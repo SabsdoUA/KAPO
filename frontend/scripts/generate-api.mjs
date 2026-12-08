@@ -60,8 +60,9 @@ function typeOf(schema) {
       return 'number';
     case 'null':
     case 'boolean':
-    case 'string':
       return schema.type;
+    case 'string':
+      return schema.format === 'binary' ? 'Blob' : 'string';
     default:
       throw new Error('Unsupported contract type: ' + JSON.stringify(schema));
   }
@@ -77,6 +78,14 @@ function component(entry, group) {
   return target;
 }
 
+function payloadSchema(content = {}) {
+  return (
+    content['application/json']?.schema ??
+    Object.values(content).find((media) => media.schema?.format === 'binary')
+      ?.schema
+  );
+}
+
 const lines = [
   '// Generated from packages/contracts/http/openapi.yaml by npm run api:generate.',
 ];
@@ -86,15 +95,13 @@ for (const [name, schema] of Object.entries(schemas)) {
 lines.push('export interface ApiOperations {');
 for (const [path, methods] of Object.entries(api.paths)) {
   for (const [method, op] of Object.entries(methods)) {
-    const body = op.requestBody?.content['application/json'].schema;
+    const body = payloadSchema(op.requestBody?.content);
     const responseTypes = Object.entries(op.responses).map(([code, entry]) => {
       const response = component(entry, 'responses');
-      const media = response.content?.['application/json'];
-      return (
-        JSON.stringify(code) + ': ' + (media ? typeOf(media.schema) : 'void')
-      );
+      const schema = payloadSchema(response.content);
+      return JSON.stringify(code) + ': ' + (schema ? typeOf(schema) : 'void');
     });
-    const parameters = op.parameters.map((entry) =>
+    const parameters = (op.parameters ?? []).map((entry) =>
       component(entry, 'parameters'),
     );
     const requestParameters = ['path', 'header', 'query'].map((location) => {

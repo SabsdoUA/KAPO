@@ -1,0 +1,180 @@
+# Probe often while a container starts, then rarely: each probe starts a Python process.
+x-http-probe: &http-probe
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 60s
+  start_interval: 1s
+services:
+  gateway:
+    environment:
+      KAPO_SUPPLY_ENABLED: "1"
+      MODERATION_GATEWAY_KEY: ${MODERATION_GATEWAY_KEY:?Missing Moderation gateway key}
+      AI_SEARCH_GATEWAY_KEY: ${AI_SEARCH_GATEWAY_KEY:?Missing AI Search gateway key}
+      NOTIFICATIONS_GATEWAY_KEY: ${NOTIFICATIONS_GATEWAY_KEY:?Missing Notifications gateway key}
+    depends_on:
+      moderation:
+        condition: service_healthy
+      ai-search:
+        condition: service_healthy
+      notifications-api:
+        condition: service_healthy
+  identity:
+    environment:
+      IDENTITY_CALLER_KEYS: '{"gateway":"${IDENTITY_GATEWAY_KEY}","notifications":"${IDENTITY_NOTIFICATIONS_KEY}","marketplace":"${MARKETPLACE_IDENTITY_KEY:?Missing Marketplace Identity key}","moderation":"${MODERATION_IDENTITY_KEY:?Missing Moderation Identity key}","ai-search":"${AI_SEARCH_IDENTITY_KEY:?Missing AI Search Identity key}"}'
+  marketplace:
+    depends_on:
+      object-storage:
+        condition: service_healthy
+    environment: &marketplace_supply
+      MARKETPLACE_SUPPLY_ENABLED: "1"
+      KAPO_TEST_FIXTURES: ${KAPO_TEST_FIXTURES:-0}
+      PROVIDER_MODE: fake
+      MARKETPLACE_MODERATION_KEY: ${MARKETPLACE_MODERATION_KEY:?Missing Moderation service key}
+      MARKETPLACE_IDENTITY_KEY: ${MARKETPLACE_IDENTITY_KEY:?Missing Marketplace Identity key}
+      MARKETPLACE_AI_KEY: ${MARKETPLACE_AI_KEY:?Missing Listing assistance service key}
+      S3_ENDPOINT: ${S3_ENDPOINT:?Missing object storage endpoint}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Missing object storage access key}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Missing object storage secret key}
+      MARKETPLACE_S3_UPLOAD_ENDPOINT: ${KAPO_PUBLIC_ORIGIN:-http://localhost:8080}
+  marketplace-supply-worker:
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-marketplace
+    profiles: [full]
+    command: [python, -m, django, work_supply]
+    restart: unless-stopped
+    depends_on:
+      marketplace:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      <<: *marketplace_supply
+      MARKETPLACE_GATEWAY_KEY: ${MARKETPLACE_GATEWAY_KEY:?Missing Marketplace gateway key}
+      APP_ENV: local
+      DJANGO_SETTINGS_MODULE: kapo.settings
+      MARKETPLACE_DATABASE_URL: ${MARKETPLACE_DATABASE_URL:?Missing Marketplace database}
+      MARKETPLACE_SERVICE_SECRET: ${MARKETPLACE_SERVICE_SECRET:?Missing Marketplace service secret}
+  moderation:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      args: {SERVICE: moderation}
+    profiles: [full]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &moderation_supply
+      APP_ENV: local
+      PROVIDER_MODE: fake
+      DJANGO_SETTINGS_MODULE: kapo.settings
+      MODERATION_DATABASE_URL: ${MODERATION_DATABASE_URL:?Missing Moderation database}
+      MODERATION_SERVICE_SECRET: ${MODERATION_SERVICE_SECRET:?Missing Moderation service secret}
+      MODERATION_GATEWAY_KEY: ${MODERATION_GATEWAY_KEY:?Missing Moderation gateway key}
+      MODERATION_IDENTITY_KEY: ${MODERATION_IDENTITY_KEY:?Missing Moderation Identity key}
+      MARKETPLACE_MODERATION_KEY: ${MARKETPLACE_MODERATION_KEY:?Missing Moderation service key}
+      MODERATION_OLLAMA_URL: ${MODERATION_OLLAMA_URL:-http://ollama:11434}
+      MODERATION_OLLAMA_MODEL: ${MODERATION_OLLAMA_MODEL:-}
+      KAPO_OLLAMA_KEEP_RESIDENT: ${KAPO_OLLAMA_KEEP_RESIDENT:-0}
+    healthcheck:
+      <<: *http-probe
+      test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]
+  moderation-supply-worker:
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-moderation
+    profiles: [full]
+    command: [python, -m, django, work_supply]
+    restart: unless-stopped
+    depends_on:
+      moderation:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment: *moderation_supply
+  ai-search:
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-ai-search
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      args: {SERVICE: ai-search}
+    profiles: [full]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &ai_search_supply
+      APP_ENV: local
+      DJANGO_SETTINGS_MODULE: kapo.settings
+      AI_SEARCH_DATABASE_URL: ${AI_SEARCH_DATABASE_URL:?Missing AI/Search database}
+      KAPO_TEST_FIXTURES: ${KAPO_TEST_FIXTURES:-0}
+      AI_SEARCH_SERVICE_SECRET: ${AI_SEARCH_SERVICE_SECRET:?Missing AI/Search service secret}
+      MARKETPLACE_AI_KEY: ${MARKETPLACE_AI_KEY:?Missing Listing assistance service key}
+      AI_MODEL: ${AI_MODEL:-fake}
+      AI_SEARCH_GATEWAY_KEY: ${AI_SEARCH_GATEWAY_KEY:?Missing AI Search gateway key}
+      GUEST_AI_SUCCESS_LIMIT: ${GUEST_AI_SUCCESS_LIMIT:-10}
+      ACCOUNT_AI_SUCCESS_LIMIT: ${ACCOUNT_AI_SUCCESS_LIMIT:-100}
+      GUEST_AI_IP_ATTEMPTS_PER_HOUR: ${GUEST_AI_IP_ATTEMPTS_PER_HOUR:-30}
+      AI_SEARCH_OLLAMA_URL: ${AI_SEARCH_OLLAMA_URL:-http://host.docker.internal:11434}
+      KAPO_OLLAMA_KEEP_RESIDENT: ${KAPO_OLLAMA_KEEP_RESIDENT:-0}
+      KAPO_OLLAMA_THREADS: ${KAPO_OLLAMA_THREADS:-}
+      AI_SEARCH_OLLAMA_MODEL: ${AI_SEARCH_OLLAMA_MODEL:-}
+      AI_SEARCH_INTERPRET_TIMEOUT: ${AI_SEARCH_INTERPRET_TIMEOUT:-8}
+      AI_SEARCH_JUDGE_TIMEOUT: ${AI_SEARCH_JUDGE_TIMEOUT:-85}
+      AI_SEARCH_ASSISTANT_MODEL: ${AI_SEARCH_ASSISTANT_MODEL:-}
+      AI_SEARCH_EMBEDDING_MODEL: ${AI_SEARCH_EMBEDDING_MODEL:-}
+      AI_SEARCH_VISION_MODEL: ${AI_SEARCH_VISION_MODEL:-}
+      AI_SEARCH_VISION_MODE: ${AI_SEARCH_VISION_MODE:-structured}
+      AI_SEARCH_LISTING_MODEL: ${AI_SEARCH_LISTING_MODEL:-}
+      AI_SEARCH_IDENTITY_KEY: ${AI_SEARCH_IDENTITY_KEY:?Missing AI Search Identity key}
+      AI_SEARCH_NOTIFICATIONS_KEY: ${AI_SEARCH_NOTIFICATIONS_KEY:?Missing AI Search Notifications key}
+    healthcheck:
+      <<: *http-probe
+      test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]
+  ai-search-worker:
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-ai-search
+    profiles: [full]
+    command: [python, -m, django, work_search]
+    restart: unless-stopped
+    depends_on:
+      ai-search:
+        condition: service_healthy
+      marketplace:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment: *ai_search_supply
+  notifications-api:
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-notifications
+    profiles: [full]
+    restart: unless-stopped
+    command: [uvicorn, "kapo.asgi:application", --host, 0.0.0.0, --port, "8000", --no-access-log]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      default:
+        aliases: [notifications-web] # Service address used by the Gateway.
+    healthcheck:
+      <<: *http-probe
+      test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]
+    environment: &search_notifications
+      APP_ENV: local
+      DJANGO_SETTINGS_MODULE: kapo.settings
+      NOTIFICATIONS_DATABASE_URL: ${NOTIFICATIONS_DATABASE_URL:?Missing owner database}
+      NOTIFICATIONS_SERVICE_SECRET: ${NOTIFICATIONS_SERVICE_SECRET:?Missing service secret}
+      NOTIFICATIONS_GATEWAY_KEY: ${NOTIFICATIONS_GATEWAY_KEY:?Missing Notifications gateway key}
+      AI_SEARCH_NOTIFICATIONS_KEY: ${AI_SEARCH_NOTIFICATIONS_KEY:?Missing AI Search Notifications key}
+      IDENTITY_NOTIFICATIONS_KEY: ${IDENTITY_NOTIFICATIONS_KEY:?Missing Identity Notifications key}
+      KAPO_PUBLIC_ORIGIN: ${KAPO_PUBLIC_ORIGIN:-http://localhost:8080}
+  notifications-search-worker:
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-notifications
+    profiles: [full]
+    command: [python, -m, django, deliver_matches]
+    restart: unless-stopped
+    depends_on:
+      ai-search-worker:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment: *search_notifications

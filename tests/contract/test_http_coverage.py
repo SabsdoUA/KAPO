@@ -21,7 +21,7 @@ def load(name):
 
 def test_design_inventory():
     design = SPEC.read_text(encoding="utf8")
-    rows = re.findall(r"^\| (GET|POST|PUT|PATCH|DELETE) (/\S+) \|", design, re.M)
+    rows = re.findall(r"^\| (GET|HEAD|POST|PUT|PATCH|DELETE) (/\S+) \|", design, re.M)
     expected = {
         (method, path if path.startswith("/internal/") else "/api/v1" + path)
         for method, path in rows
@@ -58,7 +58,7 @@ def check_surface(name, count):
             assert op["security"] or name == "openapi.yaml"
             params = [
                 doc["components"]["parameters"][p["$ref"].split("/")[-1]] if "$ref" in p else p
-                for p in op["parameters"]
+                for p in op.get("parameters", [])
             ]
             assert {p["name"] for p in params if p["in"] == "path" and p["required"]} == (
                 set(re.findall(r"\{(\w+)\}", path))
@@ -81,7 +81,7 @@ def check_surface(name, count):
 
 
 def test_surfaces():
-    for name, count in zip(SURFACES, (79, 10, 2), strict=True):
+    for name, count in zip(SURFACES, (97, 10, 2), strict=True):
         check_surface(name, count)
 
 
@@ -100,8 +100,15 @@ def test_command_examples():
             for op in methods.values():
                 if "requestBody" not in op:
                     continue
+                content = op["requestBody"]["content"]
+                if "application/json" not in content:
+                    assert all(
+                        media["schema"] == {"type": "string", "format": "binary"}
+                        for media in content.values()
+                    )
+                    continue
                 key = op["operationId"]
-                schema = op["requestBody"]["content"]["application/json"]["schema"]
+                schema = content["application/json"]["schema"]
                 validator = Draft202012Validator(
                     {**schema, "components": doc["components"]}, format_checker=checker
                 )
@@ -165,7 +172,7 @@ def test_shared_http_guarantees():
         doc = load(filename)
         for methods in doc["paths"].values():
             for op in methods.values():
-                names = {p.get("$ref", "").split("/")[-1] for p in op["parameters"]}
+                names = {p.get("$ref", "").split("/")[-1] for p in op.get("parameters", [])}
                 if "IfMatch" in names:
                     assert {"412", "428"} <= op["responses"].keys()
                 if "IdempotencyKey" in names:

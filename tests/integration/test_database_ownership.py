@@ -3,7 +3,12 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.skipif(
+    not (ROOT / "artifacts/test-stack/.env").is_file(), reason="Requires the isolated TestStack"
+)
 CHECK = """
 import os
 from urllib.parse import urlsplit, unquote
@@ -39,10 +44,10 @@ def test_seven_owner_databases_reject_cross_connections():
             "run",
             "--rm",
             "--network",
-            "kapo-local_default",
+            "kapo-test_default",
             "--env-file",
-            str(ROOT / ".env"),
-            "kapo-backend:local",
+            str(ROOT / "artifacts/test-stack/.env"),
+            "kapo-backend:test",
             "python",
             "-c",
             CHECK,
@@ -77,10 +82,10 @@ print('Owner readiness and failure redaction passed.')
             "run",
             "--rm",
             "--network",
-            "kapo-local_default",
+            "kapo-test_default",
             "--env-file",
-            str(ROOT / ".env"),
-            "kapo-backend:local",
+            str(ROOT / "artifacts/test-stack/.env"),
+            "kapo-backend:test",
             "python",
             "-c",
             code,
@@ -91,3 +96,62 @@ print('Owner readiness and failure redaction passed.')
         timeout=60,
     )
     assert result.returncode == 0, "Service readiness probe failed."
+
+
+def test_asgi_requests_release_postgres_connections():
+    code = """
+import os
+from http.client import HTTPConnection
+from time import sleep
+from urllib.parse import unquote, urlsplit
+import psycopg
+
+url = urlsplit(os.environ['MARKETPLACE_DATABASE_URL'])
+with psycopg.connect(
+    host='postgres', dbname='marketplace_db', user='marketplace',
+    password=unquote(url.password), connect_timeout=3, autocommit=True,
+) as observer:
+    def idle_count():
+        return observer.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() "
+            "AND usename=current_user AND state='idle'"
+        ).fetchone()[0]
+    before = idle_count()
+    for _ in range(120):
+        connection = HTTPConnection('marketplace', 8000, timeout=5)
+        try:
+            connection.request('GET', '/api/v1/categories?limit=1')
+            response = connection.getresponse()
+            response.read()
+            assert response.status == 200, 'Catalog request failed during connection probe'
+        finally:
+            connection.close()
+    for _ in range(20):
+        after = idle_count()
+        if after <= before + 2 and after < 10:
+            break
+        sleep(0.1)
+    assert after <= before + 2 and after < 10, (before, after)
+print('ASGI owner connections were released after 120 HTTP requests.')
+"""
+    result = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "kapo-test_default",
+            "--env-file",
+            str(ROOT / "artifacts/test-stack/.env"),
+            "kapo-backend:test",
+            "python",
+            "-c",
+            code,
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "connections were released" in result.stdout

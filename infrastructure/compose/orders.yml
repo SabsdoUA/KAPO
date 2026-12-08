@@ -1,0 +1,117 @@
+# Single-item purchase requests and chat: Commerce owns orders and shipments, Messaging
+# owns conversations, attachments, system cards and each account's KAPO chat.
+# Notifications posts saved-search matches to that chat. Applied with the supply profile.
+# Probe often while a container starts, then rarely: each probe starts a Python process.
+x-http-probe: &http-probe
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 60s
+  start_interval: 1s
+services:
+  gateway:
+    environment:
+      COMMERCE_GATEWAY_KEY: ${COMMERCE_GATEWAY_KEY:?Missing Commerce gateway key}
+      MESSAGING_GATEWAY_KEY: ${MESSAGING_GATEWAY_KEY:?Missing Messaging gateway key}
+    depends_on:
+      commerce:
+        condition: service_healthy
+      messaging:
+        condition: service_healthy
+  identity:
+    environment:
+      IDENTITY_CALLER_KEYS: '{"gateway":"${IDENTITY_GATEWAY_KEY}","notifications":"${IDENTITY_NOTIFICATIONS_KEY}","marketplace":"${MARKETPLACE_IDENTITY_KEY}","moderation":"${MODERATION_IDENTITY_KEY}","ai-search":"${AI_SEARCH_IDENTITY_KEY}","commerce":"${COMMERCE_IDENTITY_KEY:?Missing Commerce Identity key}","messaging":"${MESSAGING_IDENTITY_KEY:?Missing Messaging Identity key}"}'
+  marketplace:
+    environment:
+      MARKETPLACE_COMMERCE_KEY: ${MARKETPLACE_COMMERCE_KEY:?Missing Marketplace Commerce key}
+      MARKETPLACE_MESSAGING_KEY: ${MARKETPLACE_MESSAGING_KEY:?Missing Marketplace Messaging key}
+  notifications-search-worker:
+    environment:
+      MESSAGING_NOTIFICATIONS_KEY: ${MESSAGING_NOTIFICATIONS_KEY:?Missing Messaging Notifications key}
+    depends_on:
+      messaging:
+        condition: service_healthy
+  messaging:
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-messaging
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      args: {SERVICE: messaging}
+    profiles: [full]
+    restart: unless-stopped
+    command: [uvicorn, "kapo.asgi:application", --host, 0.0.0.0, --port, "8000", --no-access-log]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      DJANGO_SETTINGS_MODULE: kapo.settings
+      MESSAGING_DATABASE_URL: ${MESSAGING_DATABASE_URL:?Missing Messaging database}
+      MESSAGING_SERVICE_SECRET: ${MESSAGING_SERVICE_SECRET:?Missing Messaging service secret}
+      MESSAGING_GATEWAY_KEY: ${MESSAGING_GATEWAY_KEY:?Missing Messaging gateway key}
+      MESSAGING_COMMERCE_KEY: ${MESSAGING_COMMERCE_KEY:?Missing Messaging Commerce key}
+      MESSAGING_NOTIFICATIONS_KEY: ${MESSAGING_NOTIFICATIONS_KEY:?Missing Messaging Notifications key}
+      MARKETPLACE_MESSAGING_KEY: ${MARKETPLACE_MESSAGING_KEY:?Missing Marketplace Messaging key}
+      MESSAGING_IDENTITY_KEY: ${MESSAGING_IDENTITY_KEY:?Missing Messaging Identity key}
+    healthcheck:
+      <<: *http-probe
+      test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]
+  commerce:
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-commerce
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      args: {SERVICE: commerce}
+    profiles: [full]
+    restart: unless-stopped
+    command: [uvicorn, "kapo.asgi:application", --host, 0.0.0.0, --port, "8000", --no-access-log]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &commerce
+      APP_ENV: local
+      DJANGO_SETTINGS_MODULE: kapo.settings
+      COMMERCE_DATABASE_URL: ${COMMERCE_DATABASE_URL:?Missing Commerce database}
+      COMMERCE_SERVICE_SECRET: ${COMMERCE_SERVICE_SECRET:?Missing Commerce service secret}
+      COMMERCE_GATEWAY_KEY: ${COMMERCE_GATEWAY_KEY:?Missing Commerce gateway key}
+      MARKETPLACE_COMMERCE_KEY: ${MARKETPLACE_COMMERCE_KEY:?Missing Marketplace Commerce key}
+      MESSAGING_COMMERCE_KEY: ${MESSAGING_COMMERCE_KEY:?Missing Messaging Commerce key}
+      COMMERCE_IDENTITY_KEY: ${COMMERCE_IDENTITY_KEY:?Missing Commerce Identity key}
+      # The labeled simulated carrier profile runs only in the isolated test stack.
+      COMMERCE_CARRIER_SIMULATION: ${KAPO_TEST_FIXTURES:-0}
+      COMMERCE_RATE_CARD: ${COMMERCE_RATE_CARD:-}
+      PACKETA_API_KEY: ${PACKETA_API_KEY:-}
+      PACKETA_API_PASSWORD: ${PACKETA_API_PASSWORD:-}
+      PACKETA_ESHOP: ${PACKETA_ESHOP:-}
+      PACKETA_SK_HOME_CARRIER_ID: ${PACKETA_SK_HOME_CARRIER_ID:-}
+      GLS_API_URL: ${GLS_API_URL:-https://api.test.mygls.sk}
+      GLS_USERNAME: ${GLS_USERNAME:-}
+      GLS_PASSWORD: ${GLS_PASSWORD:-}
+      GLS_CLIENT_NUMBER: ${GLS_CLIENT_NUMBER:-}
+      GLS_POINT_SOURCE: ${GLS_POINT_SOURCE:-public}
+    healthcheck:
+      <<: *http-probe
+      test: [CMD, python, -I, -S, -c, "import socket; s = socket.create_connection(('127.0.0.1', 8000), 3); s.sendall(b'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n'); raise SystemExit(s.recv(12)[9:] != b'200')"]
+  commerce-worker:
+    image: ${COMPOSE_PROJECT_NAME:-kapo-local}-commerce
+    profiles: [full]
+    command: [python, -m, django, work_commerce]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    depends_on:
+      commerce:
+        condition: service_healthy
+      messaging:
+        condition: service_healthy
+    environment: *commerce

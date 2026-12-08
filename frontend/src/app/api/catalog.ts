@@ -25,12 +25,13 @@ async function pages<T>(url: URL, signal: AbortSignal) {
   return items;
 }
 
-export function useCatalog(category: string, sort: string) {
+export function useCatalog(category: string, sort: string, query = '') {
   return useQuery({
-    queryKey: ['catalog', category, sort],
+    queryKey: ['catalog', category, sort, query],
     queryFn: ({ signal }) => {
       const url = new URL('/api/v1/listings', location.origin);
       if (category) url.searchParams.set('category', category);
+      if (query) url.searchParams.set('q', query);
       url.searchParams.set('sort', sort);
       return pages<ListingSummary>(url, signal);
     },

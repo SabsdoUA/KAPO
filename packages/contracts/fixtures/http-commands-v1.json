@@ -60,6 +60,9 @@
   "withdrawListing": {
     "reason": "fixture"
   },
+  "changeOwnListingStatus": {
+    "action": "pause"
+  },
   "createSearchSession": {
     "locale": "sk"
   },
@@ -95,6 +98,9 @@
       "attributes": {},
       "sort": "relevance"
     }
+  },
+  "renameSearchHistory": {
+    "title": "Birthday gift ideas"
   },
   "createConversation": {
     "listing_id": "30000000-0000-4000-8000-000000000001"
@@ -274,6 +280,17 @@
     ],
     "listing_id": "30000000-0000-4000-8000-000000000001",
     "user_id": "30000000-0000-4000-8000-000000000001"
+  },
+  "updatePrivateProfile": {
+    "username": "alpha_buyer",
+    "first_name": "Alpha",
+    "last_name": "Buyer",
+    "phone": "",
+    "country": "Slovakia",
+    "city": "",
+    "shipping_address": "",
+    "postal_code": "",
+    "revision": 1
   },
   "applyModerationDecision": {
     "decision_id": "30000000-0000-4000-8000-000000000001",

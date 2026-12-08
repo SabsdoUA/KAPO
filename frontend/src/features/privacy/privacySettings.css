@@ -1,0 +1,194 @@
+.privacy-settings {
+  container-type: inline-size;
+  flex: none;
+  width: min(100%, 960px);
+  margin-inline: auto;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.privacy-settings .page-bar {
+  margin-bottom: var(--space-5);
+}
+
+.settings-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.settings-card {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+}
+
+.settings-card h2 {
+  margin-bottom: 8px;
+  font-size: 18px;
+  font-weight: var(--weight-semibold);
+  line-height: 24px;
+}
+
+.settings-card p,
+.settings-row small,
+.settings-models dd,
+.settings-message {
+  color: var(--muted);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  min-height: 48px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.settings-row:last-child {
+  border-bottom: 0;
+}
+
+.settings-row strong,
+.settings-models dt {
+  font-weight: var(--weight-medium);
+}
+
+.settings-row small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.settings-email {
+  overflow-wrap: anywhere;
+}
+
+.settings-links {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-card .settings-links {
+  padding-bottom: 0;
+}
+
+/* Shared .button; these keep long labels wrapping inside narrow cards. */
+.settings-action {
+  max-width: 100%;
+  min-height: max(var(--control-md), var(--touch-target));
+  font-size: var(--text-sm);
+  text-align: start;
+  white-space: normal;
+}
+
+.settings-models {
+  margin: 8px 0 0;
+}
+
+.settings-models .settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.settings-models dd {
+  margin: 0;
+  font-size: 13px;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.settings-toggle {
+  cursor: pointer;
+}
+
+.privacy-settings .settings-toggle input {
+  position: relative;
+  appearance: none;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--muted);
+  cursor: inherit;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.privacy-settings .settings-toggle input::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto auto 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: currentColor;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.privacy-settings .settings-toggle input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.privacy-settings .settings-toggle input:checked::before {
+  transform: translateX(16px);
+}
+
+.settings-toggle:has(input:disabled) {
+  cursor: wait;
+}
+
+.privacy-settings .settings-toggle input:disabled {
+  opacity: 0.65;
+}
+
+.settings-card fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings-card > .settings-action,
+.settings-card fieldset > .settings-action,
+.settings-message:not(:empty) {
+  margin-top: 12px;
+}
+
+@container (min-width: 660px) {
+  .settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 479px) {
+  .settings-models .settings-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .settings-models dd {
+    text-align: start;
+  }
+}
+
+@media (forced-colors: active) {
+  .privacy-settings .settings-toggle input {
+    appearance: auto;
+  }
+  .privacy-settings .settings-toggle input::before {
+    display: none;
+  }
+}

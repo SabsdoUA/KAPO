@@ -1,6 +1,7 @@
-import asyncio
-import importlib.util
+import importlib
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -8,15 +9,17 @@ ROOT = Path(__file__).resolve().parents[2]
 def request(path, monkeypatch, tmp_path, method="GET"):
     (tmp_path / "index.html").write_text("KAPO")
     monkeypatch.setenv("FRONTEND_ROOT", str(tmp_path))
-    spec = importlib.util.spec_from_file_location("gateway", ROOT / "backend/gateway/kapo/asgi.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    monkeypatch.syspath_prepend(str(ROOT / "backend/gateway"))
+    module = importlib.import_module("kapo.asgi")
     events = []
 
     async def send(event):
         events.append(event)
 
-    asyncio.run(module.application({"type": "http", "path": path, "method": method}, None, send))
+    response = module.application({"type": "http", "path": path, "method": method}, None, send)
+    # Static dispatch has no external I/O or event-loop dependency.
+    with pytest.raises(StopIteration):
+        response.send(None)
     return events
 
 
@@ -37,3 +40,106 @@ def test_traversal_and_mutation_are_denied(monkeypatch, tmp_path):
 
 def test_head_has_no_body(monkeypatch, tmp_path):
     assert request("/", monkeypatch, tmp_path, "HEAD")[1]["body"] == b""
+
+
+def test_order_routes_are_allowlisted_and_authenticated(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "backend/gateway"))
+    routes = importlib.import_module("kapo.routes.commerce")
+    order = "/api/v1/orders/" + "0" * 8 + "-0000-4000-8000-" + "0" * 12
+    for path, audience in (
+        ("/api/v1/checkout/" + order[-36:], "commerce"),
+        (order + "/decision", "commerce"),
+        (order + "/cancel", "commerce"),
+        (order + "/shipment/label", "commerce"),
+        ("/api/v1/delivery-points", "commerce"),
+        ("/api/v1/conversations/" + order[-36:] + "/read", "messaging"),
+        ("/api/v1/conversations/" + order[-36:] + "/attachments", "messaging"),
+        ("/api/v1/conversations/" + order[-36:] + "/attachments/" + order[-36:], "messaging"),
+        ("/api/v1/conversations/system/messages", "messaging"),
+        ("/api/v1/conversations/system/read", "messaging"),
+    ):
+        policy = routes.route_for(path, commerce_enabled=True, messaging_enabled=True)
+        assert policy is not None and policy.audience == audience and policy.authenticated
+    for path in (
+        order + "/shipment/../decision",
+        "/api/v1/orders/1",
+        "/internal/v1/orders",
+        "/api/v1/conversations/system/attachments",
+        "/api/v1/conversations/" + order[-36:] + "/attachments/x",
+    ):
+        assert routes.route_for(path, commerce_enabled=True, messaging_enabled=True) is None
+    assert routes.route_for(order, commerce_enabled=False, messaging_enabled=True) is None
+
+
+def _asgi(module, call, scope, body=b""):
+    import asyncio
+
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(event):
+        sent.append(event)
+
+    asyncio.run(call(scope, receive, send))
+    return sent
+
+
+def test_photo_upload_and_chat_downloads_pass_through(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "backend/gateway"))
+    listings = importlib.import_module("kapo.routes.listings")
+    middleware = importlib.import_module("kapo.middleware")
+    calls = []
+
+    def exchange(host, port, method, target, headers, payload, limit, timeout=10):
+        calls.append((host, method, target, limit))
+        if host == "object-storage":
+            return 200, "application/xml", b"", {}
+        return (
+            200,
+            "application/pdf",
+            b"%PDF-1.4",
+            {"Content-Disposition": "attachment", "Cache-Control": "private, max-age=86400"},
+        )
+
+    monkeypatch.setattr(listings, "_exchange", exchange)
+    photo = b"\xff\xd8\xff" + b"0" * 61
+    sent = _asgi(
+        listings,
+        lambda scope, receive, send: listings.upload(scope, receive, send, "http://localhost:8080"),
+        {
+            "type": "http",
+            "method": "PUT",
+            "path": "/kapo-originals/drafts/x/y",
+            "query_string": b"X-Amz-Signature=abc",
+            "headers": [
+                (b"host", b"localhost:8080"),
+                (b"content-type", b"image/jpeg"),
+                (b"content-length", str(len(photo)).encode()),
+                (b"x-amz-checksum-sha256", b"A" * 43 + b"="),
+            ],
+        },
+        photo,
+    )
+    assert sent[0]["status"] == 204 and calls[-1][0] == "object-storage"
+
+    chat = "/api/v1/conversations/" + "0" * 8 + "-0000-4000-8000-" + "0" * 12
+    sent = _asgi(
+        listings,
+        lambda scope, receive, send: listings.dispatch(
+            scope, receive, send, middleware.RoutePolicy("messaging", authenticated=True)
+        ),
+        {
+            "type": "http",
+            "method": "GET",
+            "path": chat + "/attachments/" + "1" * 8 + "-0000-4000-8000-" + "0" * 12,
+            "query_string": b"",
+            "headers": [],
+        },
+    )
+    headers = dict(sent[0]["headers"])
+    assert sent[0]["status"] == 200 and headers[b"content-disposition"] == b"attachment"
+    assert headers[b"cache-control"] == b"private, max-age=86400"
+    assert headers[b"x-content-type-options"] == b"nosniff"
+    assert calls[-1][3] > 10 * 1024 * 1024

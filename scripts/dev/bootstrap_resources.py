@@ -92,6 +92,14 @@ def main() -> None:
             with psycopg.connect(**configuration) as owned:
                 owned.execute(Path("/app/database-init.sql").read_text())
                 owned.execute("SELECT 1")
+            if owner == "ai_search":
+                with psycopg.connect(
+                    host="postgres",
+                    dbname=database,
+                    user="kapo_admin",
+                    password=os.environ["POSTGRES_ADMIN_PASSWORD"],
+                ) as extension_admin:
+                    extension_admin.execute("CREATE EXTENSION IF NOT EXISTS vector")
         for database in ("postgres", "template1"):
             admin.execute(
                 sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(

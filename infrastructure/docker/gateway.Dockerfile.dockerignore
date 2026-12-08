@@ -1,4 +1,6 @@
 **
+!artifacts
+!artifacts/frontend-active
+!artifacts/frontend-active/**
 !frontend
-!frontend/dist
-!frontend/dist/**
+!frontend/approved-build.sha256

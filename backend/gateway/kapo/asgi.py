@@ -7,10 +7,11 @@ import re
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+
+from .middleware import GatewayAuth
 
 
-async def application(scope: dict[str, Any], receive: Any, send: Any) -> None:
+async def _application(scope: dict[str, Any], receive: Any, send: Any) -> None:
     if scope["type"] == "lifespan":
         while True:
             event = await receive()
@@ -22,8 +23,14 @@ async def application(scope: dict[str, Any], receive: Any, send: Any) -> None:
     if scope["type"] != "http":
         await send({"type": "websocket.close", "code": 1008})
         return
-    path = unquote(scope.get("path", "/"))
+    path = scope.get("path", "/")
     method = scope.get("method", "GET")
+    if os.environ.get("KAPO_SUPPLY_ENABLED") == "1":
+        from .routes import listings
+
+        if listings.UPLOAD.fullmatch(path):
+            await listings.upload(scope, receive, send, os.environ["KAPO_PUBLIC_ORIGIN"])
+            return
     if (
         os.environ.get("KAPO_ALPHA_CATALOG") == "1"
         and catalog_path(path)
@@ -39,21 +46,33 @@ async def application(scope: dict[str, Any], receive: Any, send: Any) -> None:
 
 
 def catalog_path(path: str) -> bool:
-    return path in {"/api/v1/listings", "/api/v1/categories", "/health/ready"} or bool(
-        re.fullmatch(r"/api/v1/listings/[0-9a-fA-F-]{36}", path)
+    return (
+        path in {"/api/v1/listings", "/api/v1/categories", "/health/ready"}
+        or bool(re.fullmatch(r"/api/v1/listings/[0-9a-fA-F-]{36}", path))
+        or (
+            os.environ.get("KAPO_SUPPLY_ENABLED") == "1"
+            and bool(
+                re.fullmatch(r"/api/v1/listings/[0-9a-fA-F-]{36}/images/[0-9a-fA-F-]{36}", path)
+            )
+        )
     )
 
 
 def proxy_catalog(
     path: str, query: bytes, method: str
 ) -> tuple[int, list[tuple[bytes, bytes]], bytes]:
-    conn = HTTPConnection("marketplace", 8000, timeout=4)
+    conn = HTTPConnection(
+        os.environ.get("GATEWAY_MARKETPLACE_HOST", "marketplace"),
+        int(os.environ.get("GATEWAY_MARKETPLACE_PORT", "8000")),
+        timeout=4,
+    )
     try:
         conn.request(method, path + ("?" + query.decode("ascii") if query else ""))
         response = conn.getresponse()
+        content_type = response.getheader("Content-Type", "application/json")
         return (
             response.status,
-            [(b"content-type", b"application/json"), (b"cache-control", b"no-store")],
+            [(b"content-type", content_type.encode("latin-1")), (b"cache-control", b"no-store")],
             response.read(),
         )
     except (OSError, HTTPException, ValueError):
@@ -90,3 +109,27 @@ def static_response(path: str, method: str) -> tuple[int, list[tuple[bytes, byte
         ),
     ]
     return status, headers, b"" if method == "HEAD" else content
+
+
+application = GatewayAuth(_application)
+identity_enabled = os.environ.get("KAPO_IDENTITY_ENABLED") == "1"
+if identity_enabled or os.environ.get("AI_SEARCH_GATEWAY_KEY"):
+    from .routes.identity import mount_identity
+
+    application = mount_identity(
+        _application,
+        key=os.environ.get("IDENTITY_GATEWAY_KEY", ""),
+        origin=os.environ["KAPO_PUBLIC_ORIGIN"],
+        csrf_key=os.environ["IDENTITY_BROWSER_CSRF_KEY"],
+        marketplace_key=os.environ.get("MARKETPLACE_GATEWAY_KEY", ""),
+        moderation_key=os.environ["MODERATION_GATEWAY_KEY"]
+        if os.environ.get("KAPO_SUPPLY_ENABLED") == "1"
+        else None,
+        search_key=os.environ.get("AI_SEARCH_GATEWAY_KEY"),
+        search_host=os.environ.get("GATEWAY_AI_SEARCH_HOST", "ai-search"),
+        search_port=int(os.environ.get("GATEWAY_AI_SEARCH_PORT", "8000")),
+        identity_enabled=identity_enabled,
+        notifications_key=os.environ.get("NOTIFICATIONS_GATEWAY_KEY"),
+        commerce_key=os.environ.get("COMMERCE_GATEWAY_KEY"),
+        messaging_key=os.environ.get("MESSAGING_GATEWAY_KEY"),
+    )

@@ -1453,6 +1453,16 @@
             "required": false
           },
           {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the listing title or location; applied before pagination.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false
+          },
+          {
             "name": "sort",
             "in": "query",
             "schema": {
@@ -2028,6 +2038,300 @@
         }
       }
     },
+    "/me/listings/dashboard": {
+      "get": {
+        "operationId": "listSellerDashboard",
+        "x-actor": "Seller",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 65535
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 24
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SellerDashboardPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerDashboardPage"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "Own listings in every state with current content, cover photo and 30 days of daily view and favorite counts."
+      }
+    },
+    "/me/listings/{id}": {
+      "delete": {
+        "operationId": "deleteOwnListing",
+        "x-actor": "Owner",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "Permanently removes the listing, its revisions, statistics, favorites and photos; reserved listings 409."
+      }
+    },
+    "/me/listings/{id}/status": {
+      "post": {
+        "operationId": "changeOwnListingStatus",
+        "x-actor": "Owner",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListingVersion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingVersion"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "pause and resume catalog visibility, or mark_sold and mark_available for a sale outside KAPO.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "pause",
+                      "resume",
+                      "mark_sold",
+                      "mark_available"
+                    ]
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/listings/{id}/views": {
+      "post": {
+        "operationId": "recordListingView",
+        "x-actor": "Guest/user",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          },
+          {
+            "csrf": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "Counts at most one view per visitor and day for a visible listing; the seller's own views are ignored."
+      }
+    },
     "/listing-drafts/{id}/images": {
       "post": {
         "operationId": "grantDraftUpload",
@@ -2162,6 +2466,80 @@
                 "additionalProperties": false
               }
             }
+          }
+        }
+      }
+    },
+    "/listing-drafts/{id}/images/{image_id}": {
+      "delete": {
+        "operationId": "removeDraftPhoto",
+        "x-actor": "Owner",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "name": "image_id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Draft"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -2828,6 +3206,227 @@
         }
       }
     },
+    "/search/models": {
+      "get": {
+        "operationId": "getSearchModels",
+        "security": [{"session": []}],
+        "responses": {
+          "200": {
+            "description": "Configured search models",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/SearchModels"}
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Error401"},
+          "503": {"$ref": "#/components/responses/Error503"}
+        }
+      }
+    },
+    "/search/history": {
+      "get": {
+        "operationId": "listSearchHistory",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SearchHistoryPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchHistoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/search/history/{id}": {
+      "get": {
+        "operationId": "getSearchHistory",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SearchHistoryDetail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchHistoryDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "renameSearchHistory",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchHistoryRename"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "SearchHistoryEntry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchHistoryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSearchHistory",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Conversation deleted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/search/sessions": {
       "post": {
         "operationId": "createSearchSession",
@@ -2964,6 +3563,21 @@
           "412": {
             "$ref": "#/components/responses/Error412"
           },
+          "413": {
+            "description": "The combined attachment payload exceeds the gateway limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {"const": "PAYLOAD_TOO_LARGE"}
+                  },
+                  "required": ["code"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "428": {
             "$ref": "#/components/responses/Error428"
           },
@@ -3010,10 +3624,14 @@
                   "message": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 65535
+                    "maxLength": 500
                   },
                   "active_listing_id": {
                     "$ref": "#/components/schemas/Id"
+                  },
+                  "defer_review": {
+                    "type": "boolean",
+                    "description": "Return indexed results at once and leave the local model's review to the review operation."
                   }
                 },
                 "required": [
@@ -3021,9 +3639,117 @@
                 ],
                 "additionalProperties": false
               }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "active_listing_id": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "images": {
+                    "description": "One to three JPEG, PNG or WebP photographs, each up to 4 MiB. Repeat the images field for multiple files.",
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                },
+                "required": ["images"],
+                "additionalProperties": false
+              },
+              "encoding": {
+                "images": {
+                  "contentType": "image/jpeg, image/png, image/webp"
+                }
+              }
             }
           }
         }
+      }
+    },
+    "/search/sessions/{id}/review": {
+      "post": {
+        "operationId": "reviewSearchTurn",
+        "x-actor": "Search session owner",
+        "security": [
+          {
+            "guest": [],
+            "csrf": []
+          },
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "required": true
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SearchResult",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "Replace the indexed results of the latest turn with the local model's judgment. The criteria version does not change; a newer turn makes the review fail with 412, and a turn with nothing to review fails with 409. When the model gives no answer the indexed results are returned unchanged."
       }
     },
     "/search/comparisons": {
@@ -6305,6 +7031,39 @@
       }
     },
     "/me/notification-preferences": {
+      "get": {
+        "operationId": "getNotificationPreferences",
+        "x-actor": "Owner",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "NotificationPreferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          }
+        }
+      },
       "patch": {
         "operationId": "updateNotificationPreferences",
         "x-actor": "Owner",
@@ -7469,6 +8228,414 @@
           }
         }
       }
+    },
+    "/me/profile": {
+      "get": {
+        "operationId": "getPrivateProfile",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private profile.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updatePrivateProfile",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private profile.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin or CSRF token rejected.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid profile fields.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Profile revision is stale or the requested username is taken.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Profile request is too large.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Profile update requires JSON.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivateProfileUpdate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/profile/avatar": {
+      "get": {
+        "operationId": "getPrivateProfileAvatar",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private JPEG profile picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account has no profile picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headPrivateProfileAvatar",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private JPEG profile picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account has no profile picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putPrivateProfileAvatar",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private profile.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin or CSRF token rejected.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Profile revision is stale.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Picture exceeds 4 MiB.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deletePrivateProfileAvatar",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private profile.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin or CSRF token rejected.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Profile revision is stale.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -7917,6 +9084,21 @@
               "minLength": 1,
               "maxLength": 65535
             }
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 30,
+            "pattern": "^[A-Za-z0-9_.-]{3,30}$"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -8196,6 +9378,11 @@
       "SearchCriteria": {
         "type": "object",
         "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
           "category_id": {
             "$ref": "#/components/schemas/Id"
           },
@@ -8249,6 +9436,11 @@
               "views",
               "for_you"
             ]
+          },
+          "published_within_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
           }
         },
         "required": [
@@ -8267,6 +9459,7 @@
           },
           "unmet_constraints": {
             "type": "array",
+            "minItems": 1,
             "items": {
               "type": "string",
               "minLength": 1,
@@ -8297,9 +9490,189 @@
           "reset_at"
         ]
       },
+      "SearchHistoryEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "updated_at"
+        ]
+      },
+      "SearchHistoryRename": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "SearchModels": {
+        "type": "object",
+        "properties": {
+          "assistant": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "catalog": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "vision": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        },
+        "required": ["assistant", "catalog", "vision"],
+        "additionalProperties": false
+      },
+      "SearchHistoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHistoryEntry"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [{"type": "string"}, {"type": "null"}]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
+      "SearchHistoryTurn": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reply": {
+            "type": "object",
+            "properties": {
+              "criteria": {
+                "$ref": "#/components/schemas/SearchCriteria"
+              },
+              "match_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "alternative_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "preview_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "suggestion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 180
+              },
+              "answer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1600
+              },
+              "clarification": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "criteria",
+              "match_count",
+              "alternative_count",
+              "preview_count"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "created_at",
+          "reply"
+        ]
+      },
+      "SearchHistoryDetail": {
+        "type": "object",
+        "properties": {
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHistoryTurn"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [{"type": "string"}, {"type": "null"}]
+          },
+          "result": {
+            "$ref": "#/components/schemas/SearchResult"
+          },
+          "catalog_unavailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "turns",
+          "next_cursor"
+        ]
+      },
       "SearchResult": {
         "type": "object",
         "properties": {
+          "model_review_pending": {
+            "type": "boolean",
+            "description": "These are indexed results; request the local model's review of them with the review operation."
+          },
+          "reasons": {
+            "type": "object",
+            "description": "Why the local model picked a shown listing, keyed by listing id, in the session language.",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 140
+            }
+          },
+          "visual_search": {
+            "type": "boolean",
+            "description": "Results use photo evidence. Exact matches require catalog model evidence."
+          },
+          "similar_matches": {
+            "type": "array",
+            "description": "Similar seller listings that satisfy the explicit filters.",
+            "items": {
+              "$ref": "#/components/schemas/ListingSummary"
+            }
+          },
+          "catalog_preview_similar": {
+            "type": "array",
+            "description": "Similar non-purchasable Alpha examples that satisfy the explicit filters.",
+            "items": {
+              "$ref": "#/components/schemas/ListingSummary"
+            }
+          },
+          "history_turn": {
+            "$ref": "#/components/schemas/SearchHistoryTurn"
+          },
           "session_id": {
             "$ref": "#/components/schemas/Id"
           },
@@ -8321,6 +9694,30 @@
             "items": {
               "$ref": "#/components/schemas/Alternative"
             }
+          },
+          "catalog_previews": {
+            "type": "array",
+            "description": "Unpurchasable local Alpha catalog examples shown separately from seller inventory.",
+            "items": {
+              "$ref": "#/components/schemas/ListingSummary"
+            }
+          },
+          "catalog_preview_alternatives": {
+            "type": "array",
+            "description": "Unpurchasable local Alpha examples outside the requested constraints.",
+            "items": {
+              "$ref": "#/components/schemas/Alternative"
+            }
+          },
+          "suggestion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1600
           },
           "clarification": {
             "type": "string",
@@ -9239,13 +10636,22 @@
               "pending",
               "review_required",
               "approved",
-              "rejected"
+              "rejected",
+              "unavailable"
             ]
           },
           "reason": {
             "type": "string",
             "minLength": 1,
             "maxLength": 65535
+          },
+          "violations": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "suggested_changes": {
+            "type": "array",
+            "items": {"type": "string"}
           },
           "appeal_url": {
             "type": "string",
@@ -9709,6 +11115,241 @@
           "next_cursor"
         ]
       },
+      "SellerListing": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "in_review",
+              "needs_changes",
+              "active",
+              "paused",
+              "sold",
+              "withdrawn",
+              "hidden"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 180
+          },
+          "price_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 65535
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "used"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 65535
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photo_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_pending": {
+            "type": "boolean"
+          },
+          "moderation_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unreviewed",
+                  "pending",
+                  "review_required",
+                  "approved",
+                  "rejected",
+                  "unavailable"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unpublished_changes": {
+            "type": "boolean"
+          },
+          "seller_marked_sold": {
+            "type": "boolean"
+          },
+          "views_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 30,
+            "maxItems": 30
+          },
+          "favorites_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "favorites": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 30,
+            "maxItems": 30
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "state",
+          "title",
+          "price_cents",
+          "category_id",
+          "condition",
+          "location",
+          "image_url",
+          "photo_count",
+          "created_at",
+          "updated_at",
+          "published_at",
+          "review_pending",
+          "moderation_status",
+          "unpublished_changes",
+          "seller_marked_sold",
+          "views_total",
+          "views",
+          "favorites_total",
+          "favorites"
+        ]
+      },
+      "SellerDashboardPage": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "minItems": 30,
+            "maxItems": 30
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerListing"
+            }
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 65535
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "days",
+          "items",
+          "next_cursor"
+        ]
+      },
+      "ListingVersion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ]
+      },
       "OwnListingPage": {
         "type": "object",
         "properties": {
@@ -10051,6 +11692,130 @@
             ]
           }
         ]
+      },
+      "PrivateProfileUpdate": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 30,
+            "pattern": "^[A-Za-z0-9_.-]{3,30}$"
+          },
+          "first_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "last_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "shipping_address": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "postal_code": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "username",
+          "first_name",
+          "last_name",
+          "phone",
+          "country",
+          "city",
+          "shipping_address",
+          "postal_code",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "PrivateProfile": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 30,
+            "pattern": "^[A-Za-z0-9_.-]{3,30}$"
+          },
+          "first_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "last_name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "shipping_address": {
+            "type": "string",
+            "maxLength": 250
+          },
+          "postal_code": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "username",
+          "first_name",
+          "last_name",
+          "phone",
+          "country",
+          "city",
+          "shipping_address",
+          "postal_code",
+          "revision",
+          "email",
+          "avatar_url"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {

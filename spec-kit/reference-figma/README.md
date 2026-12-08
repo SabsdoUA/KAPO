@@ -1,5 +1,7 @@
 # kapo. — AI marketplace frontend
 
+> Historical reference documentation only. This directory no longer contains the runnable frontend, its package manifest, tests or Figma render snapshots. The active application is `frontend/` at the workspace root; use the root README and `spec-kit/docs/local-development.md`. The commands and capability descriptions below describe the archived reference export, not the current Docker Alpha.
+
 Production-oriented React frontend for **kapo.**, an AI-assisted second-hand marketplace (Slovak / English, EUR).
 It implements the Figma prototype screens: **Domov** (Home), **Detail predmetu**, **Kategórie**, **Obľúbené**,
 **Moje vyhľadávania**, **Predať predmet** and **Prihlásenie / Registrácia**, together with their dialogs and states. All backend
