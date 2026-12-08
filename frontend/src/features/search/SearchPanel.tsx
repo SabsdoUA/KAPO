@@ -1,5 +1,99 @@
 import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import type { Locale } from '../../locales';
+
+/* After this long a running search says it is still working. */
+const SLOW_AFTER_MS = 6000;
+
+export function useSlowFlag(pending: boolean) {
+  const [slow, setSlow] = useState(false);
+  if (!pending && slow) setSlow(false);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [pending]);
+  return pending && slow;
+}
+
+function searchProgressText(
+  locale: Locale,
+  {
+    photoTurn,
+    uploadProgress,
+    slow,
+  }: {
+    photoTurn?: boolean | undefined;
+    uploadProgress?: number | null | undefined;
+    slow?: boolean | undefined;
+  },
+) {
+  const sk = locale === 'sk';
+  // Stages come only from the request itself: the upload and its end.
+  const label =
+    photoTurn && uploadProgress != null
+      ? sk
+        ? 'Nahrávame obrázky…'
+        : 'Uploading images…'
+      : photoTurn
+        ? sk
+          ? 'Analyzujeme obrázky a hľadáme inzeráty…'
+          : 'Analyzing images and searching listings…'
+        : sk
+          ? 'Hľadáme inzeráty…'
+          : 'Searching listings…';
+  return slow
+    ? label +
+        ' ' +
+        (sk
+          ? 'Vyhľadávanie ešte prebieha, chvíľu strpenia.'
+          : 'The search is still running, hang on a moment.')
+    : label;
+}
+
+/**
+ * The reply bubble of a running search: three dots and the current stage.
+ * Its words are spoken by the status line under the conversation, so the
+ * bubble itself is not announced a second time.
+ */
+export function SearchProgress({
+  locale,
+  photoTurn,
+  uploadProgress,
+  slow,
+}: {
+  locale: Locale;
+  photoTurn?: boolean | undefined;
+  uploadProgress?: number | null | undefined;
+  slow?: boolean | undefined;
+}) {
+  const sk = locale === 'sk';
+  const uploading = photoTurn && uploadProgress != null;
+  const label = searchProgressText(locale, { photoTurn, uploadProgress });
+  return (
+    <div className="search-progress" aria-hidden="true">
+      <p>
+        <span className="typing-dots">
+          <span />
+          <span />
+          <span />
+        </span>
+        <span>
+          {label}
+          {uploading && ` ${uploadProgress}%`}
+        </span>
+      </p>
+      {uploading && <progress value={uploadProgress} max={100} />}
+      {slow && (
+        <p className="search-progress-slow">
+          {sk
+            ? 'Vyhľadávanie ešte prebieha, chvíľu strpenia.'
+            : 'The search is still running, hang on a moment.'}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function SearchFeedback({
   locale,
@@ -9,6 +103,8 @@ export function SearchFeedback({
   reviewing,
   photoTurn,
   uploadProgress,
+  slow,
+  summary,
   retry,
   browse,
 }: {
@@ -19,43 +115,32 @@ export function SearchFeedback({
   reviewing?: boolean | undefined;
   photoTurn?: boolean | undefined;
   uploadProgress?: number | null | undefined;
+  slow?: boolean | undefined;
+  /* Spoken once a search ends: what it found. */
+  summary?: string | undefined;
   retry: () => void;
   browse: () => void;
 }) {
   const sk = locale === 'sk';
+  // A running request is shown in the chat (SearchProgress); this line only
+  // carries its spoken status, so the composer below does not move.
   if (pending) {
-    if (photoTurn && uploadProgress != null) {
-      const label = sk ? 'Nahrávam obrázky…' : 'Uploading images…';
-      return (
-        <div role="status" className="search-upload">
-          <p>
-            {label} {uploadProgress}%
-          </p>
-          <progress value={uploadProgress} max={100} aria-label={label} />
-        </div>
-      );
-    }
     return (
-      <p role="status">
-        {photoTurn
-          ? sk
-            ? 'Analyzujem obrázky a hľadám ponuky…'
-            : 'Analyzing images and searching listings…'
-          : sk
-            ? 'Hľadám ponuky…'
-            : 'Searching listings…'}
-      </p>
+      <span className="sr-only">
+        {searchProgressText(locale, { photoTurn, uploadProgress, slow })}
+      </span>
     );
   }
   if (reviewing && !error) {
     return (
-      <p role="status" className="search-review">
+      <p className="search-review">
         {sk
           ? 'AI ešte overuje, ktoré ponuky sa hodia…'
           : 'AI is still checking which listings fit…'}
       </p>
     );
   }
+  if (!error && summary) return <span className="sr-only">{summary}</span>;
   if (
     error === 'AI_RATE_LIMITED' ||
     error === 'AI_LIMIT_REACHED' ||
@@ -71,7 +156,7 @@ export function SearchFeedback({
         }).format(reset)
       : null;
     return (
-      <p role="status">
+      <p>
         {hourly
           ? sk
             ? 'Hodinový limit AI vyhľadávania bol dosiahnutý.'
@@ -129,13 +214,18 @@ export function SearchFeedback({
       ],
     };
     const photoError = photoErrors[error];
+    const timedOut = error === 'SEARCH_TIMEOUT';
     return (
-      <p role="status">
+      <p>
         {photoError
           ? photoError[sk ? 0 : 1]
-          : sk
-            ? 'AI vyhľadávanie je dočasne nedostupné.'
-            : 'AI search is temporarily unavailable.'}{' '}
+          : timedOut
+            ? sk
+              ? 'Vyhľadávanie trvalo príliš dlho a zastavili sme ho.'
+              : 'The search took too long and was stopped.'
+            : sk
+              ? 'AI vyhľadávanie je dočasne nedostupné.'
+              : 'AI search is temporarily unavailable.'}{' '}
         {(!photoError ||
           ['SEARCH_UPLOAD_FAILED', 'VISUAL_SEARCH_UNAVAILABLE'].includes(
             error,

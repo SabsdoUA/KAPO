@@ -5,6 +5,7 @@ import type { useFavorites } from './api/favorites';
 import { Card } from './CatalogPage';
 import { Failure, type PageProps } from './listingUi';
 import { Glyph } from '../components/Glyph';
+import { SegmentedGroup } from '../components/SegmentedGroup';
 
 function countLabel(count: number, sk: boolean) {
   if (!sk) return count + ' saved ' + (count === 1 ? 'listing' : 'listings');
@@ -59,10 +60,10 @@ export function Wishlist({
           {ready && <p aria-live="polite">{countLabel(items.length, sk)}</p>}
         </div>
         {ready && items.length > 1 && (
-          <div
+          <SegmentedGroup
             className="segmented wishlist-sort"
-            role="group"
             aria-label={props.t.sort}
+            active={recent}
           >
             {sorts.map(([value, label]) => (
               <button
@@ -74,7 +75,7 @@ export function Wishlist({
                 {label}
               </button>
             ))}
-          </div>
+          </SegmentedGroup>
         )}
         {ready && categories.length > 1 && (
           <div

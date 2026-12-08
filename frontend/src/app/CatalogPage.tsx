@@ -7,12 +7,14 @@ import { useCatalog, useCategories } from './api/catalog';
 import {
   price,
   Bookmark,
+  CardSkeletons,
   Failure,
   ListingPhoto,
   type PageProps,
 } from './listingUi';
 import { ListingComparison } from '../features/search/ListingComparison';
 import { Dialog } from '../components/Dialog';
+import { SegmentedGroup } from '../components/SegmentedGroup';
 
 function constraintLabel(reason: string, sk: boolean) {
   const field = reason.replace(/ \(unknown\)$/, '');
@@ -156,7 +158,11 @@ export function Catalog(
   const isFiltered = Boolean(category || q);
   const controls = (
     <div className="hero-controls">
-      <div className="segmented sort-tabs" role="group" aria-label={t.sort}>
+      <SegmentedGroup
+        className="segmented sort-tabs"
+        aria-label={t.sort}
+        active={sort}
+      >
         {sorts.map(([value, label]) => (
           <button
             key={value}
@@ -167,7 +173,7 @@ export function Catalog(
             {label}
           </button>
         ))}
-      </div>
+      </SegmentedGroup>
       {items && (
         <span className="count" aria-live="polite">
           {count} {countLabel}
@@ -221,7 +227,7 @@ export function Catalog(
       )}
       <div>
         {!activeSearch && list.isPending ? (
-          <p role="status">{t.loading}</p>
+          <CardSkeletons label={t.loading} />
         ) : !activeSearch && list.isError ? (
           <Failure t={t} retry={() => void list.refetch()} />
         ) : items?.length ? (

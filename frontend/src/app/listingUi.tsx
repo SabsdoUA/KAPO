@@ -79,6 +79,8 @@ export function Bookmark({
   't' | 'saved' | 'toggle' | 'favoritesLoading'
 >) {
   const on = saved.has(id);
+  // A short pop confirms a press; the saved state itself flips at once.
+  const [pressed, setPressed] = useState(0);
   return (
     <button
       disabled={favoritesLoading}
@@ -86,9 +88,54 @@ export function Bookmark({
       aria-label={on ? t.remove : t.save}
       title={on ? t.remove : t.save}
       aria-pressed={on}
-      onClick={() => toggle(id)}
+      data-pop={pressed % 2 ? 'a' : pressed ? 'b' : undefined}
+      onClick={() => {
+        setPressed((count) => count + 1);
+        toggle(id);
+      }}
     >
       <Icon name={on ? '0a994' : '4c0fe'} />
     </button>
+  );
+}
+
+/* Loading placeholders in the shape of the content they stand in for, so
+   the page keeps its layout when the data arrives. */
+export function CardSkeletons({
+  label,
+  count = 6,
+}: {
+  label: string;
+  count?: number;
+}) {
+  return (
+    <div className="grid" role="status">
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="card card-skeleton" aria-hidden="true">
+          <div className="skeleton card-skeleton-photo" />
+          <div className="listing-card-copy">
+            <span className="skeleton" />
+            <span className="skeleton" />
+            <span className="skeleton" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function DetailSkeleton({ label }: { label: string }) {
+  return (
+    <div className="detail-skeleton" role="status">
+      <span className="sr-only">{label}</span>
+      <div className="skeleton detail-skeleton-photo" aria-hidden="true" />
+      <div className="detail-skeleton-copy" aria-hidden="true">
+        <span className="skeleton" />
+        <span className="skeleton" />
+        <span className="skeleton" />
+        <span className="skeleton" />
+      </div>
+    </div>
   );
 }

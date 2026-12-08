@@ -1,0 +1,320 @@
+/*
+ * Transitions and microinteractions. Durations come from tokens.css:
+ * 120–180 ms for controls and language, up to 250 ms for theme and panels.
+ * Only opacity and transform animate, except the segment marker's width.
+ * Every animation here is switched off under prefers-reduced-motion.
+ */
+
+/* Theme: circular reveal from the pressed toggle (motion.ts). The default
+   cross-fade is replaced by a clip-path animation on the new snapshot. */
+:root[data-theme-reveal]::view-transition-old(root),
+:root[data-theme-reveal]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root[data-theme-reveal]::view-transition-new(root) {
+  z-index: 1;
+}
+:root[data-theme-switch]
+  [data-theme-toggle]
+  button[aria-pressed='true']
+  :is(.nav-icon, img) {
+  animation: icon-turn var(--duration-slow) var(--ease-standard);
+}
+@keyframes icon-turn {
+  from {
+    opacity: 0.3;
+    transform: rotate(-90deg) scale(0.6);
+  }
+}
+
+/* Segmented controls: the selection slides between options. The marker is
+   placed by useSegmentMarker; until it is, the pressed button keeps its own
+   background. */
+:is(.preference, .auth-switch, .segmented)[data-marker] {
+  position: relative;
+  isolation: isolate;
+}
+:is(.preference, .auth-switch, .segmented)[data-marker]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: var(--marker-w);
+  height: var(--marker-h);
+  border-radius: var(--radius-sm);
+  background: var(--selected);
+  transform: translate(var(--marker-x), var(--marker-y));
+  transition:
+    transform var(--duration-base) var(--ease-standard),
+    width var(--duration-base) var(--ease-standard);
+  pointer-events: none;
+}
+.auth-switch[data-marker]::before {
+  border-radius: 0.3125rem;
+}
+:is(.preference, .auth-switch, .segmented)[data-marker]
+  button[aria-pressed='true'] {
+  background: transparent;
+}
+
+/* Language: translated labels fade in from partial opacity. The new text is
+   already in place, so reading never waits. */
+:root[data-lang-swap]
+  :is(
+    .nav-group > p,
+    .nav-group :is(a, button) > span:not(.nav-icon, .sr-only),
+    .preference button > span:not(.nav-icon),
+    .sign-in span,
+    .sell,
+    .page-title,
+    main h1,
+    .hero h1,
+    .sort-tabs button,
+    .assistant-title small,
+    .assistant-toggle,
+    .mascot-scene p,
+    .assistant-content h2,
+    .quick-actions :is(strong, small),
+    .assistant-footer small,
+    .auth-content h1,
+    .auth-tabs a
+  ) {
+  animation: lang-in var(--duration-base) var(--ease-standard);
+}
+@keyframes lang-in {
+  from {
+    opacity: 0.35;
+  }
+}
+
+/* Presses: a small, quick give on every tappable control. */
+:is(
+  .chip,
+  .segmented button,
+  .preference button,
+  .auth-switch button,
+  .quick-actions :is(button, a),
+  .sell,
+  .icon-button,
+  .assistant-title button,
+  .mobile-menu-toggle
+) {
+  transition-property: background-color, border-color, color, transform;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-standard);
+}
+:is(
+    .chip,
+    .segmented button,
+    .preference button,
+    .auth-switch button,
+    .quick-actions :is(button, a),
+    .sell,
+    .icon-button,
+    .assistant-title button,
+    .mobile-menu-toggle
+  ):active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Favorites: the heart pops when pressed (data-pop alternates so a second
+   press restarts it). */
+.heart[data-pop='a'] img {
+  animation: heart-pop-a var(--duration-slow) var(--ease-standard);
+}
+.heart[data-pop='b'] img {
+  animation: heart-pop-b var(--duration-slow) var(--ease-standard);
+}
+@keyframes heart-pop-a {
+  40% {
+    transform: scale(1.25);
+  }
+}
+@keyframes heart-pop-b {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+/* Panels: the phone menu and the quick view open with a short rise. */
+.sidebar[data-menu-open] :is(nav, footer) {
+  animation: panel-in var(--duration-slow) var(--ease-standard);
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+.search-status:not(:empty) > p,
+.search-review {
+  animation: fade-in var(--duration-base) var(--ease-standard);
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* AI search: chat bubbles slide in, the reply in progress shows three dots. */
+.history-thread li {
+  animation: bubble-in var(--duration-base) var(--ease-standard);
+}
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
+}
+.history-thread .history-user[data-unanswered] {
+  opacity: 0.72;
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
+}
+/* As tall as a short reply (summary + criteria line), so the answer
+   replacing it does not push the composer. */
+.history-thread .search-progress {
+  min-height: 2lh;
+}
+.search-progress p {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink);
+}
+.search-progress progress {
+  width: 100%;
+  margin-top: 0.5rem;
+  accent-color: var(--accent);
+}
+.history-thread .search-progress .search-progress-slow {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.typing-dots {
+  display: inline-flex;
+  flex: none;
+  gap: 0.1875rem;
+  color: var(--accent-text);
+}
+.typing-dots span {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: typing 1s ease-in-out infinite;
+}
+.typing-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.typing-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes typing {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-0.1875rem);
+  }
+}
+
+/* Loading placeholders shaped like the content. */
+.card-skeleton {
+  pointer-events: none;
+}
+.card-skeleton-photo {
+  height: calc(100cqi / 1.61 - 0.875rem);
+  border-radius: 0;
+  background: var(--selected);
+}
+.card-skeleton .listing-card-copy {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+.card-skeleton .listing-card-copy .skeleton,
+.detail-skeleton-copy .skeleton {
+  display: block;
+  height: 1rem;
+  background: var(--selected);
+}
+.card-skeleton .listing-card-copy .skeleton:nth-child(1) {
+  width: 80%;
+}
+.card-skeleton .listing-card-copy .skeleton:nth-child(2) {
+  width: 40%;
+  height: 1.625rem;
+}
+.card-skeleton .listing-card-copy .skeleton:nth-child(3) {
+  width: 60%;
+}
+.detail-skeleton {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  padding: 1rem;
+}
+.detail-skeleton-photo {
+  aspect-ratio: 4 / 3;
+  background: var(--card);
+}
+.detail-skeleton-copy {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
+.detail-skeleton-copy .skeleton:nth-child(1) {
+  height: 2rem;
+  width: 85%;
+}
+.detail-skeleton-copy .skeleton:nth-child(2) {
+  height: 2.25rem;
+  width: 40%;
+}
+.detail-skeleton-copy .skeleton:nth-child(3) {
+  height: var(--control-lg);
+}
+@media (max-width: 660px) {
+  .detail-skeleton {
+    grid-template-columns: 1fr;
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-switch] [data-theme-toggle] :is(.nav-icon, img),
+  :root[data-lang-swap] *,
+  :is(.preference, .auth-switch, .segmented)[data-marker]::before,
+  .heart img,
+  .sidebar :is(nav, footer),
+  .search-status > p,
+  .search-review,
+  .history-thread li,
+  .typing-dots span {
+    animation: none !important;
+    transition: none !important;
+  }
+  :is(
+      .chip,
+      .segmented button,
+      .preference button,
+      .auth-switch button,
+      .quick-actions :is(button, a),
+      .sell,
+      .icon-button,
+      .assistant-title button,
+      .mobile-menu-toggle
+    ):active:not(:disabled) {
+    transform: none;
+  }
+  .typing-dots span:nth-child(2) {
+    opacity: 0.6;
+  }
+}

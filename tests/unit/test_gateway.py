@@ -1,3 +1,4 @@
+import functools
 import importlib
 from pathlib import Path
 
@@ -143,3 +144,34 @@ def test_photo_upload_and_chat_downloads_pass_through(monkeypatch):
     assert headers[b"cache-control"] == b"private, max-age=86400"
     assert headers[b"x-content-type-options"] == b"nosniff"
     assert calls[-1][3] > 10 * 1024 * 1024
+
+
+def test_search_turn_timeout_is_reported_as_timeout(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "backend/gateway"))
+    search = importlib.import_module("kapo.routes.search")
+
+    def exchange(*args, **kwargs):
+        raise TimeoutError
+
+    def outage(*args, **kwargs):
+        raise ConnectionRefusedError
+
+    turn = "/api/v1/search/sessions/" + "0" * 8 + "-0000-4000-8000-" + "0" * 12 + "/turns"
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": turn,
+        "headers": [(b"content-type", b"application/json")],
+    }
+    for handler, status, code in (
+        (exchange, 504, b"SEARCH_TIMEOUT"),
+        (outage, 503, b"SEARCH_UNAVAILABLE"),
+    ):
+        sent = _asgi(
+            search,
+            functools.partial(search.dispatch, exchange=handler, host="ai-search", port=8000),
+            scope,
+            b"{}",
+        )
+        assert sent[0]["status"] == status
+        assert code in sent[1]["body"]

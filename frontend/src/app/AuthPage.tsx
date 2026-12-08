@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import type { Lang } from './HomeChrome';
+import { languages, type Lang } from './HomeChrome';
+import { useSegmentMarker } from './motion';
 import { pendingNewListing } from './newListingShortcut';
 import {
   accountGooglePath,
@@ -98,12 +99,16 @@ export function AuthPage({
   lang: Lang;
   light: boolean;
   setLang: (value: Lang) => void;
-  setLight: (value: boolean) => void;
+  setLight: (value: boolean, origin?: Element | null) => void;
 }) {
   const t = copy[lang];
   const registration = mode === 'register';
   const standard = mode === 'login' || registration;
   const sk = lang === 'sk';
+  const languageGroup = useRef<HTMLDivElement>(null);
+  const themeGroup = useRef<HTMLDivElement>(null);
+  useSegmentMarker(languageGroup, lang);
+  useSegmentMarker(themeGroup, light);
   const titles = {
     login: t.login,
     register: t.register,
@@ -303,34 +308,42 @@ export function AuthPage({
             {t.back}
           </Link>
           <div className="auth-preferences">
-            <div className="auth-switch" role="group" aria-label={t.language}>
-              <button
-                type="button"
-                aria-pressed={lang === 'sk'}
-                onClick={() => setLang('sk')}
-              >
-                <img src={assets.sk} alt="" /> SK
-              </button>
-              <button
-                type="button"
-                aria-pressed={lang === 'en'}
-                onClick={() => setLang('en')}
-              >
-                <img src={assets.en} alt="" /> EN
-              </button>
+            <div
+              ref={languageGroup}
+              className="auth-switch"
+              role="group"
+              aria-label={t.language}
+            >
+              {languages.map(([code, name]) => (
+                <button
+                  key={code}
+                  type="button"
+                  lang={code}
+                  aria-pressed={lang === code}
+                  onClick={() => setLang(code)}
+                >
+                  <img src={assets[code]} alt="" /> {name}
+                </button>
+              ))}
             </div>
-            <div className="auth-switch" role="group" aria-label={t.theme}>
+            <div
+              ref={themeGroup}
+              data-theme-toggle
+              className="auth-switch"
+              role="group"
+              aria-label={t.theme}
+            >
               <button
                 type="button"
                 aria-pressed={!light}
-                onClick={() => setLight(false)}
+                onClick={(event) => setLight(false, event.currentTarget)}
               >
                 <img src={assets.dark} alt="" /> {t.dark}
               </button>
               <button
                 type="button"
                 aria-pressed={light}
-                onClick={() => setLight(true)}
+                onClick={(event) => setLight(true, event.currentTarget)}
               >
                 <img src={assets.light} alt="" /> {t.light}
               </button>

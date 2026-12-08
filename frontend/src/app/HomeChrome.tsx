@@ -7,6 +7,13 @@ import { SearchComposer } from '../features/search/SearchComposer';
 import { useUnreadMessages } from '../features/messaging/unread';
 
 export type { Locale as Lang } from '../locales';
+import { useSegmentMarker } from './motion';
+
+/* Each language is named in that language, so a reader can find their own. */
+export const languages = [
+  ['sk', 'Slovenčina', '24cc8'],
+  ['en', 'English', 'd1dcd'],
+] as const;
 import type { Locale as Lang } from '../locales';
 import './sidebar.css';
 export function Icon({ name }: { name: string }) {
@@ -73,9 +80,13 @@ export function Sidebar({
   lang: Lang;
   light: boolean;
   setLang: (value: Lang) => void;
-  setLight: (value: boolean) => void;
+  setLight: (value: boolean, origin?: Element | null) => void;
   createListing: () => void;
 }) {
+  const languageGroup = useRef<HTMLDivElement>(null);
+  const themeGroup = useRef<HTMLDivElement>(null);
+  useSegmentMarker(languageGroup, lang);
+  useSegmentMarker(themeGroup, light);
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -217,24 +228,27 @@ export function Sidebar({
       </nav>
       <footer id="sidebar-preferences">
         <div
+          ref={languageGroup}
           className="preference"
           role="group"
           aria-label={sk ? 'Jazyk' : 'Language'}
         >
-          <button type="button" aria-pressed={sk} onClick={() => setLang('sk')}>
-            <Icon name="24cc8" />
-            SK
-          </button>
-          <button
-            type="button"
-            aria-pressed={!sk}
-            onClick={() => setLang('en')}
-          >
-            <Icon name="d1dcd" />
-            EN
-          </button>
+          {languages.map(([code, name, flag]) => (
+            <button
+              key={code}
+              type="button"
+              lang={code}
+              aria-pressed={lang === code}
+              onClick={() => setLang(code)}
+            >
+              <Icon name={flag} />
+              <span className="language-name">{name}</span>
+            </button>
+          ))}
         </div>
         <div
+          ref={themeGroup}
+          data-theme-toggle
           className="preference"
           role="group"
           aria-label={sk ? 'Téma' : 'Theme'}
@@ -242,18 +256,18 @@ export function Sidebar({
           <button
             type="button"
             aria-pressed={!light}
-            onClick={() => setLight(false)}
+            onClick={(event) => setLight(false, event.currentTarget)}
           >
             <NavIcon name="185fa" />
-            {sk ? 'Tmavá' : 'Dark'}
+            <span>{sk ? 'Tmavá' : 'Dark'}</span>
           </button>
           <button
             type="button"
             aria-pressed={light}
-            onClick={() => setLight(true)}
+            onClick={(event) => setLight(true, event.currentTarget)}
           >
             <NavIcon name="6626b" />
-            {sk ? 'Svetlá' : 'Light'}
+            <span>{sk ? 'Svetlá' : 'Light'}</span>
           </button>
         </div>
         {!account && (

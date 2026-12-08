@@ -24,9 +24,13 @@ class SearchError extends Error {
       current_version?: number;
       reset_at?: string;
     } | null,
+    status?: number,
   ) {
     return new SearchError(
-      reply?.code ?? 'SEARCH_UNAVAILABLE',
+      reply?.code ??
+        (status === 504 || status === 408
+          ? 'SEARCH_TIMEOUT'
+          : 'SEARCH_UNAVAILABLE'),
       reply?.current_version,
       reply?.reset_at,
     );
@@ -52,7 +56,7 @@ async function post<T>(
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw SearchError.fromReply(error);
+    throw SearchError.fromReply(error, response.status);
   }
   return (await response.json()) as T;
 }
@@ -79,7 +83,7 @@ function uploadTurn(
     upload.upload.onload = () => progress(null);
     upload.onload = () => {
       if (upload.status === 200 && upload.response) resolve(upload.response);
-      else reject(SearchError.fromReply(upload.response));
+      else reject(SearchError.fromReply(upload.response, upload.status));
     };
     upload.onerror = () => reject(new SearchError('SEARCH_UPLOAD_FAILED'));
     upload.onabort = () =>
@@ -241,6 +245,16 @@ export function useConversationalSearch(scope: string, locale: Locale) {
     running.current = { scope, controller };
     last.current = { scope, message: text, activeListing, photos };
     const photoTurn = photos.length > 0;
+    // The client gives up a little after the gateway would (25 s for a text
+    // turn, 175 s for photos), so a lost reply still ends as a timeout.
+    let timedOut = false;
+    const limit = setTimeout(
+      () => {
+        timedOut = true;
+        controller.abort();
+      },
+      photoTurn ? 180_000 : 30_000,
+    );
     setState((old) => ({
       ...(old.scope === scope ? old : {}),
       scope,
@@ -260,7 +274,7 @@ export function useConversationalSearch(scope: string, locale: Locale) {
           { locale },
           controller.signal,
         );
-        if (controller.signal.aborted) return false;
+        controller.signal.throwIfAborted();
         session.current = { scope, value: current };
       }
       const path = 'sessions/' + current.session_id + '/turns';
@@ -292,7 +306,7 @@ export function useConversationalSearch(scope: string, locale: Locale) {
           current.version,
         );
       }
-      if (controller.signal.aborted) return false;
+      controller.signal.throwIfAborted();
       session.current = { scope, value: result };
       last.current = null;
       const turn: SearchHistoryTurn = result.history_turn ?? {
@@ -314,9 +328,15 @@ export function useConversationalSearch(scope: string, locale: Locale) {
         void review(current.session_id, result.version, controller);
       return true;
     } catch (error) {
-      if (controller.signal.aborted) return false;
-      const code =
-        error instanceof SearchError ? error.code : 'SEARCH_UNAVAILABLE';
+      // An aborted request was replaced or reset; its outcome must not touch
+      // the newer state. A timeout aborts too, but it is this request's end.
+      if (controller.signal.aborted && !timedOut) return false;
+      if (request.current !== controller) return false;
+      const code = timedOut
+        ? 'SEARCH_TIMEOUT'
+        : error instanceof SearchError
+          ? error.code
+          : 'SEARCH_UNAVAILABLE';
       if (code === 'SEARCH_NOT_FOUND' || code === 'INVALID_GUEST_SESSION') {
         session.current = null;
       } else if (
@@ -338,6 +358,7 @@ export function useConversationalSearch(scope: string, locale: Locale) {
       }));
       return false;
     } finally {
+      clearTimeout(limit);
       if (running.current?.controller === controller) running.current = null;
     }
   }

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { SearchHistoryTurn } from '../../app/api/generated';
 import type { Locale } from '../../locales';
@@ -46,6 +46,7 @@ export function SearchTranscript({
   unavailable,
   onRetry,
   showHistoryLink,
+  tail,
 }: {
   turns: SearchHistoryTurn[];
   locale: Locale;
@@ -54,12 +55,15 @@ export function SearchTranscript({
   unavailable: boolean;
   onRetry: () => void;
   showHistoryLink: boolean;
+  /* The turn that has not been answered yet: the message just sent, with a
+     progress reply while it runs, or marked as not answered after a failure. */
+  tail?: { message: string; progress?: ReactNode } | undefined;
 }) {
   const sk = locale === 'sk';
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [turns.length]);
+  }, [turns.length, tail?.message, !!tail?.progress]);
   return (
     <div
       ref={scroll}
@@ -121,6 +125,23 @@ export function SearchTranscript({
             </li>
           </Fragment>
         ))}
+        {tail && (
+          <>
+            <li
+              className="history-user"
+              data-unanswered={!tail.progress || undefined}
+            >
+              <strong>{sk ? 'Ty' : 'You'}</strong>
+              <p>{tail.message}</p>
+            </li>
+            {tail.progress && (
+              <li className="history-pending">
+                <strong>KAPO AI</strong>
+                {tail.progress}
+              </li>
+            )}
+          </>
+        )}
       </ol>
       {unavailable && (
         <p role="status">

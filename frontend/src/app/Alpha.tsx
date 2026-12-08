@@ -32,14 +32,20 @@ import {
   readTheme,
 } from '../locales';
 import { StatusNotice } from '../components/primitives';
+import { markLanguageSwap, switchTheme } from './motion';
 import { AppShell } from './AppShell';
 import { useConversationalSearch } from '../features/search/SearchSessionProvider';
-import { SearchFeedback } from '../features/search/SearchPanel';
+import {
+  SearchFeedback,
+  SearchProgress,
+  useSlowFlag,
+} from '../features/search/SearchPanel';
 import { SearchTranscript } from '../features/search/SearchTranscript';
 import { SaveSearchButton } from '../features/searches/SaveSearchButton';
 import '../styles/tokens.css';
 import '../styles/components.css';
 import './alpha.css';
+import '../styles/motion.css';
 
 const SellPage = lazy(() =>
   import('./SellPage').then(({ SellPage }) => ({ default: SellPage })),
@@ -122,10 +128,23 @@ export function Alpha() {
     };
   }, []);
   const [lang, setLang] = useState<Lang>(readLocale);
-  const [light, setLight] = useState(() => readTheme() === 'light');
-  useEffect(() => {
+  const [light, setLightState] = useState(() => readTheme() === 'light');
+  // Layout effect: the document language and palette change in the same
+  // frame as the text, never one paint later.
+  useLayoutEffect(() => {
     applyPresentation(lang, light ? 'light' : 'dark');
   }, [lang, light]);
+  const shownLang = useRef(lang);
+  useLayoutEffect(() => {
+    if (shownLang.current === lang) return;
+    shownLang.current = lang;
+    markLanguageSwap();
+  }, [lang]);
+  function setLight(value: boolean, origin?: Element | null) {
+    switchTheme(value ? 'light' : 'dark', origin ?? null, () =>
+      setLightState(value),
+    );
+  }
   const t = messagesFor(lang);
   const nav = useNavigate();
   const loc = useLocation();
@@ -136,7 +155,9 @@ export function Alpha() {
   const historyScreen = loc.pathname === '/saved-searches';
   const owner = account?.email;
   const sessionKey = owner ?? 'guest';
-  const discovery = useConversationalSearch(sessionKey + ':' + lang, lang);
+  // The language is not part of the scope: switching it keeps the
+  // conversation, its results and a running request.
+  const discovery = useConversationalSearch(sessionKey, lang);
   const restore = discovery.restore;
   const composer = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -217,28 +238,72 @@ export function Alpha() {
     !discovery.state.reviewing &&
     !discovery.state.error &&
     !discovery.state.catalogUnavailable;
+  const searchState = discovery.state;
+  const slowSearch = useSlowFlag(!!searchState.pending);
+  const sentMessage =
+    searchState.message ||
+    (searchState.photoTurn
+      ? lang === 'sk'
+        ? 'Vyhľadávanie podľa fotky'
+        : 'Photo search'
+      : '');
+  // The message just sent stays in the chat while it runs and after it fails.
+  const searchTail =
+    searchState.pending || (searchState.error && sentMessage)
+      ? {
+          message: sentMessage,
+          progress: searchState.pending ? (
+            <SearchProgress
+              locale={lang}
+              photoTurn={searchState.photoTurn}
+              uploadProgress={searchState.uploadProgress}
+              slow={slowSearch}
+            />
+          ) : undefined,
+        }
+      : undefined;
+  const latestReply = searchState.message
+    ? searchState.turns?.[searchState.turns.length - 1]?.reply
+    : undefined;
+  const searchSummary = !latestReply
+    ? undefined
+    : latestReply.answer || latestReply.clarification
+      ? lang === 'sk'
+        ? 'KAPO AI odpovedal v konverzácii.'
+        : 'KAPO AI replied in the conversation.'
+      : latestReply.match_count > 0
+        ? lang === 'sk'
+          ? `Vyhľadávanie dokončené. Zodpovedajúce ponuky: ${latestReply.match_count}.`
+          : `Search finished. Matching listings: ${latestReply.match_count}.`
+        : lang === 'sk'
+          ? 'Vyhľadávanie dokončené, presnú zhodu sme nenašli.'
+          : 'Search finished with no exact matches.';
   const discoveryFeedback = (
     <>
-      <SearchFeedback
-        locale={lang}
-        pending={discovery.state.pending}
-        reviewing={discovery.state.reviewing}
-        photoTurn={discovery.state.photoTurn}
-        uploadProgress={discovery.state.uploadProgress}
-        error={discovery.state.error}
-        resetAt={discovery.state.resetAt}
-        retry={() =>
-          void discovery.retry().then((ok) => {
-            if (ok)
-              nav(
-                restoredId
-                  ? '/?conversation=' + encodeURIComponent(restoredId)
-                  : '/',
-              );
-          })
-        }
-        browse={() => search(discovery.state.message ?? '')}
-      />
+      <div className="search-status" role="status">
+        <SearchFeedback
+          locale={lang}
+          slow={slowSearch}
+          summary={searchSummary}
+          pending={discovery.state.pending}
+          reviewing={discovery.state.reviewing}
+          photoTurn={discovery.state.photoTurn}
+          uploadProgress={discovery.state.uploadProgress}
+          error={discovery.state.error}
+          resetAt={discovery.state.resetAt}
+          retry={() =>
+            void discovery.retry().then((ok) => {
+              if (ok)
+                nav(
+                  restoredId
+                    ? '/?conversation=' + encodeURIComponent(restoredId)
+                    : '/',
+                );
+            })
+          }
+          browse={() => search(discovery.state.message ?? '')}
+        />
+      </div>
       {canWatchSearch &&
         (account ? (
           <SaveSearchButton
@@ -296,21 +361,16 @@ export function Alpha() {
       }
       assistant={
         <Assistant
-          key={
-            sessionKey +
-            ':' +
-            lang +
-            ':' +
-            query +
-            (historyScreen ? ':history' : '')
-          }
+          key={sessionKey + ':' + query + (historyScreen ? ':history' : '')}
           lang={lang}
           query={query}
           composer={composer}
           historyScreen={historyScreen}
-          activeConversation={!!restoredId || !!discovery.state.result}
+          activeConversation={
+            !!restoredId || !!discovery.state.result || !!searchTail
+          }
           transcript={
-            restoredId || discovery.state.turns?.length ? (
+            restoredId || discovery.state.turns?.length || searchTail ? (
               <SearchTranscript
                 locale={lang}
                 turns={discovery.state.turns ?? []}
@@ -322,6 +382,7 @@ export function Alpha() {
                 }
                 unavailable={discovery.state.catalogUnavailable ?? false}
                 showHistoryLink={!!restoredId}
+                tail={searchTail}
                 onRetry={() =>
                   account && restoredId && void restore(restoredId)
                 }

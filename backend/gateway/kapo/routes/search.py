@@ -68,6 +68,11 @@ async def dispatch(scope, receive, send, exchange, host, port):
     except OverflowError:
         await _reject(send, 413, "PAYLOAD_TOO_LARGE")
         return
+    except TimeoutError:
+        # The search service did not answer in time; the client says so and
+        # offers a retry instead of reporting an outage.
+        await _reject(send, 504, "SEARCH_TIMEOUT")
+        return
     except (OSError, HTTPException, ValueError):
         await _reject(send, 503, "SEARCH_UNAVAILABLE")
         return

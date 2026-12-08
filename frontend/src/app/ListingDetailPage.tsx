@@ -7,7 +7,13 @@ import { useListing } from './api/catalog';
 import { authPaths } from './authPaths';
 import { recordListingView } from './api/seller';
 import { listingCondition } from './listingCondition';
-import { price, Failure, ListingPhoto, type PageProps } from './listingUi';
+import {
+  price,
+  DetailSkeleton,
+  Failure,
+  ListingPhoto,
+  type PageProps,
+} from './listingUi';
 export function Detail(props: PageProps) {
   const { id = '' } = useParams();
   return <ListingById id={id} {...props} />;
@@ -16,7 +22,7 @@ export function Detail(props: PageProps) {
 export function ListingById({ id, ...props }: PageProps & { id: string }) {
   const item = useListing(id);
   const { t } = props;
-  if (item.isPending) return <p role="status">{t.loading}</p>;
+  if (item.isPending) return <DetailSkeleton label={t.loading} />;
   if (item.isError)
     return item.error.message === '404' ? (
       <p>
