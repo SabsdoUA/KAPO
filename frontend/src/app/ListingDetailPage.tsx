@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ChatError, startChat } from '../features/messaging/api';
 import { chatError } from '../features/messaging/text';
@@ -72,6 +72,19 @@ function ListingDetails({
         setChatState(reason instanceof ChatError ? reason.code : 'NETWORK'),
     );
   }
+  const layoutRef = useRef<HTMLDivElement>(null);
+  // Between the phone and desktop shells the KAPO AI panel sits above the
+  // page. Open the split view scrolled to the listing so the whole photo is
+  // in view at once; the panel stays one scroll up.
+  useEffect(() => {
+    const layout = layoutRef.current;
+    if (
+      layout &&
+      matchMedia('(min-width: 661px) and (max-width: 1050px)').matches &&
+      getComputedStyle(layout).gridTemplateColumns.split(' ').length > 1
+    )
+      layout.closest('main')?.scrollIntoView({ block: 'start' });
+  }, [item.id]);
   useEffect(() => {
     if (!isOwner) recordListingView(item.id);
   }, [isOwner, item.id]);
@@ -150,7 +163,7 @@ function ListingDetails({
 
   return (
     <article className="detail">
-      <div className="detail-layout">
+      <div className="detail-layout" ref={layoutRef}>
         <section
           className="detail-gallery"
           aria-label={slovak ? 'Fotografie produktu' : 'Product photos'}
