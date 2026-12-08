@@ -8,6 +8,7 @@ import {
   type AccountCommand,
 } from './api/accounts';
 import { authPaths } from './authPaths';
+import { LanguageLabel, LanguageSwitch } from './presentation';
 import './auth.css';
 
 const copy = {
@@ -80,8 +81,6 @@ const copy = {
 const assets = {
   art: '/auth/imgKapaZrkadlenaIlustracia.webp',
   google: '/auth/imgOficialneLogoGoogle.png',
-  sk: '/auth/imgFlagSlovakia.svg',
-  en: '/auth/imgFlagUnitedKingdom.svg',
   dark: '/auth/imgFrame.svg',
   light: '/auth/imgFrame1.svg',
   eye: '/auth/imgIkonaViditelnostHesla.svg',
@@ -98,7 +97,7 @@ export function AuthPage({
   lang: Lang;
   light: boolean;
   setLang: (value: Lang) => void;
-  setLight: (value: boolean) => void;
+  setLight: (value: boolean, origin: HTMLElement) => void;
 }) {
   const t = copy[lang];
   const registration = mode === 'register';
@@ -303,34 +302,28 @@ export function AuthPage({
             {t.back}
           </Link>
           <div className="auth-preferences">
-            <div className="auth-switch" role="group" aria-label={t.language}>
-              <button
-                type="button"
-                aria-pressed={lang === 'sk'}
-                onClick={() => setLang('sk')}
-              >
-                <img src={assets.sk} alt="" /> SK
-              </button>
-              <button
-                type="button"
-                aria-pressed={lang === 'en'}
-                onClick={() => setLang('en')}
-              >
-                <img src={assets.en} alt="" /> EN
-              </button>
-            </div>
-            <div className="auth-switch" role="group" aria-label={t.theme}>
+            <LanguageSwitch
+              className="auth-switch"
+              lang={lang}
+              label={t.language}
+              onChange={setLang}
+            />
+            <div
+              className="auth-switch theme-preference"
+              role="group"
+              aria-label={t.theme}
+            >
               <button
                 type="button"
                 aria-pressed={!light}
-                onClick={() => setLight(false)}
+                onClick={(event) => setLight(false, event.currentTarget)}
               >
                 <img src={assets.dark} alt="" /> {t.dark}
               </button>
               <button
                 type="button"
                 aria-pressed={light}
-                onClick={() => setLight(true)}
+                onClick={(event) => setLight(true, event.currentTarget)}
               >
                 <img src={assets.light} alt="" /> {t.light}
               </button>
@@ -353,7 +346,15 @@ export function AuthPage({
             </Link>
           </nav>
           <h1>
-            {standard ? (registration ? t.join : t.welcome) : titles[mode]}
+            {standard ? (
+              <LanguageLabel
+                lang={lang}
+                sk={registration ? copy.sk.join : copy.sk.welcome}
+                en={registration ? copy.en.join : copy.en.welcome}
+              />
+            ) : (
+              titles[mode]
+            )}
           </h1>
           {(standard || mode === 'link') && (
             <button

@@ -8,6 +8,7 @@ import { useUnreadMessages } from '../features/messaging/unread';
 
 export type { Locale as Lang } from '../locales';
 import type { Locale as Lang } from '../locales';
+import { LanguageLabel, LanguageSwitch } from './presentation';
 import './sidebar.css';
 export function Icon({ name }: { name: string }) {
   return <img className="chrome-icon" src={'/alpha/' + name + '.svg'} alt="" />;
@@ -73,7 +74,7 @@ export function Sidebar({
   lang: Lang;
   light: boolean;
   setLang: (value: Lang) => void;
-  setLight: (value: boolean) => void;
+  setLight: (value: boolean, origin: HTMLElement) => void;
   createListing: () => void;
 }) {
   const mobileMenuButton = useRef<HTMLButtonElement>(null);
@@ -81,7 +82,7 @@ export function Sidebar({
   const [signingOut, setSigningOut] = useState(false);
   const unread = useUnreadMessages(!!account);
   const sk = lang === 'sk';
-  const sell = sk ? 'Predať predmet' : 'Sell an item';
+
   const signIn = sk ? 'Prihlásiť sa' : 'Sign in';
   const signOutLabel = sk ? 'Odhlásiť sa' : 'Sign out';
   async function signOut() {
@@ -132,7 +133,7 @@ export function Sidebar({
         }}
       >
         <NavIcon name="85e69" />
-        {sell}
+        <LanguageLabel lang={lang} sk="Predať predmet" en="Sell an item" />
       </button>
       <button
         ref={mobileMenuButton}
@@ -162,9 +163,12 @@ export function Sidebar({
       >
         {navGroups.map(([slovak, english, entries], index) => (
           <div className="nav-group" key={english || index}>
-            {english && <p>{sk ? slovak : english}</p>}
+            {english && (
+              <p>
+                <LanguageLabel lang={lang} sk={slovak} en={english} />
+              </p>
+            )}
             {entries.map(([skLabel, enLabel, icon, route]) => {
-              const label = sk ? skLabel : enLabel;
               const destination =
                 route ??
                 (account && enLabel === 'Account overview'
@@ -173,7 +177,7 @@ export function Sidebar({
               const content = (
                 <>
                   <NavIcon name={icon} />
-                  <span>{label}</span>
+                  <LanguageLabel lang={lang} sk={skLabel} en={enLabel} />
                   {enLabel === 'Messages' && unread > 0 && (
                     <span
                       className="nav-badge"
@@ -205,7 +209,7 @@ export function Sidebar({
               ) : (
                 <button type="button" key={enLabel} disabled>
                   <NavIcon name={icon} />
-                  <span>{label}</span>
+                  <LanguageLabel lang={lang} sk={skLabel} en={enLabel} />
                   <span className="sr-only">
                     {sk ? ' (zatiaľ nedostupné)' : ' (not available yet)'}
                   </span>
@@ -216,44 +220,32 @@ export function Sidebar({
         ))}
       </nav>
       <footer id="sidebar-preferences">
-        <div
+        <LanguageSwitch
           className="preference"
-          role="group"
-          aria-label={sk ? 'Jazyk' : 'Language'}
-        >
-          <button type="button" aria-pressed={sk} onClick={() => setLang('sk')}>
-            <Icon name="24cc8" />
-            SK
-          </button>
-          <button
-            type="button"
-            aria-pressed={!sk}
-            onClick={() => setLang('en')}
-          >
-            <Icon name="d1dcd" />
-            EN
-          </button>
-        </div>
+          lang={lang}
+          label={sk ? 'Jazyk' : 'Language'}
+          onChange={setLang}
+        />
         <div
-          className="preference"
+          className="preference theme-preference"
           role="group"
           aria-label={sk ? 'Téma' : 'Theme'}
         >
           <button
             type="button"
             aria-pressed={!light}
-            onClick={() => setLight(false)}
+            onClick={(event) => setLight(false, event.currentTarget)}
           >
             <NavIcon name="185fa" />
-            {sk ? 'Tmavá' : 'Dark'}
+            <LanguageLabel lang={lang} sk="Tmavá" en="Dark" />
           </button>
           <button
             type="button"
             aria-pressed={light}
-            onClick={() => setLight(true)}
+            onClick={(event) => setLight(true, event.currentTarget)}
           >
             <NavIcon name="6626b" />
-            {sk ? 'Svetlá' : 'Light'}
+            <LanguageLabel lang={lang} sk="Svetlá" en="Light" />
           </button>
         </div>
         {!account && (
@@ -341,6 +333,7 @@ export function Assistant({
   reset,
   pending,
   feedback,
+  searchActions,
   composer,
   historyScreen,
   transcript,
@@ -353,6 +346,7 @@ export function Assistant({
   reset: () => void;
   pending: boolean;
   feedback: React.ReactNode;
+  searchActions?: ReactNode;
   composer: RefObject<HTMLTextAreaElement | null>;
   historyScreen: boolean;
   transcript?: ReactNode;
@@ -390,6 +384,7 @@ export function Assistant({
         ? ['Ahoj! Môžem ti', 'pomôcť?']
         : ['Hi! Can I', 'help?'];
   function submit(value = term, images = photos) {
+    if (pending) return;
     if (isHome) setMobileExpanded(true);
     search(value, images);
     setTerm('');
@@ -400,6 +395,7 @@ export function Assistant({
       className="assistant"
       aria-label="KAPO AI"
       data-expanded={expanded || undefined}
+      data-conversation={activeConversation || undefined}
     >
       <header className="assistant-title">
         <strong>KAPO AI</strong>
@@ -547,6 +543,7 @@ export function Assistant({
           pending={pending}
           send={() => submit()}
         />
+        {searchActions}
         <small>
           {historyScreen
             ? sk

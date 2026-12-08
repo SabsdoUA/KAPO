@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useCategories } from './api/catalog';
 import { taxonomyCategories } from './categoryTaxonomy';
 import { Dialog } from '../components/Dialog';
+import { en, sk } from './messages';
+import { LanguageLabel } from './presentation';
 import { Failure, type PageProps } from './listingUi';
 
 export function Categories({ t, lang }: Pick<PageProps, 't' | 'lang'>) {
@@ -14,7 +16,9 @@ export function Categories({ t, lang }: Pick<PageProps, 't' | 'lang'>) {
     <section className="categories-page" aria-labelledby="categories-title">
       <header className="page-bar">
         <div className="page-title">
-          <h1 id="categories-title">{t.categories}</h1>
+          <h1 id="categories-title">
+            <LanguageLabel lang={lang} sk={sk.categories} en={en.categories} />
+          </h1>
         </div>
       </header>
       {cats.isPending ? (

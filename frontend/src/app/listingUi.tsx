@@ -31,6 +31,7 @@ export type PageProps = {
   lang: Lang;
   accountId?: string | undefined;
   favoritesLoading?: boolean;
+  favoritePending?: (id: string) => boolean;
   saved: ReadonlySet<string>;
   toggle: (id: string) => void;
 };
@@ -74,15 +75,17 @@ export function Bookmark({
   saved,
   toggle,
   favoritesLoading,
+  favoritePending,
 }: { id: string } & Pick<
   PageProps,
-  't' | 'saved' | 'toggle' | 'favoritesLoading'
+  't' | 'saved' | 'toggle' | 'favoritesLoading' | 'favoritePending'
 >) {
   const on = saved.has(id);
   return (
     <button
       disabled={favoritesLoading}
       className="heart"
+      aria-busy={favoritePending?.(id)}
       aria-label={on ? t.remove : t.save}
       title={on ? t.remove : t.save}
       aria-pressed={on}

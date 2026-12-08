@@ -586,9 +586,7 @@ select.input option {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation-duration: 2.4s;
-  }
+  .spinner,
   .skeleton,
   .menu {
     animation: none;

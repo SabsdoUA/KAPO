@@ -29,6 +29,7 @@ import {
 import { taxonomyCategories } from './categoryTaxonomy';
 import type { Lang } from './HomeChrome';
 import { Glyph } from '../components/Glyph';
+import { LanguageLabel } from './presentation';
 
 const policyLabels: Record<Lang, Record<string, string>> = {
   en: {
@@ -1208,11 +1209,15 @@ function DraftEditor({
       ref={formRef}
       onSubmit={(event) => event.preventDefault()}
       noValidate
-      aria-busy={saving || assisting}
+      aria-busy={assisting}
     >
       <header className="le-header">
         <h1 ref={headingRef} tabIndex={-1}>
-          {editing ? t.editHeading : t.heading}
+          <LanguageLabel
+            lang={lang}
+            sk={editing ? copy.sk.editHeading : copy.sk.heading}
+            en={editing ? copy.en.editHeading : copy.en.heading}
+          />
         </h1>
         <button
           className="le-back"
@@ -1362,9 +1367,16 @@ function DraftEditor({
                 )}
               </div>
               {upload && (
-                <p className="sr-only" role="status">
-                  {t.uploading} {upload.current}/{upload.total}
-                </p>
+                <div className="le-upload-progress">
+                  <span>
+                    {t.uploading} {upload.current}/{upload.total}
+                  </span>
+                  <progress
+                    value={upload.current - 1}
+                    max={upload.total}
+                    aria-label={t.uploading}
+                  />
+                </div>
               )}
               {fieldError('photos')}
               {photoError && (
@@ -1832,6 +1844,7 @@ function DraftEditor({
                 className="button button-lg"
                 type="button"
                 disabled={saving}
+                aria-busy={operation === 'save'}
                 onClick={() => {
                   if (saveError()) return;
                   void action(
@@ -1852,6 +1865,7 @@ function DraftEditor({
               type="button"
               onClick={submit}
               disabled={saving || conflict || inReview}
+              aria-busy={operation === 'submit'}
             >
               {operation === 'submit' && (
                 <span className="spinner" aria-hidden="true" />

@@ -143,3 +143,43 @@ def test_photo_upload_and_chat_downloads_pass_through(monkeypatch):
     assert headers[b"cache-control"] == b"private, max-age=86400"
     assert headers[b"x-content-type-options"] == b"nosniff"
     assert calls[-1][3] > 10 * 1024 * 1024
+
+@pytest.mark.parametrize(
+    "error,status,code",
+    [
+        (TimeoutError, 504, b"SEARCH_TIMEOUT"),
+        (ConnectionError, 503, b"SEARCH_UNAVAILABLE"),
+    ],
+)
+def test_search_gateway_distinguishes_timeout_from_unavailable(monkeypatch, error, status, code):
+    monkeypatch.syspath_prepend(str(ROOT / "backend/gateway"))
+    search = importlib.import_module("kapo.routes.search")
+
+    def exchange(*args, **kwargs):
+        raise error
+
+    async def inline_exchange(call, *args, **kwargs):
+        return call(*args, **kwargs)
+
+    monkeypatch.setattr(search.asyncio, "to_thread", inline_exchange)
+    result = []
+
+    async def receive():
+        return {"type": "http.request", "body": b'{"locale":"en"}'}
+
+    async def send(event):
+        result.append(event)
+
+    request = search.dispatch(
+        {"method": "POST", "path": "/api/v1/search/sessions", "query_string": b"", "headers": []},
+        receive,
+        send,
+        exchange,
+        "ai-search",
+        8000,
+    )
+    with pytest.raises(StopIteration):
+        request.send(None)
+
+    assert result[0]["status"] == status
+    assert code in result[1]["body"]

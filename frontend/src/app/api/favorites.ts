@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { accountCsrf } from './accounts';
 import type { Favorite, FavoritePage } from './generated';
 
@@ -33,6 +33,8 @@ export function useFavorites(
     gcTime: 0,
   });
   const busy = useRef(new Set<string>());
+  const [pending, setPending] = useState<ReadonlySet<string>>(busy.current);
+  const pendingFor = (id: string) => pending.has(`${owner}/${id}`);
   async function toggle(id: string) {
     if (!owner || query.error?.message === '401') return signIn();
     if (!query.data) {
@@ -40,8 +42,10 @@ export function useFavorites(
       void query.refetch();
       return;
     }
-    if (busy.current.has(id)) return;
-    busy.current.add(id);
+    const operation = `${owner}/${id}`;
+    if (busy.current.has(operation)) return;
+    busy.current.add(operation);
+    setPending(new Set(busy.current));
     try {
       const remove = query.data.items.some((row) => row.listing_id === id);
       const response = await fetch('/api/v1/favorites/' + id, {
@@ -63,8 +67,9 @@ export function useFavorites(
     } catch {
       failure();
     } finally {
-      busy.current.delete(id);
+      busy.current.delete(operation);
+      setPending(new Set(busy.current));
     }
   }
-  return { query, toggle };
+  return { query, toggle, pendingFor };
 }

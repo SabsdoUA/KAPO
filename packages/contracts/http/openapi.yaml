@@ -3487,6 +3487,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "504": {
+            "$ref": "#/components/responses/SearchTimeout"
           }
         },
         "description": "Issue or reuse signed anonymous cookie for a guest.",
@@ -3611,6 +3614,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "504": {
+            "$ref": "#/components/responses/SearchTimeout"
           }
         },
         "description": "Preserve hard filters and the previous result on timeout. Quota exhaustion occurs before model calls.",
@@ -3747,6 +3753,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "504": {
+            "$ref": "#/components/responses/SearchTimeout"
           }
         },
         "description": "Replace the indexed results of the latest turn with the local model's judgment. The criteria version does not change; a newer turn makes the review fail with 412, and a turn with nothing to review fails with 409. When the model gives no answer the indexed results are returned unchanged."
@@ -3812,6 +3821,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "504": {
+            "$ref": "#/components/responses/SearchTimeout"
           }
         },
         "description": "Label unknown facts explicitly.",
@@ -11921,6 +11933,16 @@
       },
       "Error429": {
         "description": "Rate limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SearchTimeout": {
+        "description": "Search upstream timed out",
         "content": {
           "application/json": {
             "schema": {

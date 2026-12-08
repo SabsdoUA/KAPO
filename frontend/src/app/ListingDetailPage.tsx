@@ -16,7 +16,28 @@ export function Detail(props: PageProps) {
 export function ListingById({ id, ...props }: PageProps & { id: string }) {
   const item = useListing(id);
   const { t } = props;
-  if (item.isPending) return <p role="status">{t.loading}</p>;
+  if (item.isPending)
+    return (
+      <article className="detail">
+        <p className="sr-only" role="status">
+          {t.loading}
+        </p>
+        <div className="detail-layout" aria-hidden="true">
+          <div className="detail-gallery">
+            <div className="detail-photo skeleton" />
+          </div>
+          <div className="detail-info">
+            <div className="detail-card detail-summary">
+              <div className="skeleton placeholder-title" />
+              <div className="skeleton placeholder-line" />
+            </div>
+            <div className="detail-card detail-buy">
+              <div className="skeleton placeholder-action" />
+            </div>
+          </div>
+        </div>
+      </article>
+    );
   if (item.isError)
     return item.error.message === '404' ? (
       <p>
@@ -280,6 +301,7 @@ function ListingDetails({
                 className="button"
                 disabled={props.favoritesLoading}
                 aria-pressed={isSaved}
+                aria-busy={props.favoritePending?.(item.id)}
                 onClick={() => toggle(item.id)}
               >
                 {isSaved

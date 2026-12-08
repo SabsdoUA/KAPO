@@ -192,15 +192,6 @@
 .preference .nav-icon {
   --nav-icon: calc(var(--nav-font) * 1.05);
 }
-.preference .chrome-icon {
-  width: calc(var(--nav-font) * 1.18);
-  height: calc(var(--nav-font) * 0.82);
-  border-radius: 2px;
-  object-fit: cover;
-}
-.preference button[aria-pressed='false'] .chrome-icon {
-  opacity: 0.6;
-}
 .sign-in {
   margin-top: 4px;
   padding-top: 0;

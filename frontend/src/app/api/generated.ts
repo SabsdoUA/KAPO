@@ -1394,6 +1394,7 @@ export interface ApiOperations {
       '422': Error;
       '429': Error;
       '503': Error;
+      '504': Error;
     };
   };
   submitSearchTurn: {
@@ -1416,6 +1417,7 @@ export interface ApiOperations {
       '428': Error;
       '429': GuestQuotaError;
       '503': Error;
+      '504': Error;
     };
   };
   reviewSearchTurn: {
@@ -1436,6 +1438,7 @@ export interface ApiOperations {
       '422': Error;
       '428': Error;
       '503': Error;
+      '504': Error;
     };
   };
   compareListings: {
@@ -1455,6 +1458,7 @@ export interface ApiOperations {
       '422': Error;
       '429': Error;
       '503': Error;
+      '504': Error;
     };
   };
   createSavedSearch: {

@@ -188,7 +188,7 @@ export function SearchComposer({
           rows={1}
           maxLength={500}
           aria-label={sk ? 'Hľadať v katalógu' : 'Search catalog'}
-          placeholder={sk ? 'Čo hľadáš?' : 'What are you looking for?'}
+          placeholder={sk ? 'Čo hľadáš?' : 'What should I find?'}
           value={term}
           onChange={(event) => setTerm(event.target.value)}
           onPaste={(event) => {

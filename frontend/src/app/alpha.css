@@ -756,10 +756,12 @@ small {
   margin-top: auto;
   padding: 0.75rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 .assistant-footer form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   min-height: 4.25rem;
   gap: 0.5rem;
@@ -866,14 +868,9 @@ small {
   background: var(--panel);
   color: var(--ink);
 }
-.search-composer-error,
-.search-upload p {
+.search-composer-error {
   margin: 0;
   overflow-wrap: anywhere;
-}
-.search-upload progress {
-  width: 100%;
-  accent-color: var(--accent);
 }
 .assistant-welcome {
   display: grid;

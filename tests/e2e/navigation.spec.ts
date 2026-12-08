@@ -207,7 +207,7 @@ test("home keeps sorting in the catalog banner and the AI composer below the act
   await page.goto("/");
 
   const banner = page.locator(".catalog .hero");
-  await expect(banner.getByRole("heading")).toHaveText(
+  await expect(banner.getByRole("heading")).toHaveAccessibleName(
     "Tvoje prianie. AI nájde to pravé.",
   );
   await expect(

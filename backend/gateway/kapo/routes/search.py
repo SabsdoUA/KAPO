@@ -68,8 +68,11 @@ async def dispatch(scope, receive, send, exchange, host, port):
     except OverflowError:
         await _reject(send, 413, "PAYLOAD_TOO_LARGE")
         return
-    except (OSError, HTTPException, ValueError):
-        await _reject(send, 503, "SEARCH_UNAVAILABLE")
+    except (OSError, HTTPException, ValueError) as error:
+        if isinstance(error, TimeoutError) and ROUTE.fullmatch(scope["path"]):
+            await _reject(send, 504, "SEARCH_TIMEOUT")
+        else:
+            await _reject(send, 503, "SEARCH_UNAVAILABLE")
         return
     await send({"type": "http.response.start", "status": status, "headers": response_headers})
     await send({"type": "http.response.body", "body": data})

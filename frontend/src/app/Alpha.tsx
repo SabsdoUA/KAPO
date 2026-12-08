@@ -16,7 +16,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
-import { Assistant, Sidebar, type Lang } from './HomeChrome';
+import { Assistant, Sidebar } from './HomeChrome';
 import { AuthPage } from './AuthPage';
 import { authPaths } from './authPaths';
 import { sessionAccount, type Account } from './account';
@@ -25,12 +25,8 @@ import { startNewListing } from './newListingShortcut';
 import { Catalog } from './CatalogPage';
 import { Categories } from './CategoriesPage';
 import { Detail } from './ListingDetailPage';
-import {
-  applyPresentation,
-  messagesFor,
-  readLocale,
-  readTheme,
-} from '../locales';
+import { messagesFor } from '../locales';
+import { usePresentation } from './presentation';
 import { StatusNotice } from '../components/primitives';
 import { AppShell } from './AppShell';
 import { useConversationalSearch } from '../features/search/SearchSessionProvider';
@@ -40,6 +36,7 @@ import { SaveSearchButton } from '../features/searches/SaveSearchButton';
 import '../styles/tokens.css';
 import '../styles/components.css';
 import './alpha.css';
+import '../styles/motion.css';
 
 const SellPage = lazy(() =>
   import('./SellPage').then(({ SellPage }) => ({ default: SellPage })),
@@ -121,11 +118,7 @@ export function Alpha() {
       window.removeEventListener('focus', refresh);
     };
   }, []);
-  const [lang, setLang] = useState<Lang>(readLocale);
-  const [light, setLight] = useState(() => readTheme() === 'light');
-  useEffect(() => {
-    applyPresentation(lang, light ? 'light' : 'dark');
-  }, [lang, light]);
+  const { lang, light, changeLanguage, changeTheme } = usePresentation();
   const t = messagesFor(lang);
   const nav = useNavigate();
   const loc = useLocation();
@@ -136,7 +129,7 @@ export function Alpha() {
   const historyScreen = loc.pathname === '/saved-searches';
   const owner = account?.email;
   const sessionKey = owner ?? 'guest';
-  const discovery = useConversationalSearch(sessionKey + ':' + lang, lang);
+  const discovery = useConversationalSearch(sessionKey, lang);
   const restore = discovery.restore;
   const composer = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -182,6 +175,7 @@ export function Alpha() {
     accountId: account?.id,
     saved,
     toggle: favorites.toggle,
+    favoritePending: favorites.pendingFor,
     favoritesLoading: !sessionReady || (!!account && favorites.query.isPending),
   };
   function search(value: string) {
@@ -216,46 +210,49 @@ export function Alpha() {
     !discovery.state.pending &&
     !discovery.state.reviewing &&
     !discovery.state.error &&
+    !discovery.state.reviewError &&
     !discovery.state.catalogUnavailable;
   const discoveryFeedback = (
-    <>
-      <SearchFeedback
-        locale={lang}
-        pending={discovery.state.pending}
-        reviewing={discovery.state.reviewing}
-        photoTurn={discovery.state.photoTurn}
-        uploadProgress={discovery.state.uploadProgress}
-        error={discovery.state.error}
-        resetAt={discovery.state.resetAt}
-        retry={() =>
-          void discovery.retry().then((ok) => {
-            if (ok)
-              nav(
-                restoredId
-                  ? '/?conversation=' + encodeURIComponent(restoredId)
-                  : '/',
-              );
-          })
-        }
-        browse={() => search(discovery.state.message ?? '')}
-      />
-      {canWatchSearch &&
-        (account ? (
-          <SaveSearchButton
-            key={searchResult.session_id + ':' + searchResult.version}
-            criteria={searchResult.criteria}
-            locale={lang}
-            offerAlert={searchResult.exact_matches.length === 0}
-          />
-        ) : searchResult.exact_matches.length === 0 ? (
-          <Link to={authPaths.login}>
-            {lang === 'sk'
-              ? 'Prihlásiť sa na odber upozornení'
-              : 'Sign in to get alerts'}
-          </Link>
-        ) : null)}
-    </>
+    <SearchFeedback
+      locale={lang}
+      pending={discovery.state.pending}
+      reviewing={discovery.state.reviewing}
+      reviewError={discovery.state.reviewError}
+      result={discovery.state.restoring ? undefined : searchResult}
+      photoTurn={discovery.state.photoTurn}
+      uploadProgress={discovery.state.uploadProgress}
+      error={discovery.state.error}
+      resetAt={discovery.state.resetAt}
+      retry={() => {
+        composer.current?.focus({ preventScroll: true });
+        void discovery.retry().then((ok) => {
+          if (ok)
+            nav(
+              restoredId
+                ? '/?conversation=' + encodeURIComponent(restoredId)
+                : '/',
+            );
+        });
+      }}
+      browse={() => search(discovery.state.message ?? '')}
+    />
   );
+  const searchActions =
+    canWatchSearch &&
+    (account ? (
+      <SaveSearchButton
+        key={searchResult.session_id + ':' + searchResult.version}
+        criteria={searchResult.criteria}
+        locale={lang}
+        offerAlert={searchResult.exact_matches.length === 0}
+      />
+    ) : searchResult.exact_matches.length === 0 ? (
+      <Link to={authPaths.login}>
+        {lang === 'sk'
+          ? 'Prihlásiť sa na odber upozornení'
+          : 'Sign in to get alerts'}
+      </Link>
+    ) : null);
   const authMode = matchPath(authPaths.login, loc.pathname)
     ? 'login'
     : matchPath(authPaths.register, loc.pathname)
@@ -270,8 +267,8 @@ export function Alpha() {
         mode={authMode}
         lang={lang}
         light={light}
-        setLang={setLang}
-        setLight={setLight}
+        setLang={changeLanguage}
+        setLight={changeTheme}
       />
     );
   }
@@ -289,31 +286,48 @@ export function Alpha() {
           account={account}
           lang={lang}
           light={light}
-          setLang={setLang}
-          setLight={setLight}
+          setLang={changeLanguage}
+          setLight={changeTheme}
           createListing={createListing}
         />
       }
       assistant={
         <Assistant
-          key={
-            sessionKey +
-            ':' +
-            lang +
-            ':' +
-            query +
-            (historyScreen ? ':history' : '')
-          }
+          key={sessionKey + (historyScreen ? ':history' : '')}
           lang={lang}
           query={query}
           composer={composer}
           historyScreen={historyScreen}
-          activeConversation={!!restoredId || !!discovery.state.result}
+          activeConversation={
+            !!(
+              restoredId ||
+              searchResult ||
+              discovery.state.error ||
+              discovery.state.pending
+            )
+          }
+          searchActions={searchActions}
           transcript={
-            restoredId || discovery.state.turns?.length ? (
+            restoredId ||
+            discovery.state.turns?.length ||
+            discovery.state.pending ||
+            discovery.state.error ? (
               <SearchTranscript
                 locale={lang}
                 turns={discovery.state.turns ?? []}
+                submitted={
+                  (discovery.state.pending || discovery.state.error) &&
+                  discovery.state.messageId
+                    ? {
+                        id: discovery.state.messageId,
+                        message:
+                          discovery.state.message ||
+                          (lang === 'sk'
+                            ? 'Vyhľadávanie podľa fotky'
+                            : 'Photo search'),
+                      }
+                    : undefined
+                }
                 pending={!sessionReady || (discovery.state.restoring ?? false)}
                 error={
                   restoredId && sessionReady && !account

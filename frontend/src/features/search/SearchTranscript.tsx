@@ -40,6 +40,7 @@ function resultSummary(reply: SearchHistoryTurn['reply'], sk: boolean) {
 
 export function SearchTranscript({
   turns,
+  submitted,
   locale,
   pending,
   error,
@@ -48,6 +49,7 @@ export function SearchTranscript({
   showHistoryLink,
 }: {
   turns: SearchHistoryTurn[];
+  submitted?: { id: string; message: string; reply?: undefined } | undefined;
   locale: Locale;
   pending: boolean;
   error: string | undefined;
@@ -56,10 +58,11 @@ export function SearchTranscript({
   showHistoryLink: boolean;
 }) {
   const sk = locale === 'sk';
+  const submittedId = submitted?.id;
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [turns.length]);
+  }, [turns.length, submittedId]);
   return (
     <div
       ref={scroll}
@@ -93,34 +96,39 @@ export function SearchTranscript({
         </p>
       )}
       <ol>
-        {turns.map(({ id, message, reply }) => (
-          <Fragment key={id}>
-            <li className="history-user">
-              <strong>{sk ? 'Ty' : 'You'}</strong>
-              <p>{message}</p>
-            </li>
-            <li>
-              <strong>KAPO AI</strong>
-              {reply.answer || reply.clarification ? (
-                <p>{reply.answer || reply.clarification}</p>
-              ) : (
-                <>
-                  {reply.suggestion && <p>{reply.suggestion}</p>}
-                  <p>{resultSummary(reply, sk)}</p>
-                  <details>
-                    <summary>
-                      {sk ? 'Podmienky vyhľadávania' : 'Search criteria'}
-                    </summary>
-                    <CriteriaSummary
-                      criteria={reply.criteria}
-                      locale={locale}
-                    />
-                  </details>
-                </>
+        {[...turns, ...(submitted ? [submitted] : [])].map((turn) => {
+          const { id, message, reply } = turn;
+          return (
+            <Fragment key={id}>
+              <li className="history-user">
+                <strong>{sk ? 'Ty' : 'You'}</strong>
+                <p>{message}</p>
+              </li>
+              {reply && (
+                <li>
+                  <strong>KAPO AI</strong>
+                  {reply.answer || reply.clarification ? (
+                    <p>{reply.answer || reply.clarification}</p>
+                  ) : (
+                    <>
+                      {reply.suggestion && <p>{reply.suggestion}</p>}
+                      <p>{resultSummary(reply, sk)}</p>
+                      <details>
+                        <summary>
+                          {sk ? 'Podmienky vyhľadávania' : 'Search criteria'}
+                        </summary>
+                        <CriteriaSummary
+                          criteria={reply.criteria}
+                          locale={locale}
+                        />
+                      </details>
+                    </>
+                  )}
+                </li>
               )}
-            </li>
-          </Fragment>
-        ))}
+            </Fragment>
+          );
+        })}
       </ol>
       {unavailable && (
         <p role="status">
