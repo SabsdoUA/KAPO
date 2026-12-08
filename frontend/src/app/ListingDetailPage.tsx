@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ChatError, startChat } from '../features/messaging/api';
 import { chatError } from '../features/messaging/text';
@@ -124,7 +124,29 @@ function ListingDetails({
 
   const primaryIsMessage =
     canMessage && !(item.purchase_eligible && item.shipping_available);
-  const hasAbout = Boolean(item.description) || specs.length > 0;
+  const condition = listingCondition(item, props);
+  const yes = slovak ? 'Áno' : 'Yes';
+  const no = slovak ? 'Nie' : 'No';
+  const details: (readonly [string, string | number])[] = [
+    [slovak ? 'Stav' : 'Condition', condition],
+    [slovak ? 'Kategória' : 'Category', item.category.labels[lang]],
+    [slovak ? 'Lokalita' : 'Location', item.location],
+    [
+      slovak ? 'Osobný odber' : 'Local pickup',
+      item.pickup_available ? yes : no,
+    ],
+    [
+      slovak ? 'Doručenie' : 'Delivery',
+      item.shipping_available
+        ? slovak
+          ? 'Dostupné'
+          : 'Available'
+        : slovak
+          ? 'Nedostupné'
+          : 'Not available',
+    ],
+    ...specs.map(([label, value]) => [label, value ?? ''] as const),
+  ];
 
   return (
     <article className="detail">
@@ -143,264 +165,238 @@ function ListingDetails({
           </span>
         )}
       </nav>
-      <div
-        className="detail-layout"
-        data-photos={photos.length > 1 ? 'several' : 'one'}
-      >
-        <section
-          className="detail-gallery"
-          aria-label={slovak ? 'Fotografie produktu' : 'Product photos'}
-        >
-          <div className="detail-photo">
-            <ListingPhoto
-              key={currentPhoto}
-              src={currentPhoto}
-              alt={item.title}
-              lang={lang}
-              cover={activePhoto === 0}
-            />
-            {photos.length > 1 && (
-              <span aria-live="polite">
-                {activePhoto + 1} / {photos.length}
-              </span>
-            )}
-          </div>
-          {photos.length > 1 && (
-            <div className="detail-thumbnails">
-              {photos.map((url, index) => (
-                <button
-                  key={url}
-                  type="button"
-                  aria-pressed={index === activePhoto}
-                  aria-label={
-                    slovak
-                      ? `Zobraziť fotografiu ${index + 1}`
-                      : `Show photo ${index + 1}`
-                  }
-                  onClick={() => setPhotoIndex(index)}
-                >
-                  <img src={url} alt="" />
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-        <header className="detail-head">
-          <p className="detail-subtitle">
-            {isDemoMouse
-              ? slovak
-                ? 'Bezdrôtová herná myš'
-                : 'Wireless gaming mouse'
-              : item.category.labels[lang]}
-          </p>
-          <h1>{item.title}</h1>
-          {(item.review_pending || !item.purchase_eligible) && (
-            <p className="listing-unavailable">
-              {item.review_pending
-                ? slovak
-                  ? 'Úpravy sa kontrolujú. Zatiaľ je zobrazená posledná schválená verzia.'
-                  : 'Edits are under review. You’re viewing the last approved version.'
-                : props.t.notForSale}
-            </p>
-          )}
-          <div className="detail-price">
-            <strong>{price(item.price.amount_cents, lang)}</strong>
-            <span>{listingCondition(item, props)}</span>
-          </div>
-          <ul
-            className="detail-facts"
-            aria-label={slovak ? 'Odovzdanie' : 'Handover'}
+      <div className="detail-layout">
+        <div className="detail-main">
+          <section
+            className="detail-gallery"
+            aria-label={slovak ? 'Fotografie produktu' : 'Product photos'}
+            data-photos={photos.length > 1 ? 'several' : 'one'}
           >
-            <li>{pickup || item.location}</li>
-            <li>
-              {item.shipping_available
-                ? slovak
-                  ? 'Doručenie je dostupné'
-                  : 'Delivery available'
-                : slovak
-                  ? 'Bez doručenia'
-                  : 'No delivery'}
-            </li>
-          </ul>
-        </header>
-        <section
-          className="detail-buy"
-          aria-label={slovak ? 'Predajca a nákup' : 'Seller and purchase'}
+            <div className="detail-photo">
+              {currentPhoto && (
+                <img
+                  key={'backdrop-' + currentPhoto}
+                  className="detail-photo-backdrop"
+                  src={currentPhoto}
+                  alt=""
+                  aria-hidden="true"
+                />
+              )}
+              <ListingPhoto
+                key={currentPhoto}
+                src={currentPhoto}
+                alt={item.title}
+                lang={lang}
+              />
+              {photos.length > 1 && (
+                <span aria-live="polite">
+                  {activePhoto + 1} / {photos.length}
+                </span>
+              )}
+            </div>
+            {photos.length > 1 && (
+              <div className="detail-thumbnails">
+                {photos.map((url, index) => (
+                  <button
+                    key={url}
+                    type="button"
+                    aria-pressed={index === activePhoto}
+                    aria-label={
+                      slovak
+                        ? `Zobraziť fotografiu ${index + 1}`
+                        : `Show photo ${index + 1}`
+                    }
+                    onClick={() => setPhotoIndex(index)}
+                  >
+                    <img src={url} alt="" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+          <div className="detail-content">
+            {item.description && (
+              <section
+                className="detail-card detail-about"
+                aria-labelledby="detail-about-heading"
+              >
+                <h2 id="detail-about-heading">
+                  {slovak ? 'Popis' : 'Description'}
+                </h2>
+                <p className="detail-description">{item.description}</p>
+              </section>
+            )}
+            <section
+              className="detail-card detail-details"
+              aria-labelledby="detail-details-heading"
+            >
+              <h2 id="detail-details-heading">
+                {slovak ? 'Podrobnosti' : 'Details'}
+              </h2>
+              <dl className="detail-specs">
+                {details.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+        </div>
+        <aside
+          className="detail-panel"
+          aria-label={slovak ? 'Cena a kontakt' : 'Price and contact'}
         >
-          <div className="detail-seller-heading">
+          <header className="detail-card detail-summary">
+            <p className="detail-subtitle">
+              {isDemoMouse
+                ? slovak
+                  ? 'Bezdrôtová herná myš'
+                  : 'Wireless gaming mouse'
+                : item.category.labels[lang]}
+            </p>
+            <h1>{item.title}</h1>
+            <div className="detail-price">
+              <strong>{price(item.price.amount_cents, lang)}</strong>
+              <span>{condition}</span>
+            </div>
+            <ul
+              className="detail-facts"
+              aria-label={slovak ? 'Odovzdanie' : 'Handover'}
+            >
+              <li>{pickup || item.location}</li>
+              <li>
+                {item.shipping_available
+                  ? slovak
+                    ? 'Doručenie je dostupné'
+                    : 'Delivery available'
+                  : slovak
+                    ? 'Bez doručenia'
+                    : 'No delivery'}
+              </li>
+            </ul>
+            {(item.review_pending || !item.purchase_eligible) && (
+              <p className="listing-unavailable">
+                {item.review_pending
+                  ? slovak
+                    ? 'Úpravy sa kontrolujú. Zatiaľ je zobrazená posledná schválená verzia.'
+                    : 'Edits are under review. You’re viewing the last approved version.'
+                  : props.t.notForSale}
+              </p>
+            )}
+          </header>
+          <section
+            className="detail-card detail-buy"
+            aria-label={slovak ? 'Akcie' : 'Actions'}
+          >
+            {isOwner ? (
+              <Link
+                className="button button-primary detail-contact"
+                to="/my-listings"
+              >
+                {slovak ? 'Spravovať inzerát' : 'Manage listing'}
+              </Link>
+            ) : (
+              item.purchase_eligible &&
+              (item.shipping_available ? (
+                <Link
+                  className="button button-primary detail-contact"
+                  to={
+                    props.accountId
+                      ? `/checkout/${item.id}`
+                      : `${authPaths.login}?next=checkout&listing=${item.id}`
+                  }
+                >
+                  {slovak ? 'Kúpiť' : 'Buy'}
+                </Link>
+              ) : (
+                <p className="detail-note">
+                  {slovak
+                    ? 'Predajca ponúka iba osobný odber. Dohodni sa s ním v správach.'
+                    : 'The seller offers in-person pickup only. Arrange it in messages.'}
+                </p>
+              ))
+            )}
+            {canMessage && (
+              <button
+                type="button"
+                className={
+                  primaryIsMessage
+                    ? 'button button-primary detail-contact'
+                    : 'button detail-message'
+                }
+                aria-busy={chatState === 'opening'}
+                disabled={chatState === 'opening'}
+                onClick={messageSeller}
+              >
+                {slovak ? 'Napísať predajcovi' : 'Message the seller'}
+              </button>
+            )}
+            {chatState !== 'idle' && chatState !== 'opening' && (
+              <p role="alert" className="detail-note">
+                {chatError(lang, chatState)}
+              </p>
+            )}
+            <div className="detail-actions">
+              <button
+                type="button"
+                className="button"
+                disabled={props.favoritesLoading}
+                aria-pressed={isSaved}
+                onClick={() => toggle(item.id)}
+              >
+                {isSaved
+                  ? slovak
+                    ? 'Uložené'
+                    : 'Saved'
+                  : slovak
+                    ? 'Uložiť'
+                    : 'Save'}
+              </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() => void share()}
+              >
+                {slovak ? 'Zdieľať' : 'Share'}
+              </button>
+            </div>
+            {feedback === 'copied' && (
+              <small role="status">
+                {slovak ? 'Odkaz skopírovaný.' : 'Link copied.'}
+              </small>
+            )}
+            {feedback === 'link' && (
+              <>
+                <small role="status">
+                  {slovak
+                    ? 'Odkaz skopíruj z poľa nižšie.'
+                    : 'Copy the link from the field below.'}
+                </small>
+                <input
+                  className="input"
+                  readOnly
+                  aria-label={slovak ? 'Odkaz na inzerát' : 'Listing link'}
+                  value={listingUrl}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </>
+            )}
+          </section>
+          <section
+            className="detail-card detail-seller"
+            aria-label={slovak ? 'Predajca' : 'Seller'}
+          >
             <span aria-hidden="true">{initials}</span>
             <div>
               <small>{slovak ? 'Predajca' : 'Seller'}</small>
               <strong>{seller}</strong>
+              <small>{item.location}</small>
             </div>
-          </div>
-          {isOwner ? (
-            <Link
-              className="button button-primary detail-contact"
-              to="/my-listings"
-            >
-              {slovak ? 'Spravovať inzerát' : 'Manage listing'}
-            </Link>
-          ) : (
-            item.purchase_eligible &&
-            (item.shipping_available ? (
-              <Link
-                className="button button-primary detail-contact"
-                to={
-                  props.accountId
-                    ? `/checkout/${item.id}`
-                    : `${authPaths.login}?next=checkout&listing=${item.id}`
-                }
-              >
-                {slovak ? 'Kúpiť' : 'Buy'}
-              </Link>
-            ) : (
-              <p className="detail-note">
-                {slovak
-                  ? 'Predajca ponúka iba osobný odber. Dohodni sa s ním v správach.'
-                  : 'The seller offers in-person pickup only. Arrange it in messages.'}
-              </p>
-            ))
-          )}
-          {canMessage && (
-            <button
-              type="button"
-              className={
-                primaryIsMessage
-                  ? 'button button-primary detail-contact'
-                  : 'button detail-message'
-              }
-              aria-busy={chatState === 'opening'}
-              disabled={chatState === 'opening'}
-              onClick={messageSeller}
-            >
-              {slovak ? 'Napísať predajcovi' : 'Message the seller'}
-            </button>
-          )}
-          {chatState !== 'idle' && chatState !== 'opening' && (
-            <p role="alert" className="detail-note">
-              {chatError(lang, chatState)}
-            </p>
-          )}
-          <div className="detail-actions">
-            <button
-              type="button"
-              className="button"
-              disabled={props.favoritesLoading}
-              aria-pressed={isSaved}
-              onClick={() => toggle(item.id)}
-            >
-              {isSaved
-                ? slovak
-                  ? 'Uložené'
-                  : 'Saved'
-                : slovak
-                  ? 'Uložiť'
-                  : 'Save'}
-            </button>
-            <button
-              type="button"
-              className="button"
-              onClick={() => void share()}
-            >
-              {slovak ? 'Zdieľať' : 'Share'}
-            </button>
-          </div>
-          {feedback === 'copied' && (
-            <small role="status">
-              {slovak ? 'Odkaz skopírovaný.' : 'Link copied.'}
-            </small>
-          )}
-          {feedback === 'link' && (
-            <>
-              <small role="status">
-                {slovak
-                  ? 'Odkaz skopíruj z poľa nižšie.'
-                  : 'Copy the link from the field below.'}
-              </small>
-              <input
-                className="input"
-                readOnly
-                aria-label={slovak ? 'Odkaz na inzerát' : 'Listing link'}
-                value={listingUrl}
-                onFocus={(event) => event.currentTarget.select()}
-              />
-            </>
-          )}
-        </section>
-        {hasAbout && (
-          <section
-            className="detail-about"
-            aria-labelledby="detail-about-heading"
-          >
-            <h2 id="detail-about-heading">
-              {slovak ? 'O produkte' : 'About the product'}
-            </h2>
-            {item.description && (
-              <Description text={item.description} slovak={slovak} />
-            )}
-            {specs.length > 0 && (
-              <>
-                <h3>{slovak ? 'Parametre' : 'Specifications'}</h3>
-                <dl className="detail-specs">
-                  {specs.map(([label, value]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </>
-            )}
           </section>
-        )}
+        </aside>
       </div>
     </article>
-  );
-}
-
-/** Long descriptions open clamped so the purchase card stays close by. */
-function Description({ text, slovak }: { text: string; slovak: boolean }) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element || expanded) return;
-    const measure = () =>
-      setOverflows(element.scrollHeight > element.clientHeight + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [expanded, text]);
-  return (
-    <>
-      <p
-        ref={ref}
-        id="detail-description"
-        className="detail-description"
-        data-clamped={!expanded}
-      >
-        {text}
-      </p>
-      {(overflows || expanded) && (
-        <button
-          type="button"
-          className="detail-more"
-          aria-expanded={expanded}
-          aria-controls="detail-description"
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded
-            ? slovak
-              ? 'Zobraziť menej'
-              : 'Show less'
-            : slovak
-              ? 'Zobraziť celý popis'
-              : 'Show full description'}
-        </button>
-      )}
-    </>
   );
 }
