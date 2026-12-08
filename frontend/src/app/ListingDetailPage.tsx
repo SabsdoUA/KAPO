@@ -150,132 +150,60 @@ function ListingDetails({
 
   return (
     <article className="detail">
-      <nav
-        className="detail-breadcrumb"
-        aria-label={slovak ? 'Kategória inzerátu' : 'Listing category'}
-      >
-        <Link to={`/?category=${encodeURIComponent(item.category.id)}`}>
-          {item.category.labels[lang]}
-        </Link>
-        {isDemoMouse && (
-          <span>
-            {slovak
-              ? '›   Príslušenstvo   ›   Myši'
-              : '›   Accessories   ›   Mice'}
-          </span>
-        )}
-      </nav>
       <div className="detail-layout">
-        <div className="detail-main">
-          <section
-            className="detail-gallery"
-            aria-label={slovak ? 'Fotografie produktu' : 'Product photos'}
-            data-photos={photos.length > 1 ? 'several' : 'one'}
-          >
-            <div className="detail-photo">
-              {currentPhoto && (
-                <img
-                  key={'backdrop-' + currentPhoto}
-                  className="detail-photo-backdrop"
-                  src={currentPhoto}
-                  alt=""
-                  aria-hidden="true"
-                />
-              )}
-              <ListingPhoto
-                key={currentPhoto}
-                src={currentPhoto}
-                alt={item.title}
-                lang={lang}
-              />
-              {photos.length > 1 && (
-                <span aria-live="polite">
-                  {activePhoto + 1} / {photos.length}
-                </span>
-              )}
-            </div>
-            {photos.length > 1 && (
-              <div className="detail-thumbnails">
-                {photos.map((url, index) => (
-                  <button
-                    key={url}
-                    type="button"
-                    aria-pressed={index === activePhoto}
-                    aria-label={
-                      slovak
-                        ? `Zobraziť fotografiu ${index + 1}`
-                        : `Show photo ${index + 1}`
-                    }
-                    onClick={() => setPhotoIndex(index)}
-                  >
-                    <img src={url} alt="" />
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
-          <div className="detail-content">
-            {item.description && (
-              <section
-                className="detail-card detail-about"
-                aria-labelledby="detail-about-heading"
-              >
-                <h2 id="detail-about-heading">
-                  {slovak ? 'Popis' : 'Description'}
-                </h2>
-                <p className="detail-description">{item.description}</p>
-              </section>
-            )}
-            <section
-              className="detail-card detail-details"
-              aria-labelledby="detail-details-heading"
-            >
-              <h2 id="detail-details-heading">
-                {slovak ? 'Podrobnosti' : 'Details'}
-              </h2>
-              <dl className="detail-specs">
-                {details.map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          </div>
-        </div>
-        <aside
-          className="detail-panel"
-          aria-label={slovak ? 'Cena a kontakt' : 'Price and contact'}
+        <section
+          className="detail-gallery"
+          aria-label={slovak ? 'Fotografie produktu' : 'Product photos'}
+          data-photos={photos.length > 1 ? 'several' : 'one'}
         >
-          <header className="detail-card detail-summary">
-            <p className="detail-subtitle">
-              {isDemoMouse
-                ? slovak
-                  ? 'Bezdrôtová herná myš'
-                  : 'Wireless gaming mouse'
-                : item.category.labels[lang]}
-            </p>
-            <h1>{item.title}</h1>
-            <div className="detail-price">
-              <strong>{price(item.price.amount_cents, lang)}</strong>
-              <span>{condition}</span>
+          <div className="detail-photo">
+            {currentPhoto && (
+              <img
+                key={'backdrop-' + currentPhoto}
+                className="detail-photo-backdrop"
+                src={currentPhoto}
+                alt=""
+                aria-hidden="true"
+              />
+            )}
+            <ListingPhoto
+              key={currentPhoto}
+              src={currentPhoto}
+              alt={item.title}
+              lang={lang}
+            />
+            {photos.length > 1 && (
+              <span aria-live="polite">
+                {activePhoto + 1} / {photos.length}
+              </span>
+            )}
+          </div>
+          {photos.length > 1 && (
+            <div className="detail-thumbnails">
+              {photos.map((url, index) => (
+                <button
+                  key={url}
+                  type="button"
+                  aria-pressed={index === activePhoto}
+                  aria-label={
+                    slovak
+                      ? `Zobraziť fotografiu ${index + 1}`
+                      : `Show photo ${index + 1}`
+                  }
+                  onClick={() => setPhotoIndex(index)}
+                >
+                  <img src={url} alt="" />
+                </button>
+              ))}
             </div>
-            <ul
-              className="detail-facts"
-              aria-label={slovak ? 'Odovzdanie' : 'Handover'}
-            >
-              <li>{pickup || item.location}</li>
-              <li>
-                {item.shipping_available
-                  ? slovak
-                    ? 'Doručenie je dostupné'
-                    : 'Delivery available'
-                  : slovak
-                    ? 'Bez doručenia'
-                    : 'No delivery'}
-              </li>
-            </ul>
+          )}
+        </section>
+        <div className="detail-info">
+          <header className="detail-card detail-summary">
+            <h1>{item.title}</h1>
+            <strong className="detail-price">
+              {price(item.price.amount_cents, lang)}
+            </strong>
             {(item.review_pending || !item.purchase_eligible) && (
               <p className="listing-unavailable">
                 {item.review_pending
@@ -384,18 +312,47 @@ function ListingDetails({
               </>
             )}
           </section>
+          {item.description && (
+            <section
+              className="detail-card detail-about"
+              aria-labelledby="detail-about-heading"
+            >
+              <h2 id="detail-about-heading">
+                {slovak ? 'Popis' : 'Description'}
+              </h2>
+              <p className="detail-description">{item.description}</p>
+            </section>
+          )}
           <section
             className="detail-card detail-seller"
-            aria-label={slovak ? 'Predajca' : 'Seller'}
+            aria-labelledby="detail-seller-heading"
           >
-            <span aria-hidden="true">{initials}</span>
-            <div>
-              <small>{slovak ? 'Predajca' : 'Seller'}</small>
-              <strong>{seller}</strong>
-              <small>{item.location}</small>
+            <h2 id="detail-seller-heading">{slovak ? 'Predajca' : 'Seller'}</h2>
+            <div className="detail-seller-row">
+              <span aria-hidden="true">{initials}</span>
+              <div>
+                <strong>{seller}</strong>
+                <small>{pickup || item.location}</small>
+              </div>
             </div>
           </section>
-        </aside>
+          <section
+            className="detail-card detail-details"
+            aria-labelledby="detail-details-heading"
+          >
+            <h2 id="detail-details-heading">
+              {slovak ? 'Podrobnosti' : 'Details'}
+            </h2>
+            <dl className="detail-specs">
+              {details.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </div>
       </div>
     </article>
   );
