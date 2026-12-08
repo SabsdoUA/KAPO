@@ -566,7 +566,8 @@ session = SearchSession.objects.create(
     owner_user_id=actor, locale="en", expires_at=now + timedelta(minutes=5)
 )
 down = Judge([], outcome=Outcome.FAILED)
-indexed = turn(session, down, "lipstick for my girlfriend's birthday next week", defer_judgment=True)
+query = "lipstick for my girlfriend's birthday next week"
+indexed = turn(session, down, query, defer_judgment=True)
 assert indexed.review_pending, indexed
 kept = reviewed(session, down, 1)
 assert down.calls == 1 and kept.exact_listing_ids == indexed.exact_listing_ids, (indexed, kept)
