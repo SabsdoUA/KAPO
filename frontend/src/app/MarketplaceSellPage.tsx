@@ -66,8 +66,8 @@ const prohibitedRules: Record<
   en: {
     controlled_drugs: {
       reason:
-        'narcotic and psychotropic substances, including cannabis (marijuana, hashish), may only be handled with a permit from the Ministry of Health. Offering or selling them is a criminal offence in Slovakia.',
-      law: 'Act No. 139/1998 Coll. on narcotic and psychotropic substances, § 4(1), (3) and (4) and Annex 1 (Group I: plants of the genus Cannabis); Criminal Code No. 300/2005 Coll., § 173(1) in conjunction with § 135b(2), under which trafficking includes offering and selling.',
+        'narcotic and psychotropic substances (for example cannabis, cocaine or MDMA) may only be handled with a permit from the Ministry of Health. Offering or selling them is a criminal offence in Slovakia.',
+      law: 'Act No. 139/1998 Coll. on narcotic and psychotropic substances, § 4(1), (3) and (4) and Annex 1 (list of narcotic and psychotropic substances, including plants of the genus Cannabis); Criminal Code No. 300/2005 Coll., § 173(1) in conjunction with § 135b(2), under which trafficking includes offering and selling.',
     },
     weapons: {
       reason: 'real working firearms and live ammunition cannot be sold.',
@@ -86,8 +86,8 @@ const prohibitedRules: Record<
   sk: {
     controlled_drugs: {
       reason:
-        's omamnými a psychotropnými látkami vrátane konopy (marihuana, hašiš) možno zaobchádzať len na základe povolenia ministerstva zdravotníctva. Ich ponuka alebo predaj je na Slovensku trestný čin.',
-      law: 'Zákon č. 139/1998 Z. z. o omamných látkach, psychotropných látkach a prípravkoch, § 4 ods. 1, 3 a 4 a príloha č. 1 (I. skupina: rastliny rodu Cannabis); Trestný zákon č. 300/2005 Z. z., § 173 ods. 1 v spojení s § 135b ods. 2, podľa ktorého obchodovanie zahŕňa aj ponuku a predaj.',
+        's omamnými a psychotropnými látkami (napríklad konopa, kokaín alebo MDMA) možno zaobchádzať len na základe povolenia ministerstva zdravotníctva. Ich ponuka alebo predaj je na Slovensku trestný čin.',
+      law: 'Zákon č. 139/1998 Z. z. o omamných látkach, psychotropných látkach a prípravkoch, § 4 ods. 1, 3 a 4 a príloha č. 1 (zoznam omamných a psychotropných látok vrátane rastlín rodu Cannabis); Trestný zákon č. 300/2005 Z. z., § 173 ods. 1 v spojení s § 135b ods. 2, podľa ktorého obchodovanie zahŕňa aj ponuku a predaj.',
     },
     weapons: {
       reason: 'funkčné strelné zbrane a ostré strelivo sa nesmú predávať.',
@@ -642,6 +642,8 @@ function DraftEditor({
   const [autoSaving, setAutoSaving] = useState(false);
   const [, setStatus] = useState('');
   const [error, setError] = useState('');
+  // Kept as a flag so the notice follows a later language switch.
+  const [repeatBlocked, setRepeatBlocked] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [autoSaveFailed, setAutoSaveFailed] = useState(false);
   const [photoCheckFailed, setPhotoCheckFailed] = useState(false);
@@ -757,7 +759,10 @@ function DraftEditor({
     busyRef.current = true;
     setOperation(kind);
     if (kind === 'photo') setPhotoError('');
-    else setError('');
+    else {
+      setError('');
+      setRepeatBlocked(false);
+    }
     try {
       await work();
     } catch (issue) {
@@ -776,7 +781,8 @@ function DraftEditor({
         issue instanceof SupplyError &&
         issue.code === 'LISTING_PROHIBITED'
       ) {
-        setError(t.prohibitedRepeat);
+        setError('');
+        setRepeatBlocked(true);
       } else if (issue instanceof SupplyError && issue.fields.length) {
         showFieldErrors(
           Object.fromEntries(issue.fields.map((field) => [field, t.invalid])),
@@ -1890,9 +1896,9 @@ function DraftEditor({
       </fieldset>
 
       <footer className="le-footer">
-        {error && (
+        {(error || repeatBlocked) && (
           <p className="le-error" role="alert">
-            {error}
+            {error || t.prohibitedRepeat}
           </p>
         )}
         {Object.keys(fieldErrors).some(
