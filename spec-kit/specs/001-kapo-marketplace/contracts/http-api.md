@@ -73,7 +73,8 @@ Withdrawal of conversation opt-in prevents further use of both stored and newly 
 | POST /listing-drafts/{id}/images | Owner | validated upload metadata → short-lived restricted upload URL and image ID |
 | POST /listing-drafts/{id}/images/{image_id}/complete | Owner | → validation pending; bytes decoded/scanned before usable |
 | DELETE /listing-drafts/{id}/images/{image_id} | Owner | If-Match → updated draft; submitted revisions keep their photos |
-| POST /listing-drafts/{id}/assist | Owner | message,photo IDs,draft_version → proposed Draft; no publication |
+| POST /listing-drafts/assist | Owner | message,unsaved fields → suggestions for a form not yet saved; stores nothing |
+| POST /listing-drafts/{id}/assist | Owner | message,photo IDs,draft_version,optional unsaved fields → proposed Draft; stores nothing, no publication |
 | POST /listing-drafts/{id}/submit | Owner + If-Match | confirmed_revision_hash,explicit_confirmation=true → moderation case; missing fields 422, active reservation 409 |
 | POST /listings/{id}/withdraw | Owner + If-Match | reason → withdrawn or cancellation-pending if payment hold exists |
 | PUT /favorites/{listing_id} | User | → saved favorite (idempotent) |

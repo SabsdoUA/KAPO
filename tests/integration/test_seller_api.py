@@ -219,3 +219,69 @@ with override_settings(MARKETPLACE_GATEWAY_KEY="fixture-gateway-marketplace-priv
     assert favorites(request, listing_id=uuid4()).status_code == 401
 """
     )
+
+
+def test_listing_assistance_uses_unsaved_edits_without_saving_them():
+    run_probe(
+        """
+import json
+from unittest.mock import patch
+from uuid import UUID
+
+from django.test import RequestFactory, override_settings
+from kapo.api import listings as api
+from kapo.drafts import create_draft
+from kapo.models import Draft
+from kapo_support.auth import sign_context
+
+key = "fixture-gateway-marketplace-private-key"
+factory = RequestFactory()
+headers = {"X-Kapo-Context": sign_context(
+    key=key, issuer="gateway", audience="marketplace", actor=seller,
+)}
+sent = []
+
+
+def fake_ai(*args, payload, **kwargs):
+    sent.append(payload)
+    return {"analysis_available": True, "attributes": [], "questions": [], "pricing": None}
+
+
+def ask(body, **params):
+    request = factory.post(
+        "/", data=json.dumps(body), content_type="application/json", headers=headers
+    )
+    return api.draft_assist(request, **params)
+
+
+edits = {"category_id": str(category.pk), "price": {"currency": "EUR", "amount_cents": 4200}}
+with override_settings(MARKETPLACE_GATEWAY_KEY=key, MARKETPLACE_SUPPLY_ENABLED=True), patch.object(
+    api, "signed_json", side_effect=fake_ai
+):
+    # A form that was never saved gets suggestions and still has no draft.
+    reply = ask({"message": "Oak chair", "photo_ids": [], "draft_version": 0, "fields": edits})
+    assert reply.status_code == 200, reply.content
+    assert "assistant" in json.loads(reply.content)
+    assert Draft.objects.count() == 0
+    assert sent[-1]["category_id"] == str(category.pk)
+    assert sent[-1]["price_cents"] == 4200
+    assert "listing_id" not in sent[-1]
+    UUID(sent[-1]["id"])
+    unsaved_photo = {"message": "Oak chair", "photo_ids": [str(seller)], "draft_version": 0}
+    assert ask(unsaved_photo).status_code == 422
+    invalid = {"message": "Oak chair", "photo_ids": [], "draft_version": 0,
+               "fields": {"price": "free"}}
+    assert ask(invalid).status_code == 422
+
+    # Unsaved edits of a stored draft are used for the suggestion only.
+    draft = create_draft(seller)
+    body = {"message": "Oak chair", "photo_ids": [], "draft_version": 0, "fields": edits}
+    reply = ask(body, draft_id=draft.pk)
+    assert reply.status_code == 200, reply.content
+    assert sent[-1]["id"] == str(draft.pk)
+    assert sent[-1]["price_cents"] == 4200
+    draft.refresh_from_db()
+    assert draft.draft_version == 0
+    assert draft.proposed_content == {}
+"""
+    )

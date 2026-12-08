@@ -8,6 +8,7 @@ DRAFT = f"{DRAFTS}/{{id}}"
 IMAGES = f"{DRAFT}/images"
 COMPLETE = f"{IMAGES}/{{image_id}}/complete"
 ASSIST = f"{DRAFT}/assist"
+UNSAVED_ASSIST = f"{DRAFTS}/assist"
 SUBMIT = f"{DRAFT}/submit"
 WITHDRAW = "/listings/{id}/withdraw"
 DECIDE = "/ops/moderation/cases/{id}/decisions"
@@ -26,6 +27,7 @@ OPERATION = "a456e6a0-74b4-4b4b-bdaa-3b393780167f"
         (IMAGES, "post", "201", ("IdempotencyKey",)),
         (COMPLETE, "post", "202", ("IdempotencyKey",)),
         (ASSIST, "post", "200", ()),
+        (UNSAVED_ASSIST, "post", "200", ()),
         (SUBMIT, "post", "201", ("IfMatch", "IdempotencyKey")),
         (WITHDRAW, "post", "200", ("IfMatch", "IdempotencyKey")),
         (DECIDE, "post", "201", ("IfMatch", "IdempotencyKey")),
@@ -59,6 +61,12 @@ def test_draft_and_assistance_cannot_set_publication_or_authority():
         {key: value for key, value in proposal.items() if key != "draft_version"}
     )
     assert reply(assist, 200).schema["$ref"].endswith("/Draft")
+    # Unsaved form values can inform a suggestion; they cannot carry authority.
+    request.validate({**proposal, "fields": {"title": "Unsaved edit"}})
+    assert not request.is_valid({**proposal, "fields": {"moderation_state": "approved"}})
+    unsaved = command(operation(UNSAVED_ASSIST, "post"))
+    unsaved.validate({**proposal, "photo_ids": [], "fields": {"title": "Unsaved form"}})
+    assert not unsaved.is_valid({**proposal, "publish": True})
 
 
 def test_upload_grants_require_metadata_and_completion_preserves_pending_state():

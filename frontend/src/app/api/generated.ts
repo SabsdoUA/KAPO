@@ -205,6 +205,10 @@ export type PriceEvidence = {
   amount: Money;
 };
 export type PriceStrategy = { label: string; price: Money; rationale: string };
+export type ListingAssistance = {
+  pricing_advice?: Array<PriceAdvice>;
+  assistant: Record<string, unknown>;
+};
 export type PriceAdvice = {
   strategies: Array<PriceStrategy>;
   confidence: 'low' | 'normal';
@@ -1183,10 +1187,37 @@ export interface ApiOperations {
       '503': Error;
     };
   };
+  assistUnsavedListing: {
+    method: 'POST';
+    path: '/listing-drafts/assist';
+    body: {
+      message: string;
+      photo_ids: Array<Id>;
+      draft_version: number;
+      fields?: ListingFields;
+    };
+    pathParameters: never;
+    headerParameters: never;
+    queryParameters: never;
+    responses: {
+      '200': ListingAssistance;
+      '400': Error;
+      '401': Error;
+      '403': Error;
+      '422': Error;
+      '429': Error;
+      '503': Error;
+    };
+  };
   assistDraft: {
     method: 'POST';
     path: '/listing-drafts/{id}/assist';
-    body: { message: string; photo_ids: Array<Id>; draft_version: number };
+    body: {
+      message: string;
+      photo_ids: Array<Id>;
+      draft_version: number;
+      fields?: ListingFields;
+    };
     pathParameters: { id: Id };
     headerParameters: never;
     queryParameters: never;

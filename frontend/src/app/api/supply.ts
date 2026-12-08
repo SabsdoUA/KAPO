@@ -125,22 +125,32 @@ export const submitDraft = (draft: SupplyDraft, operation: string) =>
     },
   });
 
+/**
+ * Ask for suggestions using the values currently in the form. The edits are
+ * sent along for the suggestion only: nothing is saved, and a form that has
+ * not been saved yet (no draft id) is asked about without creating a draft.
+ */
 export const assistDraft = (
-  draft: SupplyDraft,
+  draft: SupplyDraft | undefined,
+  fields: ListingFields,
   message: string,
   locale: string,
 ) =>
-  supplyRequest<SupplyDraft>(`${draftPath(draft.id)}/assist`, {
-    method: 'POST',
-    locale,
-    body: {
-      message,
-      draft_version: draft.version,
-      photo_ids: draft.photos
-        .filter((photo) => photo.state === 'validated')
-        .map((photo) => photo.id),
+  supplyRequest<Pick<SupplyDraft, 'assistant' | 'pricing_advice'>>(
+    draft ? `${draftPath(draft.id)}/assist` : `${collection}/assist`,
+    {
+      method: 'POST',
+      locale,
+      body: {
+        message,
+        fields,
+        draft_version: draft?.version ?? 0,
+        photo_ids: (draft?.photos ?? [])
+          .filter((photo) => photo.state === 'validated')
+          .map((photo) => photo.id),
+      },
     },
-  });
+  );
 
 export async function uploadDraftPhoto(id: string, file: File) {
   if (

@@ -2,7 +2,7 @@
 
 import json
 from functools import wraps
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
@@ -320,8 +320,15 @@ def draft_resource(request, owner, draft_id):
 
 
 @seller_api("POST")
-def draft_assist(request, owner, draft_id):
-    body = json_body(request, required={"message", "photo_ids", "draft_version"})
+def draft_assist(request, owner, draft_id=None):
+    """Suggest values for a saved draft or for an unsaved listing form.
+
+    ``fields`` carries the seller's unsaved edits: they are validated and used for
+    the suggestion only, so asking for help never saves or creates a draft.
+    """
+    body = json_body(
+        request, required={"message", "photo_ids", "draft_version"}, optional={"fields"}
+    )
     message = body["message"]
     if (
         not isinstance(message, str)
@@ -339,18 +346,33 @@ def draft_assist(request, owner, draft_id):
             raise ValueError
     except (TypeError, ValueError, AttributeError):
         raise ApiProblem(422, "PHOTO_NOT_AVAILABLE", "Use validated draft photos.") from None
-    draft = drafts.get_draft(owner, draft_id)
-    require_version(str(body["draft_version"]), draft.draft_version)
-    known = set(
-        draft.uploads.filter(pk__in=photos, state=DraftUploadState.VALIDATED).values_list(
-            "pk", flat=True
+    if draft_id is None:
+        # An unsaved form has no uploaded photos yet.
+        if photos:
+            raise ApiProblem(422, "PHOTO_NOT_AVAILABLE", "Use validated draft photos.")
+        fields = {}
+        answer = {}
+        context = {"id": str(uuid4()), "version": 0}
+    else:
+        draft = drafts.get_draft(owner, draft_id)
+        require_version(str(body["draft_version"]), draft.draft_version)
+        known = set(
+            draft.uploads.filter(pk__in=photos, state=DraftUploadState.VALIDATED).values_list(
+                "pk", flat=True
+            )
         )
-    )
-    if known != set(photos):
-        raise ApiProblem(422, "PHOTO_NOT_AVAILABLE", "Use validated draft photos.")
-    fields = draft.proposed_content
+        if known != set(photos):
+            raise ApiProblem(422, "PHOTO_NOT_AVAILABLE", "Use validated draft photos.")
+        fields = draft.proposed_content
+        answer = _draft_data(draft)
+        context = {
+            "id": str(draft.pk),
+            "listing_id": str(draft.listing_id),
+            "version": draft.draft_version,
+        }
+    if "fields" in body:
+        fields = drafts.preview_content(fields, body["fields"])
     category = Category.objects.filter(pk=fields.get("category_id")).first()
-    answer = _draft_data(draft)
     try:
         result = signed_json(
             "ai-search",
@@ -362,9 +384,7 @@ def draft_assist(request, owner, draft_id):
             unavailable_code="AI_UNAVAILABLE",
             timeout=24,
             payload={
-                "id": str(draft.pk),
-                "listing_id": str(draft.listing_id),
-                "version": draft.draft_version,
+                **context,
                 "message": message,
                 "photos": [str(photo) for photo in photos],
                 "category_id": str(category.pk) if category else None,

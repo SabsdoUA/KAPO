@@ -53,6 +53,14 @@
     ],
     "draft_version": 1
   },
+  "assistUnsavedListing": {
+    "message": "fixture",
+    "photo_ids": [],
+    "draft_version": 0,
+    "fields": {
+      "title": "fixture"
+    }
+  },
   "submitDraft": {
     "confirmed_revision_hash": "fixture",
     "explicit_confirmation": true

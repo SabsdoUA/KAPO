@@ -45,35 +45,26 @@ test("opens a new draft from the exact KAPO AI shortcut", async ({ page }) => {
   await page.getByRole("link", { name: "Sign in to sell" }).click();
   await page.getByLabel("Email", { exact: true }).fill(seller.email);
   await page.getByLabel("Password", { exact: true }).fill(seller.password);
-  const draftResponse = () => page.waitForResponse((reply) =>
-    reply.url().endsWith("/api/v1/listing-drafts") && reply.request().method() === "POST");
-  const first = draftResponse();
+  // Opening the form stores nothing: a draft exists only after Save draft or Publish.
+  let creates = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/v1/listing-drafts") && request.method() === "POST")
+      creates++;
+  });
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  const created = await first;
-  expect(created.status()).toBe(201);
-  const draft = await created.json();
-  await expect(page.getByRole("textbox", { name: "Title" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("");
-
-  const repeat = draftResponse();
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toBeVisible();
+  await expect(title).toHaveValue("");
+  await title.fill("Never saved");
   await page.reload();
-  const replay = await repeat;
-  expect(replay.status()).toBe(200);
-  expect((await replay.json()).id).toBe(draft.id);
-  await page.getByRole("button", { name: "All drafts" }).click();
+  await expect(title).toHaveValue("");
+  await page.getByRole("button", { name: "My listings", exact: true }).click();
   await expect(page).toHaveURL(/\/my-listings$/);
-  await expect(page.getByRole("heading", { name: "Saved drafts" })).toBeVisible();
-
-  const next = draftResponse();
   await page.getByRole("button", { name: "Sell an item", exact: true }).click();
-  const nextDraft = await next;
-  expect(nextDraft.status()).toBe(201);
-  expect((await nextDraft.json()).id).not.toBe(draft.id);
-  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("");
-  await expect(page.getByRole("heading", { name: "Saved drafts" })).toHaveCount(0);
+  await expect(title).toHaveValue("");
   await page.getByRole("link", { name: "My listings", exact: true }).click();
   await expect(page).toHaveURL(/\/my-listings$/);
-  await expect(page.getByRole("heading", { name: "Saved drafts" })).toBeVisible();
+  expect(creates).toBe(0);
 
   await input.fill("search for a wooden desk");
   // The gateway allows up to 115 seconds for a text turn.

@@ -2647,6 +2647,94 @@
         "description": "Decode bytes, scan and sanitize before approval."
       }
     },
+    "/listing-drafts/assist": {
+      "post": {
+        "operationId": "assistUnsavedListing",
+        "x-actor": "Owner",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Suggestions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingAssistance"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "Suggest values for a listing form that has not been saved as a draft. Nothing is stored.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 65535
+                  },
+                  "photo_ids": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Id"
+                    }
+                  },
+                  "draft_version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "fields": {
+                    "$ref": "#/components/schemas/ListingFields"
+                  }
+                },
+                "required": [
+                  "message",
+                  "photo_ids",
+                  "draft_version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/listing-drafts/{id}/assist": {
       "post": {
         "operationId": "assistDraft",
@@ -2711,7 +2799,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "Propose changes only.",
+        "description": "Propose changes only. Optional fields carry unsaved edits; they are not stored.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2733,6 +2821,9 @@
                   "draft_version": {
                     "type": "integer",
                     "minimum": 0
+                  },
+                  "fields": {
+                    "$ref": "#/components/schemas/ListingFields"
                   }
                 },
                 "required": [
@@ -9783,6 +9874,23 @@
           "label",
           "price",
           "rationale"
+        ]
+      },
+      "ListingAssistance": {
+        "type": "object",
+        "properties": {
+          "pricing_advice": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceAdvice"
+            }
+          },
+          "assistant": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "assistant"
         ]
       },
       "PriceAdvice": {

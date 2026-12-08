@@ -166,6 +166,13 @@ def _updated_content(current: dict, changes: Mapping) -> dict:
     return updated
 
 
+def preview_content(current: dict, changes: object) -> dict:
+    """Validate unsaved edits on top of ``current`` without storing them."""
+    if not isinstance(changes, Mapping):
+        raise _invalid("fields", "Provide a mapping of changed draft fields.")
+    return _updated_content(current, changes)
+
+
 def _confirmation_values(content: dict) -> dict:
     values = {key: value for key, value in content.items() if key != "attributes"}
     attributes = content.get("attributes", {})
