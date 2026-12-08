@@ -337,6 +337,7 @@ small {
   display: grid;
   min-height: 0;
   aspect-ratio: 4 / 3;
+  max-height: calc(100dvh - 3rem);
   overflow: hidden;
   border-radius: var(--radius-lg);
   background: var(--selected);
@@ -553,6 +554,7 @@ small {
 @container (min-width: 50rem) {
   .detail-layout {
     grid-template-columns: minmax(0, 2fr) minmax(22rem, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 0;
     height: calc(100dvh - 1.5rem - 2.625rem);
   }
@@ -562,13 +564,13 @@ small {
     position: sticky;
     top: 0;
     align-self: start;
-    height: calc(100dvh - 1.5rem - 2px);
-    max-height: 100%;
+    height: 100%;
     gap: 0;
   }
   .detail-photo {
     aspect-ratio: auto;
     height: 100%;
+    max-height: none;
     border-radius: 0;
   }
   /* Thumbnails float over the bottom of the photo instead of taking height
