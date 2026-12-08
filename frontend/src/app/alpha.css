@@ -337,6 +337,7 @@ small {
   display: grid;
   min-height: 0;
   aspect-ratio: 4 / 3;
+  max-height: calc(100dvh - 3rem);
   overflow: hidden;
   border-radius: var(--radius-lg);
   background: var(--selected);
@@ -569,6 +570,7 @@ small {
   .detail-photo {
     aspect-ratio: auto;
     height: 100%;
+    max-height: none;
     border-radius: 0;
   }
   /* Thumbnails float over the bottom of the photo instead of taking height

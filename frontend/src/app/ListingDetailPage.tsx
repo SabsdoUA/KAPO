@@ -74,16 +74,11 @@ function ListingDetails({
   }
   const layoutRef = useRef<HTMLDivElement>(null);
   // Between the phone and desktop shells the KAPO AI panel sits above the
-  // page. Open the split view scrolled to the listing so the whole photo is
-  // in view at once; the panel stays one scroll up.
+  // page. Open the listing scrolled to the page so the whole photo is in
+  // view at once; the panel stays one scroll up.
   useEffect(() => {
-    const layout = layoutRef.current;
-    if (
-      layout &&
-      matchMedia('(min-width: 661px) and (max-width: 1050px)').matches &&
-      getComputedStyle(layout).gridTemplateColumns.split(' ').length > 1
-    )
-      layout.closest('main')?.scrollIntoView({ block: 'start' });
+    if (matchMedia('(min-width: 661px) and (max-width: 1050px)').matches)
+      layoutRef.current?.closest('main')?.scrollIntoView({ block: 'start' });
   }, [item.id]);
   useEffect(() => {
     if (!isOwner) recordListingView(item.id);
