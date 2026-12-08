@@ -719,8 +719,10 @@ a.chat-file:hover .chat-file-icon {
 .chat-field textarea {
   flex: 1;
   min-height: var(--control-md);
-  max-height: 11rem;
+  max-height: min(11rem, 35dvh);
   padding: 0.55rem 0.9rem;
+  /* MessagesPage switches this to auto only when the text overflows. */
+  overflow-y: hidden;
   border: 1px solid var(--line);
   border-radius: 1.25rem;
   background: var(--field);

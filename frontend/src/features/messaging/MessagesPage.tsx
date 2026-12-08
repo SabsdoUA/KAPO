@@ -1382,12 +1382,50 @@ function Composer({
       ),
     [],
   );
-  useLayoutEffect(() => {
+  // Grow with the text up to the CSS max-height, then scroll inside. The
+  // field has a border, so it is added back to scrollHeight; the scrollbar is
+  // only allowed once the text really overflows, compared in whole pixels so
+  // fractional line heights (Windows scaling, zoom) never show one early.
+  const fit = useCallback(() => {
     const node = field.current;
     if (!node) return;
+    const { scrollTop } = node;
+    const style = getComputedStyle(node);
+    const borders =
+      parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    const max = parseFloat(style.maxHeight) || Infinity;
+    node.style.overflowY = 'hidden';
     node.style.height = 'auto';
-    node.style.height = Math.min(node.scrollHeight, 180) + 'px';
-  }, [text]);
+    const content = node.scrollHeight + borders;
+    const overflowing = content - max > 1;
+    node.style.height = Math.ceil(overflowing ? max : content) + 'px';
+    node.style.overflowY = overflowing ? 'auto' : 'hidden';
+    if (!overflowing) node.scrollTop = 0;
+    else if (
+      document.activeElement === node &&
+      node.selectionEnd === node.value.length
+    )
+      node.scrollTop = node.scrollHeight;
+    else node.scrollTop = scrollTop;
+  }, []);
+  useLayoutEffect(fit, [fit, text]);
+  useEffect(() => {
+    const node = field.current;
+    if (!node) return;
+    let width = node.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (node.clientWidth === width) return;
+      width = node.clientWidth;
+      fit();
+    });
+    observer.observe(node);
+    window.addEventListener('resize', fit);
+    void document.fonts?.ready.then(fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  }, [fit]);
 
   const canSend = !disabled && (text.trim().length > 0 || files.length > 0);
   function send() {
