@@ -90,6 +90,16 @@ def _data(row):
                 if key in latest.assessment
             }
         )
+        if latest.outcome == Status.PROHIBITED:
+            # Statement of reasons for the seller: which rule, on what basis, the facts
+            # it relied on and whether the decision was automated.
+            data["prohibition"] = {
+                "rule": latest.assessment.get("rule"),
+                "basis": latest.assessment.get("basis"),
+                "matched": latest.assessment.get("matched", []),
+                "automated": latest.automated,
+                "decided_at": latest.decided_at.isoformat(),
+            }
     return data
 
 

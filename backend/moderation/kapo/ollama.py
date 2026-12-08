@@ -13,6 +13,7 @@ from kapo_support.ollama_warmup import keep_alive
 SIGNALS = {
     "drugs": (
         r"cocaine|heroin|methamphetamine|fentanyl|kokain|heroinu|pervitin|drogy|"
+        r"cannabis|marihuan\w*|marijuan\w*|hasis\w*|konop[aeiy]|thc|"
         r"кокаін\w*|героін\w*|метамфетамін\w*|фентаніл\w*"
     ),
     "weapons": (
@@ -113,7 +114,6 @@ def assessment(value):
         or len(changes) > 2
         or any(not valid_text(change, 100) for change in changes)
         or (decision == "approved" and codes)
-        or (decision == "rejected" and not codes)
     ):
         raise ValueError("Invalid moderation assessment")
     return decision, reason.strip(), codes, changes
@@ -225,6 +225,8 @@ class OllamaModeration:
         if (
             oversized
             or INJECTION.search(folded)
+            # A rejection that names no policy is not a confirmed violation.
+            or (decision == "rejected" and not violations)
             or (decision == "approved" and signals and not benign_weapon)
             or (
                 decision == "rejected"

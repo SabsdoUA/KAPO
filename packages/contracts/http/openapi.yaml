@@ -10637,6 +10637,7 @@
               "review_required",
               "approved",
               "rejected",
+              "prohibited",
               "unavailable"
             ]
           },
@@ -10656,6 +10657,35 @@
           "appeal_url": {
             "type": "string",
             "format": "uri-reference"
+          },
+          "prohibition": {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "enum": [
+                  "controlled_drugs",
+                  "weapons",
+                  "explosives",
+                  "stolen_or_counterfeit",
+                  "forged_documents"
+                ]
+              },
+              "basis": {
+                "enum": ["law", "platform"]
+              },
+              "matched": {
+                "type": "array",
+                "items": {"type": "string"}
+              },
+              "automated": {
+                "type": "boolean"
+              },
+              "decided_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": ["rule", "basis", "matched", "automated", "decided_at"]
           },
           "version": {
             "type": "integer",
@@ -11232,6 +11262,7 @@
                   "review_required",
                   "approved",
                   "rejected",
+                  "prohibited",
                   "unavailable"
                 ]
               },

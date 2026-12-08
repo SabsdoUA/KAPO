@@ -219,6 +219,13 @@ def submit_draft(
             ]
         )
         content_hash = listing_content_hash(snapshot)
+        if RevisionPublication.objects.filter(
+            revision__listing=listing,
+            revision__moderation_state=ModerationState.PROHIBITED,
+            content_hash=content_hash,
+        ).exists():
+            # Resubmitting content already found to be a prohibited item changes nothing.
+            raise ApiProblem(409, "LISTING_PROHIBITED", "Selling this item is prohibited on KAPO.")
         RevisionPublication.objects.create(
             revision=revision,
             category_id=fields["category_id"],
@@ -278,6 +285,7 @@ def apply_moderation(decision_id: UUID, revision_id: UUID, *, outcome: str, vers
     if outcome not in {
         ModerationState.APPROVED,
         ModerationState.REJECTED,
+        ModerationState.PROHIBITED,
         ModerationState.REVIEW_REQUIRED,
         ModerationState.UNAVAILABLE,
     }:

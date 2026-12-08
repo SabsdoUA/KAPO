@@ -10,6 +10,7 @@ from .publication import apply_moderation
 OUTCOMES = {
     ModerationState.APPROVED,
     ModerationState.REJECTED,
+    ModerationState.PROHIBITED,
     ModerationState.REVIEW_REQUIRED,
     ModerationState.UNAVAILABLE,
 }

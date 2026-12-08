@@ -12,6 +12,9 @@ class Status(models.TextChoices):
     REVIEW_REQUIRED = "review_required", "Review required"
     APPROVED = "approved", "Approved"
     REJECTED = "rejected", "Rejected"
+    # A confirmed prohibited item: never published, editing the text cannot fix it.
+    PROHIBITED = "prohibited", "Prohibited item"
+    # A technical failure of the check itself, never a policy decision.
     UNAVAILABLE = "unavailable", "Unavailable"
 
 
@@ -19,6 +22,9 @@ class Outcome(models.TextChoices):
     REVIEW_REQUIRED = "review_required", "Review required"
     APPROVED = "approved", "Approved"
     REJECTED = "rejected", "Rejected"
+    # A confirmed prohibited item: never published, editing the text cannot fix it.
+    PROHIBITED = "prohibited", "Prohibited item"
+    # A technical failure of the check itself, never a policy decision.
     UNAVAILABLE = "unavailable", "Unavailable"
 
 

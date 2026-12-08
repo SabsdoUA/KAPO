@@ -275,6 +275,8 @@ class ModerationState(models.TextChoices):
     REVIEW_REQUIRED = "review_required", "Review required"
     APPROVED = "approved", "Approved"
     REJECTED = "rejected", "Rejected"
+    # Confirmed prohibited item: the revision can never be published.
+    PROHIBITED = "prohibited", "Prohibited item"
     UNAVAILABLE = "unavailable", "Unavailable"
 
 

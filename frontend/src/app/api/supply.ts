@@ -4,7 +4,12 @@ import type { Draft, DraftPhoto, ListingFields, Operation } from './generated';
 type DraftStatus = {
   revision_id: string;
   status:
-    'pending' | 'review_required' | 'approved' | 'rejected' | 'unavailable';
+    | 'pending'
+    | 'review_required'
+    | 'approved'
+    | 'rejected'
+    | 'prohibited'
+    | 'unavailable';
   url: string;
 };
 
