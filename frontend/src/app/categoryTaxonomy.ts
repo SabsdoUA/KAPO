@@ -33,6 +33,12 @@ const categoryTiles = [
   ['9b749', 'Kancelárske a školské potreby', 'Office & school supplies'],
 ] as const;
 
+/** Marketplace ID of "Darujem zadarmo": its listings are always priced at 0 €. */
+export const FREE_CATEGORY_ID = '36933578-c902-5316-a56b-5c0b1afac673';
+
+export const isFreeCategory = (id: string | undefined) =>
+  id === FREE_CATEGORY_ID;
+
 export type TaxonomyCategory = {
   image: string;
   label: string;

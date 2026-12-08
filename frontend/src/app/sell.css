@@ -380,6 +380,15 @@
   padding-right: 2.25rem;
   font-variant-numeric: tabular-nums;
 }
+/* "Darujem zadarmo": a fixed 0 € in place of the price input. */
+.le-static-price {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  font-size: max(1.125rem, 18px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 
 /* Hidden native controls behind custom faces */
 .le-segment input,

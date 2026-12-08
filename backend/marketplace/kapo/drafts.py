@@ -24,6 +24,10 @@ from .models import (
 TEXT_LIMITS = {"title": 180, "description": 5000, "location": 100}
 BASE_FIELDS = (*TEXT_LIMITS, "category_id", "condition", "price", "fulfillment_options")
 DRAFT_FIELDS = {*BASE_FIELDS, "attributes"}
+# "Darujem zadarmo" / "Free to give away": every listing in it is priced at 0 EUR.
+FREE_CATEGORY_ID = "36933578-c902-5316-a56b-5c0b1afac673"
+FREE_PRICE = {"currency": "EUR", "amount_cents": 0}
+FREE_PRICE_MESSAGE = "Listings in this category are always free. The price must be 0 EUR."
 
 
 def _invalid(field: str, message: str) -> ApiProblem:
@@ -84,6 +88,8 @@ def create_draft(
     category = _category(category_id) if category_id is not None else None
     if category is not None:
         fields["category_id"] = str(category.pk)
+        if fields["category_id"] == FREE_CATEGORY_ID:
+            fields["price"] = dict(FREE_PRICE)
     if description is not None:
         fields["description"] = _text("description", description)
     with transaction.atomic():
@@ -145,6 +151,15 @@ def _updated_content(current: dict, changes: Mapping) -> dict:
         updated[field] = _text(field, changes[field])
     if "price" in changes:
         updated["price"] = _price(changes["price"])
+    if updated.get("category_id") == FREE_CATEGORY_ID:
+        # An explicit nonzero price is refused. A price left over from another
+        # category, or saved before this rule existed, follows the category to 0.
+        if "price" in changes and updated["price"] != FREE_PRICE:
+            raise _invalid("price", FREE_PRICE_MESSAGE)
+        updated["price"] = dict(FREE_PRICE)
+    elif existing_category == FREE_CATEGORY_ID and "price" not in changes:
+        # The 0 EUR came from the free category, not from the seller.
+        updated.pop("price", None)
     if "condition" in changes:
         if changes["condition"] not in Condition.values:
             raise _invalid("condition", "Choose new or used.")
@@ -246,6 +261,8 @@ def publication_errors(draft: Draft, *, category: Category | None = None) -> dic
                 field = f"attributes.{name}"
                 if field not in draft.confirmed_fields:
                     errors[field] = ["Confirm the current value."]
-    if "price" in values and "price" not in draft.confirmed_fields:
+    if values.get("category_id") == FREE_CATEGORY_ID and values.get("price") != FREE_PRICE:
+        errors["price"] = [FREE_PRICE_MESSAGE]
+    elif "price" in values and "price" not in draft.confirmed_fields:
         errors["price"] = ["Confirm the current price."]
     return errors

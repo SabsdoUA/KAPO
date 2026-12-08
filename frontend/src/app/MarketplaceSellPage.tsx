@@ -26,7 +26,7 @@ import {
   uploadDraftPhoto,
   type SupplyDraft,
 } from './api/supply';
-import { taxonomyCategories } from './categoryTaxonomy';
+import { isFreeCategory, taxonomyCategories } from './categoryTaxonomy';
 import type { Lang } from './HomeChrome';
 import { Glyph } from '../components/Glyph';
 
@@ -143,6 +143,7 @@ const copy = {
     photoCheckFailed: 'Could not check the photos.',
     refreshPhotos: 'Refresh photos',
     suggestPrice: 'Suggest a price',
+    freePrice: 'The price is always €0 in this category.',
     aiWorking: 'Thinking…',
     aiNoPrice: 'Not enough similar listings to suggest a price yet.',
     aiUnavailable: 'Suggestions are unavailable right now.',
@@ -248,6 +249,7 @@ const copy = {
     photoCheckFailed: 'Stav fotiek sa nepodarilo načítať.',
     refreshPhotos: 'Obnoviť fotky',
     suggestPrice: 'Navrhnúť cenu',
+    freePrice: 'V tejto kategórii je cena vždy 0 €.',
     aiWorking: 'Premýšľam…',
     aiNoPrice: 'Na návrh ceny zatiaľ nie je dosť podobných ponúk.',
     aiUnavailable: 'Návrhy sú momentálne nedostupné.',
@@ -400,6 +402,8 @@ function formatPrice(cents: number, lang: Lang) {
   }).format(cents / 100);
 }
 
+const freePrice = { currency: 'EUR', amount_cents: 0 } as const;
+
 function priceText(cents: number, lang: Lang) {
   const text = (cents / 100).toFixed(cents % 100 ? 2 : 0);
   return lang === 'sk' ? text.replace('.', ',') : text;
@@ -540,12 +544,23 @@ function DraftEditor({
   const categories = useCategories();
   const navigate = useNavigate();
   const [draft, setDraft] = useState(initial);
-  const [fields, setFields] = useState(initial.proposed_fields);
-  const [price, setPrice] = useState(
-    initial.proposed_fields.price
-      ? priceText(initial.proposed_fields.price.amount_cents, lang)
-      : '',
+  // A draft saved in "Darujem zadarmo" before the 0 € rule opens at 0 € and
+  // autosaves it.
+  const [fields, setFields] = useState(() =>
+    isFreeCategory(initial.proposed_fields.category_id)
+      ? { ...initial.proposed_fields, price: freePrice }
+      : initial.proposed_fields,
   );
+  const [price, setPrice] = useState(() =>
+    isFreeCategory(initial.proposed_fields.category_id)
+      ? '0'
+      : initial.proposed_fields.price
+        ? priceText(initial.proposed_fields.price.amount_cents, lang)
+        : '',
+  );
+  // The price the seller had before choosing the free category, restored when
+  // they switch to another category.
+  const paidPrice = useRef<ListingFields['price']>(undefined);
   const [operation, setOperation] = useState<
     'save' | 'submit' | 'photo' | 'refresh'
   >();
@@ -574,6 +589,7 @@ function DraftEditor({
     (category) => category.id === fields.category_id,
   );
   const rules = attributeRules(selected?.attributes);
+  const free = isFreeCategory(fields.category_id);
   const taxonomy = taxonomyCategories(categories.data, lang);
   useEffect(() => {
     headingRef.current?.focus();
@@ -928,13 +944,30 @@ function DraftEditor({
         )
         .map(([name]) => [name, fields.attributes?.[name]]),
     );
-    update({
+    const patch: Partial<ListingFields> = {
       category_id: id,
       attributes,
       fulfillment_options: (fields.fulfillment_options ?? []).filter((mode) =>
         category?.fulfillment_options.includes(mode),
       ),
-    });
+    };
+    if (isFreeCategory(id) && !free) {
+      paidPrice.current = pricePattern.test(price) ? fields.price : undefined;
+      patch.price = freePrice;
+      setPrice('0');
+    }
+    update(patch);
+    if (!isFreeCategory(id) && free) {
+      const restored = paidPrice.current;
+      paidPrice.current = undefined;
+      setPrice(restored ? priceText(restored.amount_cents, lang) : '');
+      setFields((current) => {
+        const next = { ...current };
+        if (restored) next.price = restored;
+        else delete next.price;
+        return next;
+      });
+    }
   }
 
   function setAttribute(name: string, value: unknown) {
@@ -1655,7 +1688,7 @@ function DraftEditor({
                     {t.price}
                     {mark()}
                   </label>
-                  {assistMessage && (
+                  {assistMessage && !free && (
                     <button
                       className="le-link le-ai-link"
                       type="button"
@@ -1669,28 +1702,43 @@ function DraftEditor({
                     </button>
                   )}
                 </div>
-                <div className="le-affix">
-                  <input
-                    id="listing-price"
-                    {...validation('price')}
-                    required
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="0"
-                    value={price}
-                    onChange={(e) => changePrice(e.target.value.trim())}
-                    onBlur={() => {
-                      if (fields.price && pricePattern.test(price))
-                        setPrice(priceText(fields.price.amount_cents, lang));
-                      else if (price && !pricePattern.test(price))
-                        setFieldErrors((previous) => ({
-                          ...previous,
-                          price: t.priceError,
-                        }));
-                    }}
-                  />
-                  <span aria-hidden="true">€</span>
-                </div>
+                {free ? (
+                  <>
+                    <output
+                      id="listing-price"
+                      className="le-static-price"
+                      aria-describedby="listing-price-free"
+                    >
+                      {formatPrice(0, lang)}
+                    </output>
+                    <p className="le-hint" id="listing-price-free">
+                      {t.freePrice}
+                    </p>
+                  </>
+                ) : (
+                  <div className="le-affix">
+                    <input
+                      id="listing-price"
+                      {...validation('price')}
+                      required
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0"
+                      value={price}
+                      onChange={(e) => changePrice(e.target.value.trim())}
+                      onBlur={() => {
+                        if (fields.price && pricePattern.test(price))
+                          setPrice(priceText(fields.price.amount_cents, lang));
+                        else if (price && !pricePattern.test(price))
+                          setFieldErrors((previous) => ({
+                            ...previous,
+                            price: t.priceError,
+                          }));
+                      }}
+                    />
+                    <span aria-hidden="true">€</span>
+                  </div>
+                )}
                 {fieldError('price')}
               </div>
               <div className="le-field">
@@ -1716,12 +1764,15 @@ function DraftEditor({
                     {assistError}
                   </p>
                 )}
-                {assist && !assistError && !priceStrategies?.length && (
-                  <p className="le-hint">
-                    {assist.unavailable ? t.aiUnavailable : t.aiNoPrice}
-                  </p>
-                )}
-                {priceStrategies && priceStrategies.length > 0 && (
+                {assist &&
+                  !free &&
+                  !assistError &&
+                  !priceStrategies?.length && (
+                    <p className="le-hint">
+                      {assist.unavailable ? t.aiUnavailable : t.aiNoPrice}
+                    </p>
+                  )}
+                {!free && priceStrategies && priceStrategies.length > 0 && (
                   <div className="le-price-options">
                     {priceStrategies.map((option) => (
                       <button
@@ -1747,7 +1798,7 @@ function DraftEditor({
                     ))}
                   </div>
                 )}
-                {priceStrategies?.some((option) => option.low) && (
+                {!free && priceStrategies?.some((option) => option.low) && (
                   <p className="le-hint">{t.lowEvidence}</p>
                 )}
               </div>
