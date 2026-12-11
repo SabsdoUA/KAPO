@@ -8,3 +8,7 @@ Use one counted view per listing, viewer and UTC calendar day for FR-005.
 - Sort visible listings by total counted views descending, then creation time descending, then listing ID ascending. Listings with no counted views have a total of zero. Use the same order for category-filtered results.
 
 This measures distinct daily interest, keeps the catalog usable for guests and prevents repeated refreshing from pushing a listing up the ranking.
+
+## Relevance and For You in the plain catalog
+
+Added 11 December 2026. The plain catalog (`GET /api/v1/listings`) is not personalized. For approved listings, relevance and For You use the newest-first order (creation time descending, then listing ID ascending). Personalized ordering exists only in conversational search, where consent is checked (T164, FR-010). Read-only preview rows keep their curated position.

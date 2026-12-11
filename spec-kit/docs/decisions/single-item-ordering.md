@@ -30,9 +30,9 @@ signed private requests and delivers Messaging cards from its own outbox.
 | `GET /api/v1/delivery-points?carrier&service&q` | pickup points or lockers by city or postal code |
 | `POST /api/v1/orders` (Idempotency-Key) | send the request; 409 `TERMS_CHANGED` returns the new quote |
 | `GET /api/v1/orders?role=buyer\|seller`, `GET /api/v1/orders/{id}` | participant views, fields restricted by role and stage |
-| `POST /api/v1/orders/{id}/decision` | seller only: `accept` with parcel size (and GLS sender address) or `decline` |
+| `POST /api/v1/orders/{id}/decision` | seller only: `accept` (GLS also needs parcel size and sender address; Packeta needs nothing) or `decline` |
 | `POST /api/v1/orders/{id}/cancel` | seller only: withdraw an accepted order before handover; the parcel is cancelled at the carrier and the item returns to sale |
-| `POST /api/v1/orders/{id}/shipment` | seller retry after a failed or unknown registration |
+| `POST /api/v1/orders/{id}/shipment` | GLS: seller retry after a failed or unknown registration. Packeta: `{"tracking_number": "Z…"}` confirms the parcel the seller created in Packeta (repeatable until handover) |
 | `POST /api/v1/orders/{id}/shipment/handover`, `/refresh` | seller reports handover; carrier status check |
 | `GET /api/v1/orders/{id}/shipment/label` | seller label PDF, only after the carrier returned it |
 | `GET /api/v1/conversations`, `GET …/{id}/messages`, `PUT …/{id}/read` | Messaging, as in the MVP contract |
@@ -76,9 +76,22 @@ signed private requests and delivers Messaging cards from its own outbox.
   succeeded; KAPO shows only the packet it received, and the orphan is never handed
   over. Cancelling it automatically (`cancelPacket`) needs the packet id, which the lost
   response did not deliver.
+- Packeta hand-off (2026-12-11): Packeta lets a private sender in Slovakia create a
+  parcel only in the Packeta mobile app ("Medzi nami": recipient, destination, payment,
+  then a drop-off code for a Z-BOX or drop-off point; https://www.packeta.sk/odoslanie).
+  There is no web form, prefill link or callback for private senders, and KAPO's API
+  account cannot post parcels for its sellers. So KAPO creates no Packeta packet: after
+  acceptance the seller opens "Pokračovať v Packete" (packeta.sk/odoslanie, EN
+  /en/sending, new tab), enters weight, size and pays the final shipping price in
+  Packeta, and returns to type the tracking number (`Z` + 8–12 digits). Only then is
+  the shipment `registered`. Tracking is Packeta's public page
+  `https://tracking.packeta.com/{sk|en}/?id=Z…`; KAPO does not poll Packeta and does not
+  cancel the seller's own packet (the seller cancels it in the app). Packeta is offered
+  when `PACKETA_API_KEY` (pickup-point feed) is set.
 - Access: before acceptance the seller sees the buyer's handle, delivery method and
   pickup point, not the buyer's contact details. After acceptance the seller sees the
-  recipient name and town; the full address travels on the carrier label. Unrelated
+  recipient name and town; the full address travels on the carrier label. For Packeta
+  the seller sees the buyer's delivery contact, because they type it into the app. Unrelated
   accounts receive 404.
 
 ## Carriers

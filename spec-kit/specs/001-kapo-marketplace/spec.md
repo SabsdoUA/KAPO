@@ -1,10 +1,10 @@
 # Feature Specification: KAPO AI-First Marketplace MVP
 
-**Feature Branch**: None — no branch hook is configured; this workspace has no Git repository.
+**Feature Branch**: None — no branch hook is configured. The workspace is now a Git repository; Spec Kit feature `001-kapo-marketplace` has no dedicated branch, and implementation lands on topic branches merged into `main`.
 
 **Created**: 2026-11-06
 
-**Status**: Draft — validated for planning; production gates remain open.
+**Status**: Draft — validated for planning; production gates remain open. Implementation status reconciled against the code on 2026-12-11; see [Implementation Status Reconciliation](#implementation-status-reconciliation-2026-12-11). Requirements below are unchanged by that reconciliation.
 
 **Input**: Approved KAPO project design dated 2026-10-22, Sections 0–14 and approval record, preserved in [project-design.md](project-design.md).
 
@@ -17,6 +17,10 @@
 - Q: Can visitors use AI search without registering? → A: Allow guest AI search with a usage limit; when exhausted, offer sign-in or registration (Option A).
 - Q: What happens to a published listing while seller edits await moderation? → A: Keep the previous approved version visible with a review label; pause new purchases and offer acceptance until moderation decides (Option A).
 - Q: May KAPO use AI conversations to personalize future recommendations without separate user permission? → A: Use conversations for future recommendations only after separate opt-in consent; current-search context works independently of that consent (Option A).
+
+### Session 2026-12-11
+
+- Q: Should seller drafts save automatically, or only when the seller chooses to save? → A: Only on explicit save. A draft is created or updated when the seller presses "Save draft" or starts publication; leaving, closing or reloading without saving keeps the last explicitly saved version and discards unsaved edits (Q-001, Option A).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -64,11 +68,11 @@ A seller uploads photos, answers necessary questions, reviews a draft, and confi
 
 **Acceptance Scenarios**:
 
-1. **Given** photos and a short description, **When** the seller starts a listing, **Then** a saved draft and preview update as questions are answered; unsupported attributes remain unconfirmed or blank.
+1. **Given** photos and a short description, **When** the seller starts a listing, **Then** the preview updates as questions are answered, and the draft is saved when the seller chooses to save it or starts publication; unsupported attributes remain unconfirmed or blank.
 2. **Given** comparable items, **When** pricing advice is requested, **Then** quick-sale, optimal-price, and negotiable-price strategies distinguish asking prices from verified completed sales and identify insufficient evidence.
 3. **Given** an incomplete draft, **When** publication is requested, **Then** missing category requirements prevent submission; a complete draft requires the seller's explicit confirmation of attributes and price.
 4. **Given** a confirmed draft, **When** moderation approves it, **Then** it becomes discoverable; rejected or uncertain content remains unpublished with a reason or review status.
-5. **Given** an interrupted session or AI outage, **When** the seller returns, **Then** saved draft content is recoverable and manual completion remains possible.
+5. **Given** an interrupted session or AI outage, **When** the seller returns, **Then** the last explicitly saved draft content is recoverable and manual completion remains possible; edits that were never saved are not kept, and a failed save keeps the entered data in the open form so the seller can retry.
 6. **Given** a published listing whose seller submits changes, **When** those changes await moderation, **Then** buyers see only the previous approved version with a review label, and new purchases and offer acceptance are blocked. Approval replaces the visible version with the approved revision; rejection leaves the prior version unchanged and explains the decision to the seller. Purchases resume only if that visible version remains approved and the item remains available.
 
 ### User Story 4 - Buy from multiple sellers with protection (Priority: P1)
@@ -192,7 +196,7 @@ Each requirement is accepted by demonstrating all its stated observable behavior
 - **FR-010 (Stories 1, 2)**: Basic recommendations MAY use views, favorites, and searches subject to privacy settings. Using AI conversation content or derived conversation signals for future recommendations MUST require separate explicit opt-in consent, disabled by default. Current-search context MUST remain usable regardless of that consent. Users MUST be able to withdraw conversation consent, disable personalization, and clear recommendation history; withdrawal MUST stop use of conversation-derived signals in subsequent recommendations, including previously derived signals. Conversation consent MUST NOT override a disabled personalization setting.
 - **FR-011 (Story 5)**: Saved searches MUST require explicit confirmation and support viewing criteria, editing, pausing, resuming, and deletion.
 - **FR-012 (Story 5)**: Only approved, currently available listings satisfying saved hard constraints MUST generate matches. Alerts MUST be deduplicated per user/listing, delivered in-app and by preference-controlled email, and reconciled after missed processing without repeated delivery.
-- **FR-013 (Story 3)**: Sellers MUST be able to supply photos and text, answer missing category questions, inspect a continuously updated draft/preview, recover saved drafts, and correct suggested values. Invalid uploads MUST be rejected with an explanation.
+- **FR-013 (Story 3)**: Sellers MUST be able to supply photos and text, answer missing category questions, inspect a continuously updated preview, save the draft explicitly, recover explicitly saved drafts, and correct suggested values. A draft MUST be created or updated only by an explicit save or a publication request. Invalid uploads MUST be rejected with an explanation.
 - **FR-014 (Story 3)**: Pricing advice MUST show quick-sale, optimal-price, and negotiable-price options, distinguish asking prices from verified sale prices, and disclose low confidence when evidence is insufficient.
 - **FR-015 (Stories 3, 7)**: Required category information and seller confirmation of the final content and price MUST precede moderation submission; only approved listings MUST become public. Owners MUST be able to edit or withdraw their listings, with changed public content subject to moderation. While submitted edits await review, the previous approved version MUST remain visible with a review label, but new purchases and offer acceptance MUST be blocked. Approved edits MUST replace that version; rejected edits MUST leave it unchanged and communicate the reason to the seller. Purchase eligibility MUST then be rechecked against the visible version's approval, availability, and any restrictions. Existing order terms MUST remain unchanged.
 - **FR-016 (Story 6)**: Direct messaging MUST retain history and delivery/read state. Writing help and SK/EN translation MUST be user-requested or consented to, with user review before sending.
@@ -277,3 +281,113 @@ These are explicitly unresolved items from the approved design. They do not prev
 5. **Identity and communications**: Complete production Google sign-in configuration and transactional-email delivery validation for verification, recovery, orders, and alerts in both languages; development delivery must not send real user email.
 6. **Brand and assets**: Check KAPO name/domain/trademark availability in Slovakia and the EU, localize the official SK/EN taglines, and verify mascot assets, animation feasibility, and licenses.
 7. **Release evidence**: Record access-control, moderation, privacy, backup restoration, deployment recovery, and end-to-end purchase evidence in staging before a limited Slovak beta.
+
+## Implementation Status Reconciliation (2026-12-11)
+
+This section records how the current code relates to the agreed requirements above. It does not change, relax or replace any requirement, acceptance scenario or success criterion. Where the implementation differs from a requirement, the difference is listed as a defect or an open question, not as a new requirement.
+
+**Baseline**: branch `fix/listing-gallery-tablet` at commit `d33b031` (based on `main` at `c41ae30`), plus uncommitted working-tree changes in 36 tracked files and several untracked files. The uncommitted work touches the seller editor (explicit draft save instead of autosave), draft-free AI listing assistance (`POST /api/v1/listing-drafts/assist`), a 504 `SEARCH_TIMEOUT` search response, search-panel feedback and motion styles (`frontend/src/app/presentation.tsx`, `frontend/src/styles/motion.css`, `tests/e2e/motion.spec.ts`). Statuses below describe the working tree and name uncommitted behavior where it matters.
+
+**Verification run on 2026-12-11** (Windows host, Docker Desktop not running):
+
+| Check | Result |
+| --- | --- |
+| `scripts/test/check.ps1 -Suite unit` | 89 passed |
+| `scripts/test/check.ps1 -Suite contract` | 112 passed |
+| `pytest tests/integration` without the Docker stack | 205 passed, 9 skipped (need `KAPO_TEST_SUPPLY`, Mailpit or pgvector), 5 failed only because they start Docker containers |
+| `npm --prefix frontend run typecheck`, `npm --prefix frontend run test` | passed |
+| Mocked Playwright suite on `test:serve` (:4175) | see the [verification record](#verification-record) below |
+| Live journeys (:8080 / :18080), PostgreSQL/pgvector, Kafka, Mailpit, carriers | not rerun; earlier evidence is cited from `spec-kit/docs/release-evidence/` |
+
+**Status legend**: **Implemented** — every observable behavior of the requirement exists and has passing local evidence (production gates may still be open). **Partial** — some behaviors exist; the gap is named. **Missing** — no runtime implementation. **Unverified** — code exists but no current passing evidence covers it.
+
+### Requirement status
+
+| FR | Status | Evidence | Remaining gap |
+| --- | --- | --- | --- |
+| FR-001 | Implemented (local) | `backend/identity/kapo/accounts.py`, `google.py`; `tests/integration/test_identity_api.py`, `test_identity_security.py`; [identity evidence](../../docs/release-evidence/identity.md) | Production Google and email delivery are launch gate 5. |
+| FR-002 | Implemented (local) | Explicit linking in `backend/identity/kapo/google.py`; `tests/integration/test_identity_security.py` | — |
+| FR-003 | Partial | Gateway strips forged headers (`backend/gateway/kapo/middleware.py`, `tests/unit/test_gateway.py`); owner checks in Identity, Marketplace, Commerce (404 for unrelated accounts, `tests/integration/test_commerce_orders.py`) and Messaging (`test_messaging_chat.py`) | Restrictions cover publishing only; reviews, disputes and offers do not exist to authorize. |
+| FR-004 | Partial | SK default and EN UI, EUR integer cents, SK/EN account emails | No order or transactional emails; no complete bilingual copy audit. |
+| FR-005 | Partial | `backend/marketplace/kapo/supply_catalog.py`, 16-category taxonomy (`frontend/src/app/categoryTaxonomy.ts`), favorites (`favorites.py`, `tests/integration/test_favorites.py`), sort tabs in `frontend/src/app/CatalogPage.tsx` | DEF-001 fixed 2026-12-11 for views (T172); relevance and For You use the recorded newest-first fallback. Remaining: catalog capacity evidence. |
+| FR-006 | Partial | Criteria parsing and refinement in `backend/ai-search/kapo/understanding.py`, `refinement.py`, `conversations.py`; `tests/unit/test_search_understanding.py`, `test_search_matching.py`; 38/40 follow-ups in [search evidence](../../docs/release-evidence/search.md) | Independent SK/EN holdout, the conversational sort (T164), SC-001/SC-002 runs. |
+| FR-007 | Partial | Hard filters, separately labeled alternatives (T168), hybrid lexical/pgvector index (`indexing.py`, `lexical.py`, `embeddings.py`); `tests/integration/test_indexed_search.py`, `test_search_quality.py` | Cached-result revalidation (T161); pgvector cases not rerun (need PostgreSQL). |
+| FR-008 | Partial | Detail page with gallery, attributes, favorite, Kúpiť and "Message the seller" (`frontend/src/app/ListingDetailPage.tsx`); Quick View and comparisons (`CatalogPage.tsx`, `features/search/ListingComparison.tsx`) | No offer action; seller reputation is a placeholder (DEF-004). Quick View renders the same `ListingById` component, so it has the buy and message actions. |
+| FR-009 | Partial | Search retry and preserved results (`features/search/SearchPanel.tsx`); manual chat works without AI | Basic protected checkout does not exist, so the checkout fallback cannot be accepted. |
+| FR-010 | Partial | Consent and history controls (`backend/identity/kapo/privacy.py`, `features/privacy/PrivacySettings.tsx`); consumer in `backend/ai-search/kapo/recommendations.py` | History-clear acknowledgement (T166); SC-015 run (T061). |
+| FR-011 | Partial | Explicit save (`features/searches/SaveSearchButton.tsx`), My Searches pause/resume/edit/delete (`MySearchesPage.tsx`), `backend/ai-search/kapo/monitor_api.py`; `tests/integration/test_monitoring.py` | No saved-search contract tests (T094); browser evidence for edit and delete is missing (T100); live test not rerun. |
+| FR-012 | Partial | Hard-filter matching (`backend/ai-search/kapo/monitoring.py`), one KAPO-chat notice per user and listing, preference-controlled email (`backend/notifications/kapo/matches.py`), eligibility recheck before delivery | SC-005 100-case run; semantic relevance; provider-level email deduplication (T156). |
+| FR-013 | Partial | Drafts, signed photo uploads, validation and preview (`backend/marketplace/kapo/drafts.py`, `media.py`, `frontend/src/app/MarketplaceSellPage.tsx`); `tests/integration/test_listing_drafts.py`, `test_listing_media.py` | Explicit save (Q-001, Option A) is in the uncommitted editor and `tests/e2e/seller-editor.spec.ts` passes (T171); real vision provider (T040). |
+| FR-014 | Partial | Three strategies with asking and verified-sale provenance (`backend/ai-search/kapo/listing_assistant.py`, `pricing_evidence.py`) | Verified sales are synthetic; Commerce produces no completed sales yet. |
+| FR-015 | Partial | Confirmed submission, pending revision, withdrawal (`backend/marketplace/kapo/publication.py`, `frontend/src/app/MyListingsPage.tsx`); purchase snapshot refuses unavailable items (`backend/marketplace/kapo/reservations.py`) | Offer acceptance does not exist; pending-revision blocking is proven only for the interim purchase request. |
+| FR-016 | Partial | Persisted history, sent/delivered/read states, attachments (`backend/messaging/kapo/api.py`, `attachments.py`, `features/messaging/MessagesPage.tsx`); `tests/integration/test_messaging_chat.py` | Writing help and SK/EN translation are missing. |
+| FR-017 | Missing | — | No manual offers. |
+| FR-018 | Partial | Cart across sellers with versioned quote and reconfirmation (`backend/commerce/kapo/cart.py`), paid checkout creating one order per item (`checkout.py`), `/cart` page (`frontend/src/features/orders/CartPage.tsx`); `tests/integration/test_commerce_orders.py`, `tests/e2e/cart.spec.ts` | Orders are per item, not seller suborders; personal pickup is not offered in the cart. The interim single-item request (OBS-001) still runs beside it. |
+| FR-019 | Partial | Seller acceptance holds the single unit; a second acceptance gets 409. Paid checkout holds every item before charging, releases them on a declined payment and keeps them on an unknown outcome until lookup settles it (`backend/commerce/kapo/checkout.py`, `tests/integration/test_commerce_orders.py`) | No reservation expiry; holds are taken item by item with compensation. |
+| FR-020 | Partial | Labeled fake payment provider with idempotent charge and full refund when a paid order is declined or cancelled (`backend/commerce/kapo/payments.py`), enabled only in local and test profiles | No real or Stripe test-mode provider, no holding period, inspection or seller transfer; launch gate 1. |
+| FR-021 | Partial | Order, shipment-registration and handover states; checkout attempt (reserving, paying, paid, failed, unknown), receipt, inspection, dispute, refund and seller-transfer fields (`backend/commerce/kapo/models.py`) | No single derived stage per order; personal pickup stages and payout failure are missing. |
+| FR-022 | Partial | Packeta and GLS adapters, points, labels, status polling (`backend/commerce/kapo/carriers/`, `points.py`, `rates.py`); simulated carriers on the test stack | No carrier credentials or approved rates on Alpha; Q-003 on Slovenská pošta vs GLS. |
+| FR-023 | Partial | 24-hour window from the buyer's confirmed receipt, started once; early acceptance separate; transfer only after expiry or acceptance with no open dispute (`backend/commerce/kapo/inspection.py`, `tests/integration/test_commerce_orders.py`) | Carrier delivery codes are not validated, so carrier delivery starts nothing; pickup handover is missing; fake provider only. |
+| FR-024 | Partial | Buyer dispute before the deadline, status on the order page, staff resolution with a recorded note (`inspection.py`, `ProtectionPanel.tsx`, `DisputeConsole.tsx`, `tests/e2e/protection.spec.ts`) | Evidence uploads are missing; the validated payment arrangement (launch gate) is not in place. |
+| FR-025 | Partial | 3% seller commission policy `kapo-commission-3pct-v1`; the seller transfer of a paid order is item price minus the commission; full refunds on decline, cancellation or a refund resolution | No ledger or accounting entries; partial-refund policy (T093) is not finalized. |
+| FR-026 | Missing | Registration date and a reputation projection exist (`backend/marketplace/kapo/reputation.py`) | No reviews, review disputes or verified sale counts. |
+| FR-027 | Partial | Exact-revision cases, human decisions, rule versions, pending on outage, optional local-model assessment (`backend/moderation/kapo/decisions.py`, `automation.py`); `tests/integration/test_moderation_decisions.py` | Appeals are missing. |
+| FR-028 | Partial | Account and saved-search emails with attempts and retries (`backend/notifications/kapo/email.py`) | No order emails; production provider evidence (T156). |
+| FR-029 | Partial | Separate pages for my listings with views, purchases, messages, saved searches and favorites | No unified Workspace; no sales list or financial summaries. |
+| FR-030 | Partial | Two themes, responsive layout, five-width navigation test (`tests/e2e/navigation.spec.ts`) | Full accessibility audit (T130/T137); preference precedence (T158). |
+| FR-031 | Partial | Static capybara art and tokens | Animated states, reduced-motion variants and licence review (T134/T135). |
+| FR-032 | Partial | Audit/idempotency records (`packages/service-support/kapo_support/records.py`), immutable moderation decisions | Completeness check across account actions; no financial actions yet. |
+| FR-033 | Partial | Outbox/inbox replay and ambiguous-outcome handling (`tests/integration/test_event_replay.py`, `test_records.py`) | Backup restore, financial reconciliation and operator alerts. |
+| FR-034 | Partial | Explicit confirmation for publication, saved-search creation and message sending; AI proposals are suggestions | Offer and payment confirmations do not exist yet. |
+| FR-035 | Missing | Listings can declare pickup; checkout tells the buyer to arrange it in Messages | No protected personal pickup or two-party handover. |
+| FR-036 | Implemented (local) | Signed guest cookie and quotas in `backend/ai-search/kapo/limits.py` (10 guest successes/24 h, 30 attempts/IP/hour, 100 account successes/day), limit messages in `SearchPanel.tsx` | Approved allowance and reset policy are launch gate 4; abandoned quota reservations after process loss (T165) and concurrent guest-limit acceptance (T061) remain open. |
+
+**Success criteria**: no SC-001–SC-015 is met yet. SC-001/SC-002 have synthetic offline measurements only; SC-003, SC-004 and SC-006 participant studies have not run; SC-005 has a small saved-search run; SC-007, SC-008, SC-013 and SC-014 depend on missing Commerce behavior; SC-009–SC-012 and SC-015 need the full runs named in tasks.md.
+
+### Demos, stubs and simulations
+
+These exist in the code and must not be counted as delivered behavior:
+
+- **Legacy catalog previews**: `DemoListing` rows in `backend/marketplace/kapo/models.py` appear in the catalog only when `SEARCH_CATALOG_PREVIEWS` is on (test fixtures); their views order uses a stored `popularity` value, not counted views, and their detail returns placeholder reputation.
+- **Simulated carriers**: `backend/commerce/kapo/carriers/simulated.py` with `test_rate_card.json`, labeled TEST and allowed only in local and test profiles.
+- **Fake providers**: `PROVIDER_MODE=fake` and `AI_MODEL=fake` adapters (`packages/service-support/kapo_support/adapters.py`, `tests/fixtures/providers.py`); the offline SK/EN parser is the default search interpreter, Ollama models are optional.
+- **Synthetic pricing evidence**: verified-sale comparables come from labeled fixtures (`backend/ai-search/kapo/pricing_evidence.py`).
+- **Mailpit**: local SMTP sink; acceptance there is not recipient delivery.
+
+### Defects
+
+- **DEF-001 (FR-005, fixed 2026-12-11 by T172)**: the views, relevance and For You catalog sorts give every approved listing the same rank (`backend/marketplace/kapo/supply_catalog.py`, `public_items`), so they fall back to newest-first. Counted daily views exist (`ListingView`, `POST /api/v1/listings/{id}/views`) but only feed the seller dashboard, contrary to [catalog view counting](../../docs/decisions/catalog-view-counting.md).
+- **DEF-002 (FR-008, withdrawn 2026-12-11)**: first reported as missing Quick View actions; Quick View renders `ListingById` from `frontend/src/app/ListingDetailPage.tsx`, so buy and message actions are present. Not a defect.
+- **DEF-003 (FR-029)**: future Workspace areas (sales, financial summaries) have no page, and orders for sellers are reachable only through Messages cards.
+- **DEF-004 (FR-008, FR-026)**: seller reputation on detail pages is a placeholder (`review_count=0`, `completed_sales=0`) for preview rows and has no review source for approved rows.
+
+### Open questions
+
+Answers recorded on 2026-12-11 in [MVP scope decisions](../../docs/decisions/mvp-scope-2026-12.md): Q-002 keep the interim flow and build protected checkout beside it; Q-003 approved (GLS replaces Slovenská pošta); Q-004 polling accepted for the MVP. Q-001 was answered with Option A: drafts save only on explicit save; FR-013 and US3 AC1/AC5 were updated in the 2026-12-11 clarification session.
+
+- **Q-001 (FR-013, US3 AC1/AC5)**: the uncommitted seller editor saves drafts only on "Save draft" (`tests/e2e/seller-editor.spec.ts`). The requirement asks for a draft that updates as questions are answered and survives an interrupted session. Confirm whether explicit save replaces autosave (spec change through the specify workflow) or whether unsaved edits must still be recoverable.
+- **Q-002 (FR-018–FR-025, FR-035)**: the shipped interim flow is a single-item purchase request without payment (OBS-001). Confirm whether it remains an interim surface until protected multi-seller checkout, or whether the MVP scope changes.
+- **Q-003 (FR-022, plan)**: the plan names Packeta and Slovenská pošta; GLS Slovakia was implemented instead and DPD rejected ([decision](../../docs/decisions/single-item-ordering.md)). Confirm the carrier set.
+- **Q-004 (FR-016)**: chat delivery uses polling (4 s / 10 s), not the planned Channels WebSocket replay. Confirm polling is acceptable for the MVP.
+
+### Observed behavior needing confirmation
+
+Implemented behavior that the older specification does not describe. It needs product confirmation before it becomes a requirement:
+
+- **OBS-001**: single-item purchase request — buyer sends a request with a delivery method, seller accepts with parcel size or declines in Messages, seller can cancel before handover; no payment ([decision](../../docs/decisions/single-item-ordering.md), [evidence](../../docs/release-evidence/single-item-ordering-2026-12-07.md)).
+- **OBS-002**: KAPO system chat pinned above direct chats; saved-search matches arrive there ([decision](../../docs/decisions/listing-chat.md)).
+- **OBS-003**: chat attachments (photos re-encoded, macro-free documents, 10 MB) and twelve stickers.
+- **OBS-004**: AI search history with rename, delete and restore (`backend/ai-search/kapo/history_api.py`, `features/search/SearchHistoryPage.tsx`).
+- **OBS-005**: photo-based search and grounded site answers in the assistant (`visual_search.py`, `site_assistant.py`) and a local-model review that replaces indexed results (`POST /api/v1/search/sessions/{id}/review`).
+- **OBS-006**: seller dashboard with daily view statistics and permanent deletion of own listings (`backend/marketplace/kapo/api/seller_dashboard.py`).
+- **OBS-007**: optional local-model moderation assessment before human review (`backend/moderation/kapo/automation.py`, `ollama.py`).
+- **OBS-008** (uncommitted): AI listing assistance before a draft exists (`POST /api/v1/listing-drafts/assist`) and a 504 `SEARCH_TIMEOUT` response.
+
+### Verification record
+
+The mocked Playwright suite ran on 2026-12-11 against `npm --prefix frontend run test:serve` with the system Chrome (`KAPO_E2E_CHANNEL=chrome`; the bundled Playwright browser is not installed). Result: 41 passed, 24 skipped (live journeys need the :18080 test stack and `KAPO_E2E_LIVE_*`), 4 failed:
+
+- `tests/e2e/identity.spec.ts` (privacy commands) and `tests/e2e/moderation-queue.spec.ts` (reviewer decision): the expected confirmation text is shown, but the uncommitted search panel adds a second `role="status"` region, so the page-wide status locator is ambiguous. Tracked as T175.
+- `tests/e2e/seller-editor.spec.ts` (both cases): the uncommitted explicit-save editor and its tests do not agree yet; the draft buttons the tests wait for never appear. Tracked with Q-001 in T171.
+
+Later on 2026-12-11 T175 scoped the status locators and T171 updated the seller-editor spec to the signed-in My listings flow; all four specs then passed.

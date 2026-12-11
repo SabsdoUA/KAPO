@@ -97,6 +97,7 @@ The table below is derived from the actual Django URL configurations. The gatewa
 | identity | `/health/ready` | `readiness` |
 | identity | `/api/v1/auth/register` | `accounts.register` |
 | identity | `/api/v1/auth/verify-email` | `accounts.verify_email` |
+| identity | `/api/v1/auth/verify-email/resend` | `accounts.resend_verification` |
 | identity | `/api/v1/auth/login` | `accounts.login` |
 | identity | `/api/v1/auth/logout` | `accounts.logout` |
 | identity | `/api/v1/auth/recovery` | `accounts.recovery` |

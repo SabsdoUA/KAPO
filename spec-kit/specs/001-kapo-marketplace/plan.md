@@ -1,6 +1,6 @@
 # Implementation Plan: KAPO AI-First Marketplace MVP
 
-**Branch**: `001-kapo-marketplace` (feature identifier returned by setup-plan; no Git checkout exists yet) | **Date**: 2026-11-06 | **Spec**: [spec.md](spec.md)
+**Branch**: `001-kapo-marketplace` (feature identifier returned by setup-plan; the repository has no branch of that name, work lands on topic branches merged into `main`) | **Date**: 2026-11-06, implementation status reconciled 2026-12-11 | **Spec**: [spec.md](spec.md)
 
 **Input**: `specs/001-kapo-marketplace/spec.md`, including the five accepted clarifications; approved architecture and visual direction in [project-design.md](project-design.md).
 
@@ -14,7 +14,7 @@ Use a React browser client, thin same-origin gateway, and seven Django service o
 
 **Language/Version**: Python 3.13; TypeScript 5.9 strict; React 19.x; Node 24 LTS for tooling. Lock compatible patched releases during bootstrap.
 
-**Primary Dependencies**: Django 5.2 LTS, Django REST Framework, Channels 4.x/channels_redis, Vite, React Router, TanStack Query, schema-validated JSON contracts, psycopg, pgvector 0.8.x, Kafka 4.x client, Redis 8.x, OpenTelemetry. Use pytest/pytest-django, Vitest/Testing Library, Playwright, axe and k6 for validation. Runtime/library pins, licenses and vulnerability checks are bootstrap deliverables, not invented lockfile versions.
+**Primary Dependencies**: Django 5.2 LTS, Django REST Framework, Channels 4.x/channels_redis (deferred: chat uses polling per Q-004), Vite, React Router, TanStack Query, schema-validated JSON contracts, psycopg, pgvector 0.8.x, Kafka 4.x client, Redis 8.x, OpenTelemetry. Use pytest/pytest-django, Vitest/Testing Library, Playwright, axe and k6 for validation. Runtime/library pins, licenses and vulnerability checks are bootstrap deliverables, not invented lockfile versions.
 
 **Storage**: PostgreSQL 17 cluster with identity_db, marketplace_db, ai_search_db, messaging_db, commerce_db, moderation_db, notifications_db; no cross-database foreign keys. S3-compatible private original uploads and public sanitized derivatives. Redis transient cache/fan-out only. PostgreSQL outbox/inbox/idempotency tables are durable.
 
@@ -52,7 +52,7 @@ An approved provider that cannot enforce the stated protection model is a launch
 ### Documentation (this feature)
 
 ```text
-specs/001-kapo-marketplace/
+spec-kit/specs/001-kapo-marketplace/
 ├── spec.md
 ├── project-design.md
 ├── plan.md
@@ -62,10 +62,11 @@ specs/001-kapo-marketplace/
 ├── contracts/
 │   ├── http-api.md
 │   └── events-and-adapters.md
-└── checklists/requirements.md
+├── checklists/requirements.md
+└── tasks.md
 ```
 
-`tasks.md` is the subsequent speckit-tasks output and is not created during planning.
+`tasks.md` is the speckit-tasks output; it was created after planning and now also records implementation progress.
 
 ### Source Code (repository root)
 
@@ -73,7 +74,7 @@ specs/001-kapo-marketplace/
 frontend/
   src/{app,components,features,locales,styles}/
   tests/
-services/
+backend/
   gateway/
   identity/
   marketplace/
@@ -91,10 +92,10 @@ infrastructure/
   deployment/
 scripts/{dev,test}/
 tests/{contract,integration,e2e,load,recovery}/
-docs/{decisions,runbooks,release-evidence}/
+spec-kit/docs/{decisions,release-evidence}/
 ```
 
-**Structure Decision**: These source directories are planned, not existing implementation. Use the workspace root as the monorepo root rather than nest a second marketplace repository. `gateway` is a stateless entry point, not a new domain database. Shared support contains infrastructure helpers only; each service owns its models/migrations and explicit contracts. Each completed slice supplies its migrations, UI, fixtures, run commands and tests.
+**Structure Decision**: These directories exist as of 2026-12-11: `services/` became `backend/<service>/kapo/` and docs live under `spec-kit/docs/`. `infrastructure/deployment/`, `tests/load/`, `tests/recovery/` and `spec-kit/docs/runbooks/` do not exist yet. Use the workspace root as the monorepo root rather than nest a second marketplace repository. `gateway` is a stateless entry point, not a new domain database. Shared support contains infrastructure helpers only; each service owns its models/migrations and explicit contracts. Each completed slice supplies its migrations, UI, fixtures, run commands and tests.
 
 ## Phase 0 — Research Results
 
@@ -138,7 +139,47 @@ See [data-model.md](data-model.md) for state invariants, [contracts/http-api.md]
 
 Use contracts as the source for schema generation and consumer compatibility fixtures during implementation. CI checks lint/types, unit and PostgreSQL integration tests, contract compatibility, security/dependency scans, container build and staging smoke journeys. Backward-compatible expand/migrate/contract schema changes precede service rollout; rollback may revert code only when stored data remains compatible. Capture failure-rate, latency, queue age, consumer lag, AI spend, dispute/payout and email-unknown metrics with privacy-filtered traces. Alert operators; do not log raw conversations or payment secrets.
 
-[quickstart.md](quickstart.md) defines the implementation target commands and reproducible acceptance scenarios. Commands are deliberately labeled future interfaces: the current repository has planning artifacts only. Completion of this planning phase is not a claim that those runtime tests passed.
+[quickstart.md](quickstart.md) defines the implementation target commands and reproducible acceptance scenarios. The commands that exist today are in `CLAUDE.md` and [local development](../../docs/local-development.md). The `load`, `recovery`, `provider` and `release-gates` suites still fail by design because their tests do not exist. Completion of this planning phase is not a claim that those runtime tests passed.
+
+## Implemented Architecture and Remaining Work (2026-12-11)
+
+This section describes the code as it exists, measured against the design above. The design remains the target; departures are listed as open questions in [spec.md](spec.md#open-questions), not silently adopted. Requirement-level status, defects and observed behavior are in [spec.md](spec.md#implementation-status-reconciliation-2026-12-11).
+
+### Running system
+
+- **Compose project `kapo-local`** (http://localhost:8080) built by `scripts/dev/bootstrap.ps1` from overlays in `infrastructure/compose/` (`compose.yml`, `application.yml`, `identity.yml`, `marketplace.yml`, `supply.yml`, `orders.yml`). Containers: `gateway`, `identity`, `marketplace`, `marketplace-supply-worker`, `moderation`, `moderation-supply-worker`, `ai-search`, `ai-search-worker`, `notifications-api`, `notifications-account-worker`, `notifications-search-worker`, `commerce`, `commerce-worker`, `messaging`, plus `postgres` (one database and role per service, pgvector), `kafka`, `redis`, `object-storage`, `catalog-cache` and `mailpit`. An isolated `kapo-test` stack serves :18080 with simulated carriers. Ollama runs as an optional, manually started container.
+- **Gateway** (`backend/gateway/kapo/`): stateless ASGI; resolves sessions through Identity, strips forged identity headers, signs short-lived service context, allowlists public routes per owner (`routes/identity.py`, `listings.py`, `search.py`, `commerce.py`) and serves the pinned frontend snapshot `artifacts/frontend-active/` (hashes in `frontend/approved-build.sha256`), not a build from source.
+- **Events**: owner-local outbox/inbox in `packages/service-support/kapo_support/`, topic `kapo.supply.events`, DLQ `kapo.events.dlq`. Listing lifecycle: draft → confirmed revision → `listing.submitted` → Moderation case → `moderation.decided` → Marketplace applies it to the exact revision → AI/Search projection and saved-search matching → Notifications → Messaging KAPO chat.
+- **AI**: offline SK/EN parser by default; optional Ollama models for interpretation, result review, photo proposals and moderation assessment; BGE-M3 vectors in pgvector for hybrid retrieval ([AI provider decision](../../docs/decisions/ai-provider.md)).
+
+### Departures from the design
+
+| Design | Implemented | Tracking |
+| --- | --- | --- |
+| Commerce: versioned multi-seller quote, payment hold, licensed provider, inspection and payout | Interim single-item purchase request without payment; seller accepts, Marketplace holds the unit, Commerce registers the parcel ([decision](../../docs/decisions/single-item-ordering.md)) | Q-002 decided: keep the interim flow, build protected checkout beside it; T064–T093 |
+| Carriers Packeta and Slovenská pošta | Packeta and GLS Slovakia adapters with a simulated test adapter; no credentials configured on Alpha | Q-003 approved: GLS replaces Slovenská pošta; T079 withdrawn |
+| Messaging over Channels WebSocket with replay | HTTP polling every 4 s in an open chat and 10 s in the list; attachments and a pinned KAPO system chat ([decision](../../docs/decisions/listing-chat.md)) | Q-004 decided: polling accepted for the MVP; WebSocket deferred |
+| Interim routes in `openapi.yaml` | Commerce and Messaging interim routes are documented only in decision records, not in `packages/contracts/http/openapi.yaml` | T176 |
+| One Workspace page | Separate pages: `/my-listings`, `/purchases`, `/messages`, `/saved-searches`, `/favorites`, `/account/settings` | spec DEF-003; T113/T133 |
+| Views ordering from counted views | Counted views feed only the seller dashboard | spec DEF-001; T057 |
+
+### Slice status
+
+| Slice | Status | Done | Remaining |
+| --- | --- | --- | --- |
+| 1 — Foundation and supply | Mostly done | Identity, Google, drafts, uploads, moderation, publication, themes, local email | Production Google and email gates, full accessibility, T048 seller trials |
+| 2 — AI discovery and selling | Partial | Conversational criteria, alternatives, guest quotas, hybrid index, comparisons, history, pricing advice with synthetic evidence | T040 provider, T057 views ordering, T060/T166 consent acknowledgement, T061–T063 acceptance, T161–T167 |
+| 3 — Monitoring and communication | Partial | Saved searches with explicit confirmation, hard-filter matching, KAPO chat and email alerts, direct chat with read states | Manual offers, writing help and translation, Workspace, SC-005 run |
+| 4 — Protected transactions | Partial | Single-item request, unit hold, carrier registration, labels, tracking, seller cancellation; multi-seller cart with versioned quote and reconfirmation, paid checkout with the labeled fake provider, holds before payment, refund on decline or cancellation, receipt and 24-hour inspection, disputes with staff resolution, seller transfer after the window | Real/Stripe test provider, suborders, reservation expiry, pickup, validated carrier delivery, dispute evidence, ledger |
+| 5 — Trust and beta | Not started | — | Reviews, appeals, recovery, monitoring, deployment, capacity, launch gates |
+
+### Remaining work, in order
+
+1. Stabilize the uncommitted working tree: resolve Q-001 and make `tests/e2e/seller-editor.spec.ts` pass (T171); fix the ambiguous status locators (T175).
+2. Close discovery: views and For You ordering (T057, T172), listing-actions browser test (T155), consent acknowledgement (T166), the acceptance runs T061–T063.
+3. Decide Q-002 to Q-004 and confirm OBS-001 to OBS-008 (T173, T174), then build protected checkout (T064–T093) on the existing Commerce and Marketplace hold, keeping the interim flow until it is replaced.
+4. Offers, assistance and Workspace (T107–T118), then reviews and appeals (T119–T128).
+5. Accessibility, mascot, recovery, load, deployment and launch evidence (T129–T153).
 
 ## Complexity Tracking
 

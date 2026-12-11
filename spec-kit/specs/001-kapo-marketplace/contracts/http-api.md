@@ -37,6 +37,7 @@ Design contract for the future implementation; no endpoint exists yet. Public ba
 | POST /auth/login | Guest | email,password → session; rate-limited non-enumerating failures |
 | POST /auth/logout | Session | revoke current session → 204 |
 | POST /auth/recovery | Guest | email → generic accepted notice; never reveal registration method |
+| POST /auth/verify-email/resend | Guest | email → generic accepted notice; a new link only for an unverified account |
 | POST /auth/reset-password | Challenge holder | verified recovery token,new_password → credential reset/revocation; Google-only ownership verification required |
 | GET /auth/google/start | Guest or session | purpose login/link, safe return path → provider redirect with PKCE/state/nonce |
 | GET /auth/google/callback | OAuth state holder | code,state → validated identity/session or explicit ownership-link-required result; no email auto-merge |
