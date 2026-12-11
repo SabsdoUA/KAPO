@@ -3,7 +3,7 @@
 from uuid import NAMESPACE_URL, uuid5
 
 from django.conf import settings
-from django.db.models import F, IntegerField, Q, Value
+from django.db.models import Count, F, IntegerField, Q, Value
 from kapo_support.http import ApiProblem
 
 from .models import (
@@ -145,9 +145,15 @@ def public_items(category, sort, query="", *, include_approved=True, after=None)
             Q(published_revision__title__icontains=query)
             | Q(published_revision__location__icontains=query)
         )
-    approved = _after(
-        approved.annotate(catalog_rank=Value(0, output_field=IntegerField())), after, rank_value=0
-    )
+    if sort == "views":
+        # Counted daily views (docs/decisions/catalog-view-counting.md), most viewed first.
+        approved = _after(approved.annotate(catalog_rank=-Count("views")), after)
+    else:
+        approved = _after(
+            approved.annotate(catalog_rank=Value(0, output_field=IntegerField())),
+            after,
+            rank_value=0,
+        )
     first = legacy.order_by().values(
         "id",
         "created_at",

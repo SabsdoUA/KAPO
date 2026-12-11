@@ -47,3 +47,33 @@ price_changed = save(changed, {"price": {"currency": "EUR", "amount_cents": 2300
 assert set(publication_errors(price_changed)) == {"attributes.material", "price"}
 """
     )
+
+
+def test_free_category_always_stores_a_zero_price():
+    run_probe(
+        """
+from kapo.drafts import FREE_CATEGORY_ID, create_draft, publication_errors, save_draft
+
+free = Category.objects.create(id=FREE_CATEGORY_ID, labels={"en": "Free", "sk": "Zadarmo"})
+draft = create_draft(seller, category_id=category.pk)
+paid = save_draft(
+    seller, draft.pk, str(draft.draft_version),
+    fields={"price": {"currency": "EUR", "amount_cents": 2500}},
+)
+assert paid.proposed_content["price"]["amount_cents"] == 2500
+moved = save_draft(
+    seller, paid.pk, str(paid.draft_version),
+    fields={"category_id": str(free.pk), "price": {"currency": "EUR", "amount_cents": 9900}},
+    confirmed_fields=["price"],
+)
+assert moved.proposed_content["price"] == {"currency": "EUR", "amount_cents": 0}
+assert "price" not in publication_errors(moved)
+back = save_draft(
+    seller, moved.pk, str(moved.draft_version),
+    fields={"category_id": str(category.pk), "price": {"currency": "EUR", "amount_cents": 1200}},
+)
+assert back.proposed_content["price"]["amount_cents"] == 1200
+back.proposed_content |= {"category_id": str(free.pk)}
+assert publication_errors(back)["price"] == ["Items in this category are given away for free."]
+"""
+    )

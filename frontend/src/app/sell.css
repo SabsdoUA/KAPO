@@ -380,6 +380,18 @@
   padding-right: 2.25rem;
   font-variant-numeric: tabular-nums;
 }
+.le-free-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  padding-block: 0.625rem;
+}
+.le-free-price strong {
+  font-size: max(1.25rem, 20px);
+  font-variant-numeric: tabular-nums;
+}
 
 /* Hidden native controls behind custom faces */
 .le-segment input,

@@ -24,6 +24,9 @@ from .models import (
 TEXT_LIMITS = {"title": 180, "description": 5000, "location": 100}
 BASE_FIELDS = (*TEXT_LIMITS, "category_id", "condition", "price", "fulfillment_options")
 DRAFT_FIELDS = {*BASE_FIELDS, "attributes"}
+# "Darujem zadarmo": every listing in this category is given away for EUR 0.
+FREE_CATEGORY_ID = "36933578-c902-5316-a56b-5c0b1afac673"
+FREE_PRICE = {"currency": "EUR", "amount_cents": 0}
 
 
 def _invalid(field: str, message: str) -> ApiProblem:
@@ -163,7 +166,15 @@ def _updated_content(current: dict, changes: Mapping) -> dict:
         if category is not None and set(modes) - set(category.allowed_fulfillment_modes):
             raise _invalid("fulfillment_options", "These methods are unavailable in this category.")
         updated["fulfillment_options"] = modes
+    if updated.get("category_id") == FREE_CATEGORY_ID:
+        updated["price"] = dict(FREE_PRICE)
     return updated
+
+
+def preview_content(current: dict, changes: object) -> dict:
+    if not isinstance(changes, Mapping):
+        raise _invalid("fields", "Provide a mapping of changed draft fields.")
+    return _updated_content(current, changes)
 
 
 def _confirmation_values(content: dict) -> dict:
@@ -248,4 +259,6 @@ def publication_errors(draft: Draft, *, category: Category | None = None) -> dic
                     errors[field] = ["Confirm the current value."]
     if "price" in values and "price" not in draft.confirmed_fields:
         errors["price"] = ["Confirm the current price."]
+    if values.get("category_id") == FREE_CATEGORY_ID and values.get("price") != FREE_PRICE:
+        errors["price"] = ["Items in this category are given away for free."]
     return errors

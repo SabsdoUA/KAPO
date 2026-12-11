@@ -10,7 +10,7 @@ from ..middleware import RoutePolicy, _reject
 ID = r"[0-9a-fA-F-]{36}"
 FAVORITES = re.compile(rf"/api/v1/favorites(?:/{ID})?")
 MARKETPLACE = re.compile(
-    rf"/api/v1/(?:listing-drafts(?:/{ID}(?:/(?:submit|assist|images(?:/{ID}(?:/complete|/preview)?)?))?)?"
+    rf"/api/v1/(?:listing-drafts(?:/assist|/{ID}(?:/(?:submit|assist|images(?:/{ID}(?:/complete|/preview)?)?))?)?"
     rf"|me/listings(?:/dashboard|/{ID}(?:/status)?)?|listings/{ID}/withdraw(?:als/{ID})?"
     rf"|ops/moderation/revisions/{ID}/images/{ID})"
 )
@@ -96,6 +96,16 @@ def _limits(route, path, method):
     return 65536, PHOTO_LIMIT if photo else 1024 * 1024
 
 
+def _timeout(route, scope, request_limit):
+    if scope["path"].endswith("/assist"):
+        return 28
+    if route.audience == "messaging" and scope["method"] == "POST":
+        # Sending waits for Moderation's verdict (Messaging allows it 10 seconds).
+        if scope["path"].endswith("/messages"):
+            return 15
+    return 30 if request_limit > 65536 else 10
+
+
 async def dispatch(scope, receive, send, route):
     request_limit, response_limit = _limits(route, scope["path"], scope["method"])
     try:
@@ -114,7 +124,7 @@ async def dispatch(scope, receive, send, route):
             headers,
             payload or None,
             response_limit,
-            28 if scope["path"].endswith("/assist") else 30 if request_limit > 65536 else 10,
+            _timeout(route, scope, request_limit),
         )
     except OverflowError:
         await _reject(send, 413, "PAYLOAD_TOO_LARGE")

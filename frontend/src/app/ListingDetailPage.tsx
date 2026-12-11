@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ChatError, startChat } from '../features/messaging/api';
 import { chatError } from '../features/messaging/text';
+import { SellerReputation } from '../features/orders/Reviews';
 import type { ListingDetail } from './api/generated';
 import { useListing } from './api/catalog';
 import { authPaths } from './authPaths';
@@ -16,7 +17,28 @@ export function Detail(props: PageProps) {
 export function ListingById({ id, ...props }: PageProps & { id: string }) {
   const item = useListing(id);
   const { t } = props;
-  if (item.isPending) return <p role="status">{t.loading}</p>;
+  if (item.isPending)
+    return (
+      <article className="detail">
+        <p className="sr-only" role="status">
+          {t.loading}
+        </p>
+        <div className="detail-layout" aria-hidden="true">
+          <div className="detail-gallery">
+            <div className="detail-photo skeleton" />
+          </div>
+          <div className="detail-info">
+            <div className="detail-card detail-summary">
+              <div className="skeleton placeholder-title" />
+              <div className="skeleton placeholder-line" />
+            </div>
+            <div className="detail-card detail-buy">
+              <div className="skeleton placeholder-action" />
+            </div>
+          </div>
+        </div>
+      </article>
+    );
   if (item.isError)
     return item.error.message === '404' ? (
       <p>
@@ -235,7 +257,7 @@ function ListingDetails({
               </Link>
             ) : (
               item.purchase_eligible &&
-              (item.shipping_available ? (
+              item.shipping_available && (
                 <Link
                   className="button button-primary detail-contact"
                   to={
@@ -246,13 +268,14 @@ function ListingDetails({
                 >
                   {slovak ? 'Kúpiť' : 'Buy'}
                 </Link>
-              ) : (
-                <p className="detail-note">
-                  {slovak
-                    ? 'Predajca ponúka iba osobný odber. Dohodni sa s ním v správach.'
-                    : 'The seller offers in-person pickup only. Arrange it in messages.'}
-                </p>
-              ))
+              )
+            )}
+            {!isOwner && item.purchase_eligible && !item.shipping_available && (
+              <p className="detail-note">
+                {slovak
+                  ? 'Predajca ponúka iba osobný odber. Dohodni sa s ním v správach.'
+                  : 'The seller offers in-person pickup only. Arrange it in messages.'}
+              </p>
             )}
             {canMessage && (
               <button
@@ -280,6 +303,7 @@ function ListingDetails({
                 className="button"
                 disabled={props.favoritesLoading}
                 aria-pressed={isSaved}
+                aria-busy={props.favoritePending?.(item.id)}
                 onClick={() => toggle(item.id)}
               >
                 {isSaved
@@ -343,6 +367,7 @@ function ListingDetails({
                 <small>{pickup || item.location}</small>
               </div>
             </div>
+            <SellerReputation userId={item.seller.id} lang={lang} />
           </section>
           <section
             className="detail-card detail-details"

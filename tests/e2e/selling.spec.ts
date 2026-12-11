@@ -186,7 +186,7 @@ test("seller submits a photo and a moderator approves only the selected revision
       .getByRole("textbox", { name: "Reason for the seller" })
       .fill(reason);
     await staffPage.getByRole("button", { name: "Record decision" }).click();
-    await expect(staffPage.getByRole("status")).toContainText(
+    await expect(staffPage.getByRole("main").getByRole("status")).toContainText(
       "Decision recorded",
     );
   }

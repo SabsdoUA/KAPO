@@ -33,6 +33,9 @@ const categoryTiles = [
   ['9b749', 'Kancelárske a školské potreby', 'Office & school supplies'],
 ] as const;
 
+/** Catalog ID of "Darujem zadarmo"; every listing in it costs €0. */
+export const FREE_CATEGORY_ID = '36933578-c902-5316-a56b-5c0b1afac673';
+
 export type TaxonomyCategory = {
   image: string;
   label: string;

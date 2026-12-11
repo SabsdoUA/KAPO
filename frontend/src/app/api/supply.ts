@@ -129,18 +129,23 @@ export const assistDraft = (
   draft: SupplyDraft,
   message: string,
   locale: string,
+  fields: ListingFields,
 ) =>
-  supplyRequest<SupplyDraft>(`${draftPath(draft.id)}/assist`, {
-    method: 'POST',
-    locale,
-    body: {
-      message,
-      draft_version: draft.version,
-      photo_ids: draft.photos
-        .filter((photo) => photo.state === 'validated')
-        .map((photo) => photo.id),
+  supplyRequest<Pick<SupplyDraft, 'assistant' | 'pricing_advice'>>(
+    draft.id ? `${draftPath(draft.id)}/assist` : `${collection}/assist`,
+    {
+      method: 'POST',
+      locale,
+      body: {
+        message,
+        fields,
+        draft_version: draft.version,
+        photo_ids: draft.photos
+          .filter((photo) => photo.state === 'validated')
+          .map((photo) => photo.id),
+      },
     },
-  });
+  );
 
 export async function uploadDraftPhoto(id: string, file: File) {
   if (

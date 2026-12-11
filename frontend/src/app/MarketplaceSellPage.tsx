@@ -26,9 +26,10 @@ import {
   uploadDraftPhoto,
   type SupplyDraft,
 } from './api/supply';
-import { taxonomyCategories } from './categoryTaxonomy';
+import { FREE_CATEGORY_ID, taxonomyCategories } from './categoryTaxonomy';
 import type { Lang } from './HomeChrome';
 import { Glyph } from '../components/Glyph';
+import { LanguageLabel } from './presentation';
 
 const policyLabels: Record<Lang, Record<string, string>> = {
   en: {
@@ -109,6 +110,7 @@ const copy = {
     location: 'Location',
     locationExample: 'Town or city',
     price: 'Price',
+    freePrice: 'Items in this category are given away for free.',
     condition: 'Condition',
     used: 'Used',
     fresh: 'New',
@@ -123,7 +125,7 @@ const copy = {
     saved: 'Draft saved',
     savedShort: 'Draft saved',
     unsaved: 'Unsaved changes',
-    autosave: 'Your draft saves automatically',
+    notSaved: 'Draft not saved',
     saving: 'Saving…',
     conflict:
       'This draft changed elsewhere. Load its latest version to continue with the values entered here.',
@@ -214,6 +216,7 @@ const copy = {
     location: 'Lokalita',
     locationExample: 'Mesto alebo obec',
     price: 'Cena',
+    freePrice: 'V tejto kategórii daruješ predmet zadarmo.',
     condition: 'Stav',
     used: 'Použité',
     fresh: 'Nové',
@@ -228,7 +231,7 @@ const copy = {
     saved: 'Koncept je uložený',
     savedShort: 'Koncept je uložený',
     unsaved: 'Neuložené zmeny',
-    autosave: 'Koncept sa ukladá automaticky',
+    notSaved: 'Koncept ešte nie je uložený',
     saving: 'Ukladá sa…',
     conflict:
       'Koncept sa medzitým zmenil. Načítaj aktuálnu verziu a pokračuj so zadanými hodnotami.',
@@ -414,55 +417,14 @@ export function MarketplaceSellPage({
   newDraftOperation: string;
   onBack: () => void;
 }) {
-  const t = copy[lang];
-  const [active, setActive] = useState<SupplyDraft>();
-  const [failure, setFailure] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let current = true;
-    createDraft(newDraftOperation)
-      .then((draft) => {
-        if (current) setActive(draft);
-      })
-      .catch(() => {
-        if (current) setFailure(true);
-      });
-    return () => {
-      current = false;
-    };
-  }, [newDraftOperation, attempt]);
-
   return (
     <article className="sell-page">
-      {active ? (
-        <DraftEditor
-          key={active.id}
-          initial={active}
-          lang={lang}
-          onBack={onBack}
-        />
-      ) : (
-        <>
-          <h1>{t.heading}</h1>
-          {failure ? (
-            <>
-              <p role="alert">{t.openFailed}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setFailure(false);
-                  setAttempt(attempt + 1);
-                }}
-              >
-                {t.retry}
-              </button>
-            </>
-          ) : (
-            <p role="status">{t.loading}</p>
-          )}
-        </>
-      )}
+      <DraftEditor
+        key={newDraftOperation}
+        newDraftOperation={newDraftOperation}
+        lang={lang}
+        onBack={onBack}
+      />
     </article>
   );
 }
@@ -527,11 +489,13 @@ type AssistState = {
 
 function DraftEditor({
   initial,
+  newDraftOperation,
   lang,
   editing = false,
   onBack,
 }: {
-  initial: SupplyDraft;
+  initial?: SupplyDraft;
+  newDraftOperation?: string;
   lang: Lang;
   editing?: boolean;
   onBack: () => void;
@@ -539,16 +503,44 @@ function DraftEditor({
   const t = copy[lang];
   const categories = useCategories();
   const navigate = useNavigate();
-  const [draft, setDraft] = useState(initial);
-  const [fields, setFields] = useState(initial.proposed_fields);
+  const [draft, setDraft] = useState<SupplyDraft>(
+    initial ?? {
+      id: '',
+      version: 0,
+      photos: [],
+      proposed_fields: {},
+      confirmed_fields: [],
+      missing_required: [],
+      pricing_advice: [],
+      updated_at: '',
+      confirmation_hash: '',
+    },
+  );
+  const [localPhotos, setLocalPhotos] = useState<
+    { id: string; file: File; derivative_url: string; state: 'local' }[]
+  >([]);
+  const [removedPhotos, setRemovedPhotos] = useState<string[]>([]);
+  const previewUrls = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = previewUrls.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
+  const photos = [
+    ...draft.photos.filter((photo) => !removedPhotos.includes(photo.id)),
+    ...localPhotos,
+  ];
+  const [fields, setFields] = useState<ListingFields>(
+    initial?.proposed_fields ?? {},
+  );
   const [price, setPrice] = useState(
-    initial.proposed_fields.price
+    initial?.proposed_fields.price
       ? priceText(initial.proposed_fields.price.amount_cents, lang)
       : '',
   );
-  const [operation, setOperation] = useState<
-    'save' | 'submit' | 'photo' | 'refresh'
-  >();
+  const [operation, setOperation] = useState<'save' | 'submit' | 'refresh'>();
   const busy = operation !== undefined;
   const [upload, setUpload] = useState<{ current: number; total: number }>();
   const [photoError, setPhotoError] = useState('');
@@ -558,29 +550,29 @@ function DraftEditor({
   const [focusInvalid, setFocusInvalid] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [autoSaving, setAutoSaving] = useState(false);
-  const [, setStatus] = useState('');
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
-  const [autoSaveFailed, setAutoSaveFailed] = useState(false);
   const [photoCheckFailed, setPhotoCheckFailed] = useState(false);
   const [assist, setAssist] = useState<AssistState>();
   const [assisting, setAssisting] = useState(false);
   const [assistError, setAssistError] = useState('');
-  const saving = busy || autoSaving;
+  const saving = busy;
   const busyRef = useRef(false);
   const submitKey = useRef(crypto.randomUUID());
   const selected = categories.data?.find(
     (category) => category.id === fields.category_id,
   );
   const rules = attributeRules(selected?.attributes);
+  const free = fields.category_id === FREE_CATEGORY_ID;
   const taxonomy = taxonomyCategories(categories.data, lang);
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
   const dirty =
     fieldFingerprint(draftFields(fields)) !==
-    fieldFingerprint(draft.proposed_fields);
+      fieldFingerprint(draft.proposed_fields) ||
+    localPhotos.length > 0 ||
+    removedPhotos.length > 0;
   const invalidPrice =
     (price !== '' || fields.price !== undefined) && !pricePattern.test(price);
   const clearedField = textFields.find(
@@ -589,8 +581,7 @@ function DraftEditor({
   const invalidAttribute = rules.find(
     ([name, rule]) => !validAttribute(fields.attributes?.[name], rule),
   )?.[0];
-  const blockedSave = invalidPrice || Boolean(clearedField || invalidAttribute);
-  const pendingPhotos = draft.photos.some((photo) => photo.state === 'pending');
+  const pendingPhotos = photos.some((photo) => photo.state === 'pending');
   const review = useQuery({
     queryKey: ['listing-review', draft.moderation?.revision_id],
     enabled: Boolean(draft.moderation),
@@ -663,7 +654,6 @@ function DraftEditor({
       ...(changedFields.length ? changedFields : Object.keys(patch)),
     );
     setFields((previous) => ({ ...previous, ...patch }));
-    setStatus('');
     submitKey.current = crypto.randomUUID();
   }
 
@@ -675,28 +665,19 @@ function DraftEditor({
     if (busyRef.current) return;
     busyRef.current = true;
     setOperation(kind);
-    if (kind === 'photo') setPhotoError('');
-    else setError('');
+    setError('');
+    setPhotoError('');
     try {
       await work();
     } catch (issue) {
       if (issue instanceof SupplyError && issue.status === 412) {
         setConflict(true);
         setError(t.conflict);
-      } else if (kind === 'photo') {
-        setPhotoError(
-          issue instanceof SupplyError && issue.code === 'INVALID_UPLOAD'
-            ? t.photoInvalid
-            : issue instanceof SupplyError && issue.code === 'PHOTO_LIMIT'
-              ? t.photoLimit
-              : failure,
-        );
       } else if (issue instanceof SupplyError && issue.fields.length) {
         showFieldErrors(
           Object.fromEntries(issue.fields.map((field) => [field, t.invalid])),
         );
       } else {
-        if (kind === 'save') setAutoSaveFailed(true);
         setError(failure);
       }
     } finally {
@@ -706,50 +687,53 @@ function DraftEditor({
   }
 
   async function persist(confirmed: string[] = []) {
+    let current = draft.id ? draft : await createDraft(newDraftOperation);
+    setDraft(current);
+    for (const id of removedPhotos) {
+      if (current.photos.some((photo) => photo.id === id)) {
+        current = await removeDraftPhoto(current, id);
+        setDraft(current);
+      }
+      setRemovedPhotos((ids) => ids.filter((photoId) => photoId !== id));
+    }
+    try {
+      for (const [index, photo] of localPhotos.entries()) {
+        setUpload({ current: index + 1, total: localPhotos.length });
+        try {
+          await uploadDraftPhoto(current.id, photo.file);
+        } catch (issue) {
+          setPhotoError(
+            issue instanceof SupplyError && issue.code === 'INVALID_UPLOAD'
+              ? t.photoInvalid
+              : issue instanceof SupplyError && issue.code === 'PHOTO_LIMIT'
+                ? t.photoLimit
+                : t.uploadFailed,
+          );
+          throw issue;
+        }
+        releasePreview(photo.derivative_url);
+        setLocalPhotos((items) => items.filter((item) => item.id !== photo.id));
+      }
+    } finally {
+      setUpload(undefined);
+      if (localPhotos.length) {
+        current = await readDraft(current.id);
+        setDraft(current);
+      }
+    }
     const next = await saveWithPhotoRefresh(
-      draft,
+      current,
       draftFields(fields),
       confirmed,
     );
     setDraft(next);
-    setAutoSaveFailed(false);
     return next;
   }
 
-  useEffect(() => {
-    if (!dirty || saving || conflict || autoSaveFailed || blockedSave) return;
-    const timer = window.setTimeout(async () => {
-      if (busyRef.current) return;
-      busyRef.current = true;
-      setAutoSaving(true);
-      try {
-        const next = await saveWithPhotoRefresh(draft, draftFields(fields), []);
-        setDraft(next);
-        setStatus(t.saved);
-        setError('');
-      } catch (issue) {
-        const stale = issue instanceof SupplyError && issue.status === 412;
-        setConflict(stale);
-        setAutoSaveFailed(!stale);
-        setError(stale ? t.conflict : t.saveFailed);
-      } finally {
-        busyRef.current = false;
-        setAutoSaving(false);
-      }
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [
-    draft,
-    fields,
-    dirty,
-    saving,
-    conflict,
-    autoSaveFailed,
-    blockedSave,
-    t.saved,
-    t.conflict,
-    t.saveFailed,
-  ]);
+  function releasePreview(url: string) {
+    URL.revokeObjectURL(url);
+    previewUrls.current.delete(url);
+  }
 
   useEffect(() => {
     if (!pendingPhotos || saving || conflict || photoCheckFailed) return;
@@ -772,11 +756,14 @@ function DraftEditor({
   const moderationStatus = review.data?.status ?? draft.moderation?.status;
   const inReview =
     moderationStatus === 'pending' || moderationStatus === 'review_required';
-  const cover = draft.photos.find((photo) => photo.state === 'validated');
-  const fulfillment = (selected?.fulfillment_options ?? []).filter(
-    (mode) => mode === 'pickup' || mode === 'shipping',
+  const cover = photos.find(
+    (photo) => photo.state === 'validated' || photo.state === 'local',
   );
-  const photoRoom = maxPhotos - draft.photos.length;
+  // Offered before a category is chosen; the category then narrows the modes.
+  const fulfillment = (
+    selected?.fulfillment_options ?? ['pickup', 'shipping']
+  ).filter((mode) => mode === 'pickup' || mode === 'shipping');
+  const photoRoom = maxPhotos - photos.length;
   const photoLocked = saving || conflict;
 
   function saveError() {
@@ -808,10 +795,7 @@ function DraftEditor({
     if (!fields.condition) errors.condition = t.conditionRequired;
     if (!fields.price || invalidPrice)
       errors.price = invalidPrice ? t.priceError : t.missing;
-    if (
-      selected &&
-      !fulfillment.some((mode) => fields.fulfillment_options?.includes(mode))
-    )
+    if (!fulfillment.some((mode) => fields.fulfillment_options?.includes(mode)))
       errors.fulfillment_options = t.missing;
     for (const [name, rule] of rules) {
       const value = fields.attributes?.[name];
@@ -841,7 +825,18 @@ function DraftEditor({
             (key) => `attributes.${key}`,
           ),
         ];
-        const current = await persist(confirmed);
+        let current = await persist(confirmed);
+        // Newly uploaded photos are checked asynchronously before moderation.
+        for (
+          let checks = 0;
+          checks < 5 &&
+          current.photos.some((photo) => photo.state === 'pending');
+          checks++
+        ) {
+          await new Promise((resolve) => window.setTimeout(resolve, 1000));
+          current = await readDraft(current.id);
+          setDraft(current);
+        }
         if (current.missing_required.length) {
           showFieldErrors(
             Object.fromEntries(
@@ -863,7 +858,6 @@ function DraftEditor({
             url: result.status_url,
           },
         });
-        setStatus(t.submitted);
         formRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       },
       t.submitFailed,
@@ -889,29 +883,20 @@ function DraftEditor({
       setPhotoError(notice || t.photoInvalid);
       return;
     }
-    void action(
-      'photo',
-      async () => {
-        clearFieldErrors('photos');
-        submitKey.current = crypto.randomUUID();
-        try {
-          for (const [index, file] of files.entries()) {
-            setUpload({ current: index + 1, total: files.length });
-            await uploadDraftPhoto(draft.id, file);
-          }
-        } finally {
-          setUpload(undefined);
-          try {
-            setDraft(await readDraft(draft.id));
-            setPhotoCheckFailed(false);
-          } catch {
-            setPhotoCheckFailed(true);
-          }
-        }
-        if (notice) setPhotoError(notice);
-      },
-      t.uploadFailed,
-    );
+    clearFieldErrors('photos');
+    submitKey.current = crypto.randomUUID();
+    const additions = files.map((file) => {
+      const url = URL.createObjectURL(file);
+      previewUrls.current.add(url);
+      return {
+        id: crypto.randomUUID(),
+        file,
+        derivative_url: url,
+        state: 'local' as const,
+      };
+    });
+    setLocalPhotos((items) => [...items, ...additions]);
+    setPhotoError(notice);
   }
 
   function chooseCategory(id: string) {
@@ -928,8 +913,12 @@ function DraftEditor({
         )
         .map(([name]) => [name, fields.attributes?.[name]]),
     );
+    if (id === FREE_CATEGORY_ID) setPrice('0');
     update({
       category_id: id,
+      ...(id === FREE_CATEGORY_ID && {
+        price: { currency: 'EUR', amount_cents: 0 },
+      }),
       attributes,
       fulfillment_options: (fields.fulfillment_options ?? []).filter((mode) =>
         category?.fulfillment_options.includes(mode),
@@ -956,7 +945,6 @@ function DraftEditor({
         },
       });
     } else {
-      setStatus('');
       if (!raw && !draft.proposed_fields.price) {
         setFields((current) => {
           const next = { ...current };
@@ -978,16 +966,17 @@ function DraftEditor({
     setAssisting(true);
     setAssistError('');
     try {
-      let current = draft;
-      if (dirty || autoSaveFailed) {
-        busyRef.current = true;
-        try {
-          current = await persist();
-        } finally {
-          busyRef.current = false;
-        }
-      }
-      const answer = await assistDraft(current, assistMessage, lang);
+      const answer = await assistDraft(
+        {
+          ...draft,
+          photos: draft.photos.filter(
+            (photo) => !removedPhotos.includes(photo.id),
+          ),
+        },
+        assistMessage,
+        lang,
+        draftFields(fields),
+      );
       setAssist({
         unavailable: !answer.assistant?.analysis_available,
         attributes: answer.assistant?.attributes ?? [],
@@ -1061,19 +1050,7 @@ function DraftEditor({
   }
 
   function navigateFromEditor(destination: () => void) {
-    if (busyRef.current || conflict || saveError()) return;
-    if (dirty || autoSaveFailed) {
-      void action(
-        'save',
-        async () => {
-          await persist();
-          destination();
-        },
-        t.saveFailed,
-      );
-    } else {
-      destination();
-    }
+    if (!busyRef.current) destination();
   }
 
   const missingCount = Object.keys(requiredErrors()).length;
@@ -1083,13 +1060,13 @@ function DraftEditor({
   const saveState =
     operation === 'submit'
       ? t.submitting
-      : autoSaving || operation === 'save'
+      : operation === 'save'
         ? t.saving
-        : dirty || autoSaveFailed || conflict
+        : dirty || conflict
           ? t.unsaved
-          : draft.version > 0
+          : draft.id
             ? t.savedShort
-            : t.autosave;
+            : t.notSaved;
   const publishLabel =
     operation === 'submit'
       ? t.submitting
@@ -1208,11 +1185,15 @@ function DraftEditor({
       ref={formRef}
       onSubmit={(event) => event.preventDefault()}
       noValidate
-      aria-busy={saving || assisting}
+      aria-busy={assisting}
     >
       <header className="le-header">
         <h1 ref={headingRef} tabIndex={-1}>
-          {editing ? t.editHeading : t.heading}
+          <LanguageLabel
+            lang={lang}
+            sk={editing ? copy.sk.editHeading : copy.sk.heading}
+            en={editing ? copy.en.editHeading : copy.en.heading}
+          />
         </h1>
         <button
           className="le-back"
@@ -1252,18 +1233,18 @@ function DraftEditor({
                 {t.photos}
                 {mark()}
               </h2>
-              {draft.photos.length > 0 && (
+              {photos.length > 0 && (
                 <span className="le-meta">
-                  {draft.photos.length}/{maxPhotos}
+                  {photos.length}/{maxPhotos}
                 </span>
               )}
             </div>
             <div className="le-media-body">
               <div
                 className="le-gallery"
-                data-empty={draft.photos.length === 0 || undefined}
+                data-empty={photos.length === 0 || undefined}
               >
-                {draft.photos.map((photo, index) => (
+                {photos.map((photo, index) => (
                   <div
                     className="le-thumb"
                     data-state={photo.state}
@@ -1302,22 +1283,23 @@ function DraftEditor({
                       aria-label={`${t.remove} ${index + 1}`}
                       title={t.remove}
                       disabled={photoLocked}
-                      onClick={() =>
-                        void action(
-                          'photo',
-                          async () => {
-                            setDraft(await removeDraftPhoto(draft, photo.id));
-                            clearFieldErrors('photos');
-                            submitKey.current = crypto.randomUUID();
-                            requestAnimationFrame(() =>
-                              document
-                                .getElementById('listing-photo-input')
-                                ?.focus(),
-                            );
-                          },
-                          t.removeFailed,
-                        )
-                      }
+                      onClick={() => {
+                        if (photo.state === 'local') {
+                          releasePreview(photo.derivative_url);
+                          setLocalPhotos((items) =>
+                            items.filter((item) => item.id !== photo.id),
+                          );
+                        } else {
+                          setRemovedPhotos((ids) => [...ids, photo.id]);
+                        }
+                        clearFieldErrors('photos');
+                        submitKey.current = crypto.randomUUID();
+                        requestAnimationFrame(() =>
+                          document
+                            .getElementById('listing-photo-input')
+                            ?.focus(),
+                        );
+                      }}
                     >
                       <Glyph name="close" />
                     </button>
@@ -1349,11 +1331,9 @@ function DraftEditor({
                         </>
                       ) : (
                         <>
-                          <Glyph
-                            name={draft.photos.length ? 'plus' : 'camera'}
-                          />
+                          <Glyph name={photos.length ? 'plus' : 'camera'} />
                           <strong>
-                            {draft.photos.length ? t.addMore : t.upload}
+                            {photos.length ? t.addMore : t.upload}
                           </strong>
                         </>
                       )}
@@ -1362,9 +1342,16 @@ function DraftEditor({
                 )}
               </div>
               {upload && (
-                <p className="sr-only" role="status">
-                  {t.uploading} {upload.current}/{upload.total}
-                </p>
+                <div className="le-upload-progress">
+                  <span>
+                    {t.uploading} {upload.current}/{upload.total}
+                  </span>
+                  <progress
+                    value={upload.current - 1}
+                    max={upload.total}
+                    aria-label={t.uploading}
+                  />
+                </div>
               )}
               {fieldError('photos')}
               {photoError && (
@@ -1651,11 +1638,11 @@ function DraftEditor({
             <div className="le-grid">
               <div className="le-field">
                 <div className="le-label-row">
-                  <label htmlFor="listing-price">
+                  <label htmlFor={free ? undefined : 'listing-price'}>
                     {t.price}
                     {mark()}
                   </label>
-                  {assistMessage && (
+                  {assistMessage && !free && (
                     <button
                       className="le-link le-ai-link"
                       type="button"
@@ -1669,28 +1656,35 @@ function DraftEditor({
                     </button>
                   )}
                 </div>
-                <div className="le-affix">
-                  <input
-                    id="listing-price"
-                    {...validation('price')}
-                    required
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="0"
-                    value={price}
-                    onChange={(e) => changePrice(e.target.value.trim())}
-                    onBlur={() => {
-                      if (fields.price && pricePattern.test(price))
-                        setPrice(priceText(fields.price.amount_cents, lang));
-                      else if (price && !pricePattern.test(price))
-                        setFieldErrors((previous) => ({
-                          ...previous,
-                          price: t.priceError,
-                        }));
-                    }}
-                  />
-                  <span aria-hidden="true">€</span>
-                </div>
+                {free ? (
+                  <p className="le-free-price">
+                    <strong>{formatPrice(0, lang)}</strong>
+                    <span className="le-hint">{t.freePrice}</span>
+                  </p>
+                ) : (
+                  <div className="le-affix">
+                    <input
+                      id="listing-price"
+                      {...validation('price')}
+                      required
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0"
+                      value={price}
+                      onChange={(e) => changePrice(e.target.value.trim())}
+                      onBlur={() => {
+                        if (fields.price && pricePattern.test(price))
+                          setPrice(priceText(fields.price.amount_cents, lang));
+                        else if (price && !pricePattern.test(price))
+                          setFieldErrors((previous) => ({
+                            ...previous,
+                            price: t.priceError,
+                          }));
+                      }}
+                    />
+                    <span aria-hidden="true">€</span>
+                  </div>
+                )}
                 {fieldError('price')}
               </div>
               <div className="le-field">
@@ -1721,7 +1715,7 @@ function DraftEditor({
                     {assist.unavailable ? t.aiUnavailable : t.aiNoPrice}
                   </p>
                 )}
-                {priceStrategies && priceStrategies.length > 0 && (
+                {!free && priceStrategies && priceStrategies.length > 0 && (
                   <div className="le-price-options">
                     {priceStrategies.map((option) => (
                       <button
@@ -1817,7 +1811,6 @@ function DraftEditor({
                       setFields(merged);
                       setDraft(latest);
                       setConflict(false);
-                      setAutoSaveFailed(false);
                       setFieldErrors({});
                       submitKey.current = crypto.randomUUID();
                     },
@@ -1832,13 +1825,13 @@ function DraftEditor({
                 className="button button-lg"
                 type="button"
                 disabled={saving}
+                aria-busy={operation === 'save'}
                 onClick={() => {
                   if (saveError()) return;
                   void action(
                     'save',
                     async () => {
                       await persist();
-                      setStatus(t.saved);
                     },
                     t.saveFailed,
                   );
@@ -1852,6 +1845,7 @@ function DraftEditor({
               type="button"
               onClick={submit}
               disabled={saving || conflict || inReview}
+              aria-busy={operation === 'submit'}
             >
               {operation === 'submit' && (
                 <span className="spinner" aria-hidden="true" />

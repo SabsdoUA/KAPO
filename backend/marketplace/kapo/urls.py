@@ -193,6 +193,7 @@ urlpatterns = [
         seller.upload_preview,
     ),
     path("api/v1/listing-drafts/<uuid:draft_id>/submit", seller.draft_submit),
+    path("api/v1/listing-drafts/assist", seller.draft_assist),
     path("api/v1/listing-drafts/<uuid:draft_id>/assist", seller.draft_assist),
     path("api/v1/me/listings", seller.own_listings),
     path("api/v1/me/listings/dashboard", seller_dashboard.dashboard),
