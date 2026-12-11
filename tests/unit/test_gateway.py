@@ -156,6 +156,7 @@ def test_photo_upload_and_chat_downloads_pass_through(monkeypatch):
     assert headers[b"x-content-type-options"] == b"nosniff"
     assert calls[-1][3] > 10 * 1024 * 1024
 
+
 @pytest.mark.parametrize(
     "error,status,code",
     [
