@@ -50,6 +50,61 @@ const policyLabels: Record<Lang, Record<string, string>> = {
   },
 };
 
+type ProhibitedRule =
+  | 'controlled_drugs'
+  | 'weapons'
+  | 'explosives'
+  | 'stolen_or_counterfeit'
+  | 'forged_documents';
+
+// Reasons shown with a prohibited-item decision. A law-based rule cites only
+// provisions verified in the official Slovak collection of laws (slov-lex.sk);
+// every other rule is presented as KAPO's own platform rule.
+const prohibitedRules: Record<
+  Lang,
+  Record<ProhibitedRule, { reason: string; law?: string }>
+> = {
+  en: {
+    controlled_drugs: {
+      reason:
+        'narcotic and psychotropic substances (for example cannabis, cocaine or MDMA) may only be handled with a permit from the Ministry of Health. Offering or selling them is a criminal offence in Slovakia.',
+      law: 'Act No. 139/1998 Coll. on narcotic and psychotropic substances, § 4(1), (3) and (4) and Annex 1 (list of narcotic and psychotropic substances, including plants of the genus Cannabis); Criminal Code No. 300/2005 Coll., § 173(1) in conjunction with § 135b(2), under which trafficking includes offering and selling.',
+    },
+    weapons: {
+      reason: 'real working firearms and live ammunition cannot be sold.',
+    },
+    explosives: {
+      reason: 'explosives and dangerous substances cannot be sold.',
+    },
+    stolen_or_counterfeit: {
+      reason: 'stolen and counterfeit goods cannot be sold.',
+    },
+    forged_documents: {
+      reason:
+        'forged identity documents and fraudulent services cannot be offered.',
+    },
+  },
+  sk: {
+    controlled_drugs: {
+      reason:
+        's omamnými a psychotropnými látkami (napríklad konopa, kokaín alebo MDMA) možno zaobchádzať len na základe povolenia ministerstva zdravotníctva. Ich ponuka alebo predaj je na Slovensku trestný čin.',
+      law: 'Zákon č. 139/1998 Z. z. o omamných látkach, psychotropných látkach a prípravkoch, § 4 ods. 1, 3 a 4 a príloha č. 1 (zoznam omamných a psychotropných látok vrátane rastlín rodu Cannabis); Trestný zákon č. 300/2005 Z. z., § 173 ods. 1 v spojení s § 135b ods. 2, podľa ktorého obchodovanie zahŕňa aj ponuku a predaj.',
+    },
+    weapons: {
+      reason: 'funkčné strelné zbrane a ostré strelivo sa nesmú predávať.',
+    },
+    explosives: {
+      reason: 'výbušniny a nebezpečné látky sa nesmú predávať.',
+    },
+    stolen_or_counterfeit: {
+      reason: 'kradnutý a falšovaný tovar sa nesmie predávať.',
+    },
+    forged_documents: {
+      reason: 'falšované doklady a podvodné služby sa nesmú ponúkať.',
+    },
+  },
+};
+
 const copy = {
   en: {
     heading: 'Create listing',
@@ -139,6 +194,19 @@ const copy = {
     rejectedBody: 'Edit the details and publish again.',
     moderationUnavailable:
       'We could not check this listing. Your draft is saved — publish again to retry.',
+    prohibitedTitle: 'The listing was not published',
+    prohibitedBody: 'Selling this type of item is prohibited on KAPO.',
+    reasonLabel: 'Reason',
+    legalBasisLabel: 'Legal basis',
+    platformRuleLabel: 'KAPO platform rule',
+    prohibitedFacts: (terms: string[]) =>
+      `The decision is based on the text of your listing (${terms.map((term) => `“${term}”`).join(', ')}).`,
+    prohibitedAutomated: (date: string) =>
+      `The decision was made automatically on ${date} and applies to every attempt to publish this item.`,
+    prohibitedRedress:
+      'If you think the decision is wrong, you can contest it in court.',
+    prohibitedRepeat:
+      'This content has already been assessed as a prohibited item, so it was not published.',
     public: 'View listing',
     waitPhotos: 'Wait until your photos are checked.',
     addPhoto: 'Add at least one photo.',
@@ -245,6 +313,19 @@ const copy = {
     rejectedBody: 'Uprav údaje a zverejni ho znova.',
     moderationUnavailable:
       'Inzerát sa nepodarilo skontrolovať. Koncept je uložený — zverejni ho znova.',
+    prohibitedTitle: 'Inzerát nebol zverejnený',
+    prohibitedBody: 'Predaj tohto druhu tovaru je na KAPO zakázaný.',
+    reasonLabel: 'Dôvod',
+    legalBasisLabel: 'Právny základ',
+    platformRuleLabel: 'Pravidlo platformy KAPO',
+    prohibitedFacts: (terms: string[]) =>
+      `Rozhodnutie vychádza z textu tvojho inzerátu (${terms.map((term) => `„${term}“`).join(', ')}).`,
+    prohibitedAutomated: (date: string) =>
+      `Rozhodnutie bolo prijaté automaticky ${date} a platí pre každý pokus o zverejnenie tohto tovaru.`,
+    prohibitedRedress:
+      'Ak považuješ rozhodnutie za nesprávne, môžeš ho napadnúť na súde.',
+    prohibitedRepeat:
+      'Tento obsah už bol posúdený ako zakázaný tovar, preto nebol zverejnený.',
     public: 'Zobraziť inzerát',
     waitPhotos: 'Počkaj, kým sa fotky skontrolujú.',
     addPhoto: 'Pridaj aspoň jednu fotku.',
@@ -551,6 +632,8 @@ function DraftEditor({
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [error, setError] = useState('');
+  // Kept as a flag so the notice follows a later language switch.
+  const [repeatBlocked, setRepeatBlocked] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [photoCheckFailed, setPhotoCheckFailed] = useState(false);
   const [assist, setAssist] = useState<AssistState>();
@@ -611,7 +694,7 @@ function DraftEditor({
     },
     refetchInterval: (query) =>
       !query.state.data?.detailsUnavailable &&
-      ['approved', 'rejected', 'unavailable'].includes(
+      ['approved', 'rejected', 'prohibited', 'unavailable'].includes(
         query.state.data?.status ?? '',
       )
         ? false
@@ -667,12 +750,19 @@ function DraftEditor({
     setOperation(kind);
     setError('');
     setPhotoError('');
+    setRepeatBlocked(false);
     try {
       await work();
     } catch (issue) {
       if (issue instanceof SupplyError && issue.status === 412) {
         setConflict(true);
         setError(t.conflict);
+      } else if (
+        issue instanceof SupplyError &&
+        issue.code === 'LISTING_PROHIBITED'
+      ) {
+        setError('');
+        setRepeatBlocked(true);
       } else if (issue instanceof SupplyError && issue.fields.length) {
         showFieldErrors(
           Object.fromEntries(issue.fields.map((field) => [field, t.invalid])),
@@ -1083,9 +1173,52 @@ function DraftEditor({
     const tone =
       moderationStatus === 'approved'
         ? 'ok'
-        : moderationStatus === 'rejected' || moderationStatus === 'unavailable'
+        : moderationStatus === 'rejected' ||
+            moderationStatus === 'prohibited' ||
+            moderationStatus === 'unavailable'
           ? 'error'
           : 'info';
+    const prohibition =
+      moderationStatus === 'prohibited' &&
+      review.data &&
+      'prohibition' in review.data
+        ? review.data.prohibition
+        : undefined;
+    const rule = prohibition ? prohibitedRules[lang][prohibition.rule] : null;
+    const prohibitedNotice = (
+      <>
+        <p>{t.prohibitedBody}</p>
+        {rule && prohibition && (
+          <>
+            <p>
+              <strong>{t.reasonLabel}:</strong>{' '}
+              {prohibition.basis === 'platform'
+                ? `${t.platformRuleLabel} — ${rule.reason}`
+                : rule.reason}
+            </p>
+            {prohibition.basis === 'law' && rule.law && (
+              <p>
+                <strong>{t.legalBasisLabel}:</strong> {rule.law}
+              </p>
+            )}
+            {prohibition.matched.length > 0 && (
+              <p>{t.prohibitedFacts(prohibition.matched)}</p>
+            )}
+            {prohibition.automated && (
+              <p>
+                {t.prohibitedAutomated(
+                  new Date(prohibition.decided_at).toLocaleString(
+                    lang === 'sk' ? 'sk-SK' : 'en-GB',
+                    { dateStyle: 'medium', timeStyle: 'short' },
+                  ),
+                )}
+              </p>
+            )}
+            <p>{t.prohibitedRedress}</p>
+          </>
+        )}
+      </>
+    );
     const reason =
       (moderationStatus === 'rejected' ||
         moderationStatus === 'review_required') &&
@@ -1109,10 +1242,13 @@ function DraftEditor({
                 ? t.approvedTitle
                 : moderationStatus === 'rejected'
                   ? t.rejectedTitle
-                  : t.moderationUnavailable}
+                  : moderationStatus === 'prohibited'
+                    ? t.prohibitedTitle
+                    : t.moderationUnavailable}
           </h2>
           {inReview && <p>{t.pendingBody}</p>}
           {moderationStatus === 'rejected' && <p>{t.rejectedBody}</p>}
+          {moderationStatus === 'prohibited' && prohibitedNotice}
           {reason && <p>{reason}</p>}
           {moderationStatus === 'rejected' &&
             review.data &&
@@ -1126,6 +1262,7 @@ function DraftEditor({
             )}
           {moderationStatus !== 'pending' &&
             moderationStatus !== 'approved' &&
+            moderationStatus !== 'prohibited' &&
             review.data &&
             'suggested_changes' in review.data &&
             Boolean(review.data.suggested_changes?.length) && (
@@ -1751,9 +1888,9 @@ function DraftEditor({
       </fieldset>
 
       <footer className="le-footer">
-        {error && (
+        {(error || repeatBlocked) && (
           <p className="le-error" role="alert">
-            {error}
+            {error || t.prohibitedRepeat}
           </p>
         )}
         {Object.keys(fieldErrors).some(

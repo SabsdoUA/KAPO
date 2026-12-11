@@ -368,11 +368,28 @@ export type ModerationCase = {
   id: Id;
   revision_id: Id;
   status:
-    'pending' | 'review_required' | 'approved' | 'rejected' | 'unavailable';
+    | 'pending'
+    | 'review_required'
+    | 'approved'
+    | 'rejected'
+    | 'prohibited'
+    | 'unavailable';
   reason?: string;
   violations?: Array<string>;
   suggested_changes?: Array<string>;
   appeal_url?: string;
+  prohibition?: {
+    rule:
+      | 'controlled_drugs'
+      | 'weapons'
+      | 'explosives'
+      | 'stolen_or_counterfeit'
+      | 'forged_documents';
+    basis: 'law' | 'platform';
+    matched: Array<string>;
+    automated: boolean;
+    decided_at: string;
+  };
   version: number;
 };
 export type Decision = {
@@ -471,6 +488,7 @@ export type SellerListing = {
     | 'review_required'
     | 'approved'
     | 'rejected'
+    | 'prohibited'
     | 'unavailable'
     | null;
   unpublished_changes: boolean;

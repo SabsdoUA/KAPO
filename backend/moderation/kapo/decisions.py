@@ -13,6 +13,7 @@ from kapo_support.listing_content import listing_content_hash
 from kapo_support.observability import correlation_id
 from kapo_support.records import IdempotencyConflict, IdempotencyRecord
 
+from . import prohibited
 from .models.cases import Decision, ModerationCase, Outcome, Status
 
 POLICY_PROPOSALS = {
@@ -21,6 +22,20 @@ POLICY_PROPOSALS = {
     "review": (Outcome.REVIEW_REQUIRED, "REVIEW_REQUIRED"),
 }
 HUMAN_REVIEW = "A moderator needs to review this listing."
+FINAL = {Status.APPROVED, Status.REJECTED, Status.PROHIBITED, Status.UNAVAILABLE}
+PROHIBITED_REASONS = {
+    "controlled_drugs": (
+        "Offering narcotic or psychotropic substances, including cannabis, is prohibited by "
+        "Act No. 139/1998 Coll. (§ 4 and Annex 1) and Criminal Code No. 300/2005 Coll. "
+        "(§ 135b(2), § 173(1))."
+    ),
+    "weapons": "KAPO platform rule: real working firearms and live ammunition cannot be sold.",
+    "explosives": "KAPO platform rule: explosives and dangerous substances cannot be sold.",
+    "stolen_or_counterfeit": "KAPO platform rule: stolen or counterfeit goods cannot be sold.",
+    "forged_documents": (
+        "KAPO platform rule: forged documents and fraudulent services cannot be offered."
+    ),
+}
 
 
 def open_listing_case(
@@ -168,7 +183,7 @@ def decide_as_staff(
         if not created:
             return Decision.objects.get(pk=receipt.result_ref)
         require_version(if_match, case.version)
-        if case.status in {Status.APPROVED, Status.REJECTED, Status.UNAVAILABLE}:
+        if case.status in FINAL:
             raise ApiProblem(409, "CASE_DECIDED", "This case already has a final decision.")
         decision = _record(case, Outcome(outcome), "STAFF_DECISION", reason.strip(), staff_actor)
         receipt.result_ref = decision.pk
@@ -193,6 +208,16 @@ def evaluate_listing(
         raise ApiProblem(409, "REVISION_CONFLICT", "The submitted content has changed.")
     if snapshot.status != Status.PENDING:
         return None
+    fields = content.get("fields", content) if isinstance(content, dict) else {}
+    confirmed = prohibited.check(fields if isinstance(fields, dict) else {})
+    if confirmed is not None:
+        # A confirmed prohibition never depends on the model being available.
+        return _prohibit(
+            case_id,
+            snapshot,
+            confirmed.rule,
+            {"source": "rules", "matched": list(confirmed.matched)},
+        )
     try:
         result = moderate(content, str(snapshot.rule_version))
     except OSError:
@@ -213,17 +238,42 @@ def evaluate_listing(
             combined = " ".join(item.strip() for item in reasons)
             if len(combined) <= 500 and combined.isprintable():
                 proposal, reason = proposed, combined
+    value = result.value or {}
+    metadata = {
+        key: value[key] for key in ("model", "violations", "suggested_changes") if key in value
+    }
+    rule = prohibited.for_violations(value.get("violations")) if proposal == "reject" else None
+    if rule is not None:
+        # The model confirmed an offer that a prohibited-item rule covers.
+        return _prohibit(case_id, snapshot, rule, {"source": "model", **metadata})
     with transaction.atomic():
         case = _case(case_id)
         _exact_revision(case, snapshot.revision_id, snapshot.rule_version)
         if case.version != snapshot.version or case.status != Status.PENDING:
             return None
         outcome, code = POLICY_PROPOSALS[proposal]
-        value = result.value or {}
-        metadata = {
-            key: value[key] for key in ("model", "violations", "suggested_changes") if key in value
-        }
         return _record(case, outcome, code, reason, assessment=metadata)
+
+
+def _prohibit(case_id, snapshot, rule, assessment) -> Decision | None:
+    with transaction.atomic():
+        case = _case(case_id)
+        _exact_revision(case, snapshot.revision_id, snapshot.rule_version)
+        if case.version != snapshot.version or case.status != Status.PENDING:
+            return None
+        return _record(
+            case,
+            Outcome.PROHIBITED,
+            "PROHIBITED_ITEM",
+            PROHIBITED_REASONS[rule.code],
+            assessment={
+                **assessment,
+                "rule": rule.code,
+                "basis": rule.basis,
+                "ruleset_version": prohibited.RULESET_VERSION,
+                "suggested_changes": [],
+            },
+        )
 
 
 def fail_listing(case_id: UUID) -> None:

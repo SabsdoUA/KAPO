@@ -15,7 +15,9 @@ from .models.cases import ModerationCase, Status
 from .ollama import OllamaModeration
 
 LOGGER = logging.getLogger(__name__)
-RULE_VERSION = 4
+# 4: deterministic prohibited-item rules and the distinct prohibited outcome.
+# 5: those rules with the wider SK/EN/UK drug vocabulary used for chat moderation.
+RULE_VERSION = 5
 MAX_ATTEMPTS = 2
 
 

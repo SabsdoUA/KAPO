@@ -252,3 +252,68 @@ assert listing.active_hold_id == hold and listing.inventory_state == InventorySt
 assert listing_state(listing.pk).published_revision_id is None
 """
     )
+
+
+def test_prohibited_revision_stays_unpublished_and_identical_resubmission_is_refused():
+    run_probe(
+        """
+from django.utils import timezone
+from kapo.drafts import create_draft, get_draft, save_draft
+from kapo.models import DraftUpload, DraftUploadState, Listing, Visibility
+from kapo.publication import apply_moderation, confirmation_hash, listing_state, submit_draft
+from kapo_support.records import Outbox
+
+draft = create_draft(seller, category_id=category.pk)
+DraftUpload.objects.create(
+    draft=draft, mime="image/png", size=64, checksum="b" * 64,
+    position=0, state=DraftUploadState.VALIDATED, upload_deadline=timezone.now(),
+)
+fields = {
+    "title": "cannabis", "description": "kvalitny omamny konope je fakt super",
+    "location": "Bratislava", "price": {"currency": "EUR", "amount_cents": 2000},
+    "condition": "new", "fulfillment_options": ["pickup"],
+}
+saved = save_draft(
+    seller, draft.pk, str(draft.draft_version), fields=fields, confirmed_fields=list(fields),
+)
+
+def submit(current, key):
+    return submit_draft(
+        seller, draft.pk, str(current.draft_version),
+        confirmed_revision_hash=confirmation_hash(current), explicit_confirmation=True,
+        idempotency_key=key,
+    )
+
+first = submit(saved, "prohibited-1")
+assert apply_moderation(uuid4(), first.pk, outcome="prohibited", version=1)
+first.refresh_from_db()
+listing = Listing.objects.get(pk=draft.pk)
+assert first.moderation_state == "prohibited"
+assert listing.visibility == Visibility.PRIVATE and listing.published_revision_id is None
+assert listing.pending_revision_id is None
+assert not listing_state(draft.pk).purchase_eligible
+assert not Outbox.objects.filter(type="listing.published").exists()
+# A late approval for the prohibited revision cannot publish it.
+assert not apply_moderation(uuid4(), first.pk, outcome="approved", version=2)
+assert Listing.objects.get(pk=draft.pk).published_revision_id is None
+
+# Publishing the same content again is refused on the server without a new review.
+submitted = Outbox.objects.filter(type="listing.submitted").count()
+error = problem(409, lambda: submit(get_draft(seller, draft.pk), "prohibited-2"))
+assert error.body["code"] == "LISTING_PROHIBITED"
+assert Outbox.objects.filter(type="listing.submitted").count() == submitted
+assert Listing.objects.get(pk=draft.pk).pending_revision_id is None
+
+# Changed content is a new revision and goes through moderation again.
+current = get_draft(seller, draft.pk)
+changed = save_draft(
+    seller, draft.pk, str(current.draft_version),
+    fields={"title": "c a n n a b i s", "description": "omamny"},
+    confirmed_fields=list(fields),
+)
+second = submit(changed, "prohibited-3")
+assert second.pk != first.pk and second.moderation_state == "pending"
+assert apply_moderation(uuid4(), second.pk, outcome="prohibited", version=1)
+assert Listing.objects.get(pk=draft.pk).published_revision_id is None
+"""
+    )
