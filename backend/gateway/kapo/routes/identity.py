@@ -23,6 +23,7 @@ GUEST = {
     for suffix in (
         "register",
         "verify-email",
+        "verify-email/resend",
         "login",
         "recovery",
         "reset-password",

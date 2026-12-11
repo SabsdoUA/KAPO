@@ -170,6 +170,7 @@ def main():
     assert len(provider.messages) == submissions
     verify_saved_match_delivery(provider)
     verify_chat_delivery()
+    verify_account_email()
     print("notification delivery passed")
 
 
@@ -388,6 +389,92 @@ def verify_chat_delivery():
         assert deliver_chat_one()
     job.refresh_from_db()
     assert job.state == State.DELIVERED and job.attempts == 2
+
+
+def verify_account_email():
+    """Gmail-style STARTTLS relay: both formats, both languages, safe failures."""
+    import smtplib
+
+    from kapo.mailpit import MailpitProvider, account_message, account_provider
+
+    link = "https://kapo.invalid/verify-email#token=a&b<c>"
+    for kind, locale, button in (
+        ("verification", "sk", "Potvrdiť e-mail"),
+        ("verification", "en", "Verify email"),
+        ("recovery", "sk", "Nastaviť nové heslo"),
+        ("recovery", "en", "Set a new password"),
+    ):
+        subject, text, html = account_message(kind, locale, link)
+        assert subject and button in text and button in html and link in text
+        assert "token=a&amp;b&lt;c&gt;" in html and link not in html
+        assert ("24" if kind == "verification" else "1 ") in text
+        assert f'lang="{locale}"' in html and "max-width:520px" in html
+
+    env = {
+        "LIVE_EMAIL_ENABLED": "true",
+        "SMTP_USERNAME": "sender@example.com",
+        "SMTP_PASSWORD": "fixture-app-password",
+        "DEFAULT_FROM_EMAIL": "KAPO <sender@example.com>",
+    }
+    relay = account_provider(env)
+    assert (relay.host, relay.port, relay.security) == ("smtp.gmail.com", 587, "starttls")
+    assert relay.sender == "KAPO <sender@example.com>"
+    assert isinstance(account_provider({"APP_ENV": "local"}), MailpitProvider)
+    for unsafe in ({"SMTP_PASSWORD": ""}, {"SMTP_USE_TLS": "false"}):
+        try:
+            account_provider({**env, **unsafe})
+        except ValueError as error:
+            assert "fixture-app-password" not in str(error)
+        else:
+            raise AssertionError("Live email started without credentials or TLS")
+
+    sent = []
+
+    class Relay:
+        fail = None
+
+        def __init__(self, host, port, timeout):
+            assert (host, port) == ("smtp.gmail.com", 587)
+
+        def starttls(self, context):
+            sent.append("starttls")
+
+        def login(self, user, password):
+            if Relay.fail:
+                raise Relay.fail
+            sent.append(("login", user, password))
+
+        def send_message(self, message):
+            sent.append(message)
+
+        def close(self):
+            pass
+
+    def submit():
+        return relay.submit(
+            uuid4(), "<m@kapo.invalid>", "en", "buyer@kapo.invalid", "recovery", {"link": link}
+        )
+
+    with patch("kapo.mailpit.smtplib.SMTP", Relay):
+        assert submit().outcome == Outcome.SUCCEEDED
+        assert sent[:2] == ["starttls", ("login", "sender@example.com", "fixture-app-password")]
+        message = sent[2]
+        assert message["Subject"] == "Reset your KAPO password"
+        assert message["To"] == "buyer@kapo.invalid"
+        assert [part.get_content_type() for part in message.iter_parts()] == [
+            "text/plain",
+            "text/html",
+        ]
+        Relay.fail = smtplib.SMTPAuthenticationError(535, b"fixture-app-password rejected")
+        result = submit()
+        assert result.outcome == Outcome.FAILED and not result.retryable
+        assert result.error_code == "AUTH_FAILED"
+        Relay.fail = smtplib.SMTPResponseException(421, b"try later")
+        result = submit()
+        assert result.outcome == Outcome.FAILED and result.retryable
+    with patch("kapo.mailpit.smtplib.SMTP", side_effect=OSError("down")):
+        result = submit()
+        assert result.outcome == Outcome.FAILED and result.retryable
 
 
 if __name__ == "__main__":

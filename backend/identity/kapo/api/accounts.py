@@ -188,6 +188,15 @@ def recovery(request, caller):
 
 
 @_api("POST")
+def resend_verification(request, caller):
+    body = _body(request, ("email",))
+    accounts.resend_verification(
+        _text(body, "email", maximum=254), client_scope=_scope(request, caller)
+    )
+    return JsonResponse({"message": CHALLENGE_NOTICE}, status=202)
+
+
+@_api("POST")
 def reset_password(request, caller):
     body = _body(request, ("token", "new_password"))
     accounts.reset_password(

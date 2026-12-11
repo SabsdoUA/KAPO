@@ -45,6 +45,17 @@ def test_smtp_encryption_modes_are_exclusive() -> None:
     assert environment.validate(config)
 
 
+def test_live_email_requires_credentials_and_tls() -> None:
+    config = local_config()
+    config.update(LIVE_EMAIL_ENABLED="true")
+    assert environment.validate(config)
+    config.update(SMTP_USERNAME="sender@example.com", SMTP_PASSWORD="app-password")
+    assert environment.validate(config) == []
+    config.update(SMTP_USE_TLS="false")
+    assert environment.validate(config)
+    assert "app-password" not in str(environment.validate(config))
+
+
 def test_live_startup_cannot_be_enabled_with_fabricated_evidence() -> None:
     config = local_config()
     config.update(PROVIDER_MODE="live", PAYMENT_POLICY_EVIDENCE_ID="approved")

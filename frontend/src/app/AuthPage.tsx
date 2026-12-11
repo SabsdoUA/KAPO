@@ -8,6 +8,7 @@ import {
   type AccountCommand,
 } from './api/accounts';
 import { authPaths } from './authPaths';
+import { LanguageLabel, LanguageSwitch } from './presentation';
 import './auth.css';
 
 const copy = {
@@ -80,8 +81,6 @@ const copy = {
 const assets = {
   art: '/auth/imgKapaZrkadlenaIlustracia.webp',
   google: '/auth/imgOficialneLogoGoogle.png',
-  sk: '/auth/imgFlagSlovakia.svg',
-  en: '/auth/imgFlagUnitedKingdom.svg',
   dark: '/auth/imgFrame.svg',
   light: '/auth/imgFrame1.svg',
   eye: '/auth/imgIkonaViditelnostHesla.svg',
@@ -98,7 +97,7 @@ export function AuthPage({
   lang: Lang;
   light: boolean;
   setLang: (value: Lang) => void;
-  setLight: (value: boolean) => void;
+  setLight: (value: boolean, origin: HTMLElement) => void;
 }) {
   const t = copy[lang];
   const registration = mode === 'register';
@@ -115,6 +114,11 @@ export function AuthPage({
   const [visible, setVisible] = useState(false);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  // The address the last verification or recovery email went to.
+  const [sentTo, setSentTo] = useState('');
+  // A verification or reset link that was used up, or the action it completed.
+  const [outcome, setOutcome] = useState<'' | 'invalid' | 'done'>('');
+  const recoveryMail = mode === 'recovery' || mode === 'reset';
   const [authMode, setAuthMode] = useState<'loading' | 'ready' | 'error'>(
     'loading',
   );
@@ -237,12 +241,23 @@ export function AuthPage({
             ? 'Služba účtov je dočasne nedostupná. Skús to znova o chvíľu.'
             : 'The account service is temporarily unavailable. Try again in a moment.',
         );
+      } else if (
+        response.status === 400 &&
+        (mode === 'verify' || mode === 'reset')
+      ) {
+        setOutcome('invalid');
+      } else if (response.status === 422 && mode === 'reset') {
+        setNotice(
+          sk
+            ? 'Heslo musí mať 12 až 256 znakov.'
+            : 'Use a password between 12 and 256 characters.',
+        );
       } else if (!response.ok) {
         setNotice(
           mode === 'login'
             ? sk
-              ? 'Prihlásenie sa nepodarilo. Skontroluj údaje alebo obnov heslo.'
-              : 'Could not sign in. Check your details or reset your password.'
+              ? 'Prihlásenie sa nepodarilo. Skontroluj údaje alebo obnov heslo. Nový účet najprv potvrď odkazom z e-mailu.'
+              : 'Could not sign in. Check your details or reset your password. Verify a new account with the emailed link first.'
             : sk
               ? 'Požiadavku sa nepodarilo dokončiť. Skús znova.'
               : 'Could not complete the request. Try again.',
@@ -250,19 +265,47 @@ export function AuthPage({
       } else if (mode === 'login') {
         location.assign(next === 'link' ? authPaths.link : loginDestination);
       } else if (mode === 'register' || mode === 'recovery') {
-        setNotice(
-          sk
-            ? 'Ak požiadavku môžeme vybaviť, pošleme ti e-mail.'
-            : 'If we can complete your request, we’ll email you.',
-        );
+        setSentTo(email);
       } else {
         window.history.replaceState(
           null,
           '',
           location.pathname + location.search,
         );
+        setOutcome('done');
+      }
+    } catch {
+      setNotice(
+        sk
+          ? 'Pripojenie zlyhalo. Skús znova.'
+          : 'Connection failed. Try again.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendAgain(email: string) {
+    if (busy || !email) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      const response = await sendAccountCommand(
+        recoveryMail ? 'recovery' : 'verify-email/resend',
+        { email },
+      );
+      if (response.ok) {
+        setSentTo(email);
+        setNotice(sk ? 'Poslali sme nový e-mail.' : 'We sent a new email.');
+      } else {
         setNotice(
-          sk ? 'Hotovo. Môžeš sa prihlásiť.' : 'Done. You can now sign in.',
+          response.status === 429
+            ? sk
+              ? 'Príliš veľa pokusov. Skús to znova o 15 minút.'
+              : 'Too many attempts. Try again in 15 minutes.'
+            : sk
+              ? 'E-mail sa nepodarilo vyžiadať. Skús znova o chvíľu.'
+              : 'Could not request the email. Try again in a moment.',
         );
       }
     } catch {
@@ -275,6 +318,63 @@ export function AuthPage({
       setBusy(false);
     }
   }
+
+  const sentCopy = recoveryMail
+    ? sk
+      ? [
+          'Ak k adrese existuje účet, poslali sme na ňu odkaz na nové heslo:',
+          'Odkaz platí 1 hodinu a dá sa použiť iba raz. Po zmene hesla ťa odhlásime zo všetkých zariadení.',
+          'Ak odkaz vypršal alebo už bol použitý, pošli si nový.',
+        ]
+      : [
+          'If an account uses this address, we sent a link to set a new password to:',
+          'The link is valid for 1 hour and works once. After the change, we’ll sign you out on every device.',
+          'If the link has expired or was already used, send a new one.',
+        ]
+    : sk
+      ? [
+          'Potvrdzovací odkaz posielame na adresu:',
+          'Odkaz platí 24 hodín a dá sa použiť iba raz. Po potvrdení sa prihlásiš heslom.',
+          'Ak odkaz vypršal alebo už bol použitý a e-mail ešte nie je potvrdený, pošli si nový. Ak už potvrdený je, jednoducho sa prihlás.',
+        ]
+      : [
+          'We’re sending a verification link to:',
+          'The link is valid for 24 hours and works once. After verifying, sign in with your password.',
+          'If the link has expired or was already used and your email isn’t verified yet, send a new one. If it’s verified, just sign in.',
+        ];
+  const sentPanel = sentTo && (
+    <div className="auth-sent" aria-live="polite">
+      <p>
+        {sentCopy[0]} <strong>{sentTo}</strong>
+      </p>
+      <p className="auth-hint">{sentCopy[1]}</p>
+      <p className="auth-hint">
+        {sk
+          ? 'Nič neprišlo do pár minút? Pozri priečinok spam. '
+          : 'Nothing after a few minutes? Check your spam folder. '}
+        {sentCopy[2]}
+      </p>
+      <button
+        className="auth-secondary"
+        type="button"
+        disabled={busy || !authReady}
+        aria-busy={busy}
+        onClick={() => void sendAgain(sentTo)}
+      >
+        {sk ? 'Poslať e-mail znova' : 'Send the email again'}
+      </button>
+      <button
+        className="auth-link-button"
+        type="button"
+        onClick={() => {
+          setSentTo('');
+          setNotice('');
+        }}
+      >
+        {sk ? 'Použiť inú adresu' : 'Use a different address'}
+      </button>
+    </div>
+  );
 
   return (
     <div className="auth-page">
@@ -303,34 +403,32 @@ export function AuthPage({
             {t.back}
           </Link>
           <div className="auth-preferences">
-            <div className="auth-switch" role="group" aria-label={t.language}>
-              <button
-                type="button"
-                aria-pressed={lang === 'sk'}
-                onClick={() => setLang('sk')}
-              >
-                <img src={assets.sk} alt="" /> SK
-              </button>
-              <button
-                type="button"
-                aria-pressed={lang === 'en'}
-                onClick={() => setLang('en')}
-              >
-                <img src={assets.en} alt="" /> EN
-              </button>
-            </div>
-            <div className="auth-switch" role="group" aria-label={t.theme}>
+            <LanguageSwitch
+              className="auth-switch"
+              flags={{
+                sk: '/auth/imgFlagSlovakia.svg',
+                en: '/auth/imgFlagUnitedKingdom.svg',
+              }}
+              lang={lang}
+              label={t.language}
+              onChange={setLang}
+            />
+            <div
+              className="auth-switch theme-preference"
+              role="group"
+              aria-label={t.theme}
+            >
               <button
                 type="button"
                 aria-pressed={!light}
-                onClick={() => setLight(false)}
+                onClick={(event) => setLight(false, event.currentTarget)}
               >
                 <img src={assets.dark} alt="" /> {t.dark}
               </button>
               <button
                 type="button"
                 aria-pressed={light}
-                onClick={() => setLight(true)}
+                onClick={(event) => setLight(true, event.currentTarget)}
               >
                 <img src={assets.light} alt="" /> {t.light}
               </button>
@@ -353,7 +451,15 @@ export function AuthPage({
             </Link>
           </nav>
           <h1>
-            {standard ? (registration ? t.join : t.welcome) : titles[mode]}
+            {standard ? (
+              <LanguageLabel
+                lang={lang}
+                sk={registration ? copy.sk.join : copy.sk.welcome}
+                en={registration ? copy.en.join : copy.en.welcome}
+              />
+            ) : (
+              titles[mode]
+            )}
           </h1>
           {(standard || mode === 'link') && (
             <button
@@ -379,7 +485,8 @@ export function AuthPage({
           {mode === 'link' && (
             <Link to={authPaths.login + '?next=link'}>{t.signIn}</Link>
           )}
-          {standard && (
+          {registration && sentPanel}
+          {standard && !(registration && sentTo) && (
             <>
               <p className="auth-divider">{t.divider}</p>
               <form method="post" onSubmit={submit} className="auth-form">
@@ -436,10 +543,63 @@ export function AuthPage({
               </form>
             </>
           )}
-          {!standard && mode !== 'link' && (
-            <form method="post" onSubmit={submit} className="auth-form">
-              {mode === 'recovery' && (
-                <>
+          {mode === 'recovery' && sentPanel}
+          {outcome === 'done' && (
+            <div className="auth-sent" aria-live="polite">
+              <p>
+                {mode === 'verify'
+                  ? sk
+                    ? 'E-mail je potvrdený. Teraz sa môžeš prihlásiť heslom.'
+                    : 'Your email is verified. You can now sign in with your password.'
+                  : sk
+                    ? 'Heslo je zmenené a odhlásili sme ťa zo všetkých zariadení. Prihlás sa novým heslom.'
+                    : 'Your password is changed and you’re signed out on every device. Sign in with the new password.'}
+              </p>
+              <Link className="auth-submit" to={authPaths.login}>
+                {t.signIn}
+              </Link>
+            </div>
+          )}
+          {(mode === 'verify' || mode === 'reset') &&
+            !outcome &&
+            !token &&
+            !sentTo && (
+              <p className="auth-hint">
+                {sk
+                  ? 'Otvor odkaz z e-mailu, ktorý sme ti poslali.'
+                  : 'Open the link from the email we sent you.'}
+              </p>
+            )}
+          {outcome === 'invalid' && !sentTo && (
+            <p className="auth-hint">
+              {mode === 'verify'
+                ? sk
+                  ? 'Tento odkaz je neplatný, vypršal alebo už bol použitý. Ak si e-mail už potvrdil/-a, prihlás sa. Inak si nechaj poslať nový odkaz.'
+                  : 'This link is invalid, has expired or was already used. If you already verified your email, sign in. Otherwise, request a new link.'
+                : sk
+                  ? 'Tento odkaz je neplatný, vypršal alebo už bol použitý. Požiadaj o nový odkaz na obnovenie hesla.'
+                  : 'This link is invalid, has expired or was already used. Request a new password reset link.'}
+            </p>
+          )}
+          {mode === 'reset' && (outcome === 'invalid' || !token) && (
+            <Link className="auth-secondary" to={authPaths.recovery}>
+              {sk ? 'Poslať nový odkaz' : 'Send a new link'}
+            </Link>
+          )}
+          {mode === 'verify' && (outcome === 'invalid' || !token) && (
+            <>
+              {sentPanel}
+              {!sentTo && (
+                <form
+                  method="post"
+                  className="auth-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void sendAgain(
+                      String(new FormData(event.currentTarget).get('email')),
+                    );
+                  }}
+                >
                   <label htmlFor="auth-email">{t.email}</label>
                   <input
                     id="auth-email"
@@ -448,11 +608,51 @@ export function AuthPage({
                     autoComplete="email"
                     required
                   />
+                  <button
+                    className="auth-submit"
+                    type="submit"
+                    disabled={busy || !authReady}
+                    aria-busy={busy}
+                  >
+                    {sk ? 'Poslať nový odkaz' : 'Send a new link'}
+                  </button>
+                </form>
+              )}
+            </>
+          )}
+          {((mode === 'recovery' && !sentTo) ||
+            ((mode === 'verify' || mode === 'reset') && token && !outcome)) && (
+            <form method="post" onSubmit={submit} className="auth-form">
+              {mode === 'recovery' && (
+                <>
+                  <p className="auth-hint">
+                    {sk
+                      ? 'Zadaj e-mail svojho účtu a pošleme ti odkaz na nastavenie nového hesla.'
+                      : 'Enter your account email and we’ll send you a link to set a new password.'}
+                  </p>
+                  <label htmlFor="auth-email">{t.email}</label>
+                  <input
+                    id="auth-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder={t.example}
+                    required
+                  />
                 </>
+              )}
+              {mode === 'verify' && (
+                <p className="auth-hint">
+                  {sk
+                    ? 'Potvrď, že táto e-mailová adresa patrí tebe.'
+                    : 'Confirm that this email address belongs to you.'}
+                </p>
               )}
               {mode === 'reset' && (
                 <>
-                  <label htmlFor="auth-password">{t.password}</label>
+                  <label htmlFor="auth-password">
+                    {sk ? 'Nové heslo' : 'New password'}
+                  </label>
                   <input
                     id="auth-password"
                     name="password"
@@ -460,21 +660,31 @@ export function AuthPage({
                     autoComplete="new-password"
                     minLength={12}
                     maxLength={256}
+                    aria-describedby="auth-password-hint"
                     required
                   />
-                  <p className="auth-hint">{t.passwordHint}</p>
+                  <p id="auth-password-hint" className="auth-hint">
+                    {t.passwordHint}
+                  </p>
                 </>
-              )}
-              {(mode === 'verify' || mode === 'reset') && !token && (
-                <Link to={authPaths.recovery}>{titles.recovery}</Link>
               )}
               <button
                 className="auth-submit"
                 type="submit"
-                disabled={busy || !authReady || (mode !== 'recovery' && !token)}
+                disabled={busy || !authReady}
                 aria-busy={busy}
               >
-                {titles[mode]}
+                {mode === 'verify'
+                  ? sk
+                    ? 'Potvrdiť e-mail'
+                    : 'Verify email'
+                  : mode === 'reset'
+                    ? sk
+                      ? 'Nastaviť nové heslo'
+                      : 'Set a new password'
+                    : sk
+                      ? 'Poslať odkaz'
+                      : 'Send link'}
               </button>
             </form>
           )}

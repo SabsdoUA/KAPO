@@ -1,10 +1,42 @@
 {
   "sk": {
-    "verification": ["Overenie e-mailu", "Overte svoju e-mailovú adresu."],
-    "recovery": ["Obnovenie účtu", "Pokračujte v obnovení svojho účtu."]
+    "verification": {
+      "subject": "Potvrď svoj e-mail v KAPO",
+      "heading": "Potvrď svoj e-mail",
+      "body": "Ďakujeme za registráciu v KAPO. Potvrď, že táto adresa patrí tebe, a potom sa môžeš prihlásiť heslom.",
+      "button": "Potvrdiť e-mail",
+      "expiry": "Odkaz platí 24 hodín a dá sa použiť iba raz.",
+      "fallback": "Ak tlačidlo nefunguje, otvor tento odkaz:",
+      "ignore": "Ak si si účet v KAPO nevytváral/-a, tento e-mail môžeš ignorovať."
+    },
+    "recovery": {
+      "subject": "Obnovenie hesla v KAPO",
+      "heading": "Nastav si nové heslo",
+      "body": "Dostali sme žiadosť o obnovenie hesla k tvojmu účtu KAPO. Po nastavení nového hesla ťa odhlásime zo všetkých zariadení.",
+      "button": "Nastaviť nové heslo",
+      "expiry": "Odkaz platí 1 hodinu a dá sa použiť iba raz.",
+      "fallback": "Ak tlačidlo nefunguje, otvor tento odkaz:",
+      "ignore": "Ak si o obnovenie hesla nežiadal/-a, tento e-mail môžeš ignorovať. Tvoje heslo sa nezmení."
+    }
   },
   "en": {
-    "verification": ["Verify your email", "Verify your email address."],
-    "recovery": ["Account recovery", "Continue recovering your account."]
+    "verification": {
+      "subject": "Verify your KAPO email",
+      "heading": "Verify your email",
+      "body": "Thanks for signing up for KAPO. Confirm that this address is yours, then sign in with your password.",
+      "button": "Verify email",
+      "expiry": "This link expires in 24 hours and works only once.",
+      "fallback": "If the button doesn't work, open this link:",
+      "ignore": "If you didn't create a KAPO account, you can ignore this email."
+    },
+    "recovery": {
+      "subject": "Reset your KAPO password",
+      "heading": "Set a new password",
+      "body": "We received a request to reset the password for your KAPO account. After you set a new password, we'll sign you out on every device.",
+      "button": "Set a new password",
+      "expiry": "This link expires in 1 hour and works only once.",
+      "fallback": "If the button doesn't work, open this link:",
+      "ignore": "If you didn't ask to reset your password, you can ignore this email. Your password won't change."
+    }
   }
 }

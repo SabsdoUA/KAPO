@@ -173,7 +173,7 @@ from django.utils import timezone
 from kapo_support.auth import SessionState
 from kapo_support.http import ApiProblem
 from kapo.accounts import (
-    challenge_token, login, register, request_recovery, reset_password,
+    challenge_token, login, register, request_recovery, resend_verification, reset_password,
     resolve_session, revoke_session, verify_email,
 )
 from kapo.models import AccountMail, Session, User, VerificationChallenge
@@ -184,7 +184,10 @@ updated = "new-password-fixture"
 register(email, original, "sk", client_scope="local-test")
 register(email.upper(), original, "sk", client_scope="local-test")
 assert User.objects.count() == AccountMail.objects.count() == 1
-verification = VerificationChallenge.objects.get()
+resend_verification(email, client_scope="local-test")
+resend_verification("absent@kapo.invalid", client_scope="local-test")
+assert AccountMail.objects.count() == 2
+verification, resent = VerificationChallenge.objects.order_by("expires_at")
 token = challenge_token(verification)
 assert token != verification.token_hash
 try:
@@ -200,13 +203,21 @@ except ApiProblem as error:
     assert error.status == 400
 else:
     raise AssertionError("Verification was reusable")
+try:
+    verify_email(challenge_token(resent), client_scope="local-test")
+except ApiProblem as error:
+    assert error.status == 400
+else:
+    raise AssertionError("A second verification link stayed valid")
+resend_verification(email, client_scope="local-test")
+assert AccountMail.objects.count() == 2
 first = login(email, original, client_scope="local-test")
 assert resolve_session("").state == SessionState.ABSENT
 assert resolve_session(first.token).actor == first.user_id
 assert not Session.objects.filter(token_hash=first.token).exists()
 request_recovery("absent@kapo.invalid", client_scope="local-test")
 request_recovery(email, client_scope="local-test")
-assert AccountMail.objects.count() == 2
+assert AccountMail.objects.count() == 3
 recovery = challenge_token(VerificationChallenge.objects.get(purpose="recovery"))
 reset_password(recovery, updated, client_scope="local-test")
 assert resolve_session(first.token).state == SessionState.INVALID
@@ -217,6 +228,19 @@ except ApiProblem as error:
 else:
     raise AssertionError("Recovery was reusable")
 second = login(email, updated, client_scope="local-test")
+# Recovery of an unverified address replaces the registrant's password and verifies it.
+claimed = "claimed@kapo.invalid"
+register(claimed, "registrant-password", "en", client_scope="local-test")
+request_recovery(claimed, client_scope="local-test")
+owner_reset = VerificationChallenge.objects.get(user__email=claimed, purpose="recovery")
+reset_password(challenge_token(owner_reset), "owner-chosen-password", client_scope="local-test")
+login(claimed, "owner-chosen-password", client_scope="local-test")
+try:
+    login(claimed, "registrant-password", client_scope="local-test")
+except ApiProblem as error:
+    assert error.status == 401
+else:
+    raise AssertionError("The registrant password survived recovery")
 revoke_session(second.token)
 assert resolve_session(second.token).state == SessionState.INVALID
 third = login(email, updated, client_scope="local-test")

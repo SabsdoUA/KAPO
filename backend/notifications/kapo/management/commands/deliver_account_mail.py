@@ -1,4 +1,4 @@
-"""Run the Notifications account-mail worker with the local Mailpit provider."""
+"""Run the Notifications account-mail worker: Mailpit locally, or the configured live relay."""
 
 import logging
 import os
@@ -10,20 +10,22 @@ from django.db import OperationalError, close_old_connections
 
 from ...account_mail import ACCOUNT_KINDS, AccountMailSource
 from ...email import ContextUnavailable, mark_interrupted, process_one
-from ...mailpit import MailpitProvider
+from ...mailpit import account_provider
 
 logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
-    help = "Deliver Identity account emails to the local Mailpit sink."
+    help = "Deliver Identity account emails (Mailpit, or SMTP when LIVE_EMAIL_ENABLED=true)."
 
     def handle(self, *args, **options):
         key = os.environ.get("IDENTITY_NOTIFICATIONS_KEY", "")
-        mode = os.environ.get("APP_ENV", "")
         if len(key) < 32 or os.environ.get("PROVIDER_MODE") != "fake":
             raise CommandError("The local worker requires a dedicated Identity key and fake mode.")
-        provider = MailpitProvider(host="mailpit", mode=mode)
+        try:
+            provider = account_provider()
+        except ValueError as error:
+            raise CommandError(str(error)) from None
         source = AccountMailSource(key)
         next_recovery = 0.0
         next_ingest = 0.0

@@ -7,6 +7,7 @@ urlpatterns = [
     path("health/ready", readiness),
     path("api/v1/auth/register", accounts.register),
     path("api/v1/auth/verify-email", accounts.verify_email),
+    path("api/v1/auth/verify-email/resend", accounts.resend_verification),
     path("api/v1/auth/login", accounts.login),
     path("api/v1/auth/logout", accounts.logout),
     path("api/v1/auth/recovery", accounts.recovery),

@@ -1,5 +1,10 @@
 export type AccountCommand =
-  'login' | 'register' | 'recovery' | 'verify-email' | 'reset-password';
+  | 'login'
+  | 'register'
+  | 'recovery'
+  | 'verify-email'
+  | 'verify-email/resend'
+  | 'reset-password';
 
 export function accountCsrf(cookie = document.cookie) {
   const prefix = '__Host-kapo_csrf=';

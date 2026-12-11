@@ -33,8 +33,15 @@ def validate(values: dict[str, str]) -> list[str]:
     # real delivery merely because someone supplied nonempty evidence identifiers.
     if values.get("PROVIDER_MODE") == "live" or values.get("APP_ENV") == "production":
         errors.append("Live/production startup requires the unimplemented release-evidence gate")
-    if values.get("LIVE_PAYMENTS_ENABLED") == "true" or values.get("LIVE_EMAIL_ENABLED") == "true":
+    if values.get("LIVE_PAYMENTS_ENABLED") == "true":
         errors.append("Live delivery is disabled until release-evidence verification exists")
+    # Account email may use a real relay, but never without credentials or TLS.
+    if values.get("LIVE_EMAIL_ENABLED") == "true" and (
+        not values.get("SMTP_USERNAME")
+        or not values.get("SMTP_PASSWORD")
+        or "true" not in (values.get("SMTP_USE_TLS"), values.get("SMTP_USE_SSL"))
+    ):
+        errors.append("Live email requires SMTP_USERNAME, SMTP_PASSWORD and TLS")
     return errors
 
 

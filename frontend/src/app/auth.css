@@ -281,6 +281,47 @@
   color: var(--accent-ink);
   cursor: wait;
 }
+/* Where an account email went, and how to get another one. */
+.auth-sent {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.auth-sent .auth-submit {
+  margin-top: 0.5rem;
+}
+.auth-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.2rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.auth-secondary:hover:not(:disabled) {
+  background: var(--hover);
+}
+.auth-secondary:disabled {
+  color: var(--disabled);
+  cursor: default;
+}
+.auth-link-button {
+  justify-self: start;
+  padding: 0;
+  color: var(--accent-text);
+  font-size: 0.9rem;
+}
+.auth-link-button:hover {
+  text-decoration: underline;
+}
 .auth-footer {
   display: flex;
   justify-content: space-between;

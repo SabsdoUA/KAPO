@@ -9,6 +9,8 @@ from uuid import UUID
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from kapo_support.auth import SessionResolution, SessionState
@@ -124,7 +126,19 @@ def request_recovery(address: str, *, client_scope: str) -> None:
         user = User.objects.select_for_update().filter(email=address).first()
         if user is None or user.status == Status.CLOSED:
             return
-        _issue(user, Purpose.RECOVERY if user.email_verified_at else Purpose.VERIFY_EMAIL)
+        # Always a reset link, even before verification: a password chosen by whoever
+        # registered the address must not become valid when its owner proves it.
+        _issue(user, Purpose.RECOVERY)
+
+
+def resend_verification(address: str, *, client_scope: str) -> None:
+    address = _email(address)
+    _throttle("resend", client_scope, address)
+    with transaction.atomic():
+        user = User.objects.select_for_update().filter(email=address).first()
+        if user is None or user.status == Status.CLOSED or user.email_verified_at:
+            return
+        _issue(user, Purpose.VERIFY_EMAIL)
 
 
 def _claim_challenge(token: str, purpose: Purpose) -> VerificationChallenge:
@@ -162,7 +176,11 @@ def reset_password(token: str, new_password: str, *, client_scope: str) -> UUID:
     password_hash = _password(new_password)
     with transaction.atomic():
         challenge = _claim_challenge(token, Purpose.RECOVERY)
-        User.objects.filter(pk=challenge.user_id).update(password_hash=password_hash)
+        # The link proves the address, so recovery also completes verification.
+        User.objects.filter(pk=challenge.user_id).update(
+            password_hash=password_hash,
+            email_verified_at=Coalesce("email_verified_at", Value(timezone.now())),
+        )
         Session.objects.filter(user_id=challenge.user_id, revoked_at__isnull=True).update(
             revoked_at=timezone.now()
         )

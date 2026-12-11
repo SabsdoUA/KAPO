@@ -72,3 +72,12 @@ services:
       NOTIFICATIONS_DATABASE_URL: ${NOTIFICATIONS_DATABASE_URL:?Missing owner database}
       NOTIFICATIONS_SERVICE_SECRET: ${NOTIFICATIONS_SERVICE_SECRET:?Missing service secret}
       IDENTITY_NOTIFICATIONS_KEY: ${IDENTITY_NOTIFICATIONS_KEY:?Provide a dedicated local Notifications key}
+      # false: the local Mailpit sink (no credentials). true: the SMTP relay below.
+      LIVE_EMAIL_ENABLED: ${LIVE_EMAIL_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}

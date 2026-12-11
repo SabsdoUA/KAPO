@@ -44,19 +44,19 @@ test("deployed account supports registration, recovery, profile and favorites", 
   await page.getByLabel("Email", { exact: true }).fill(address);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("status")).toContainText("If we can complete");
-  await openMessage("Verify your email", "/verify-email");
-  await page.getByRole("button", { name: "Verify your email" }).click();
-  await expect(page.getByRole("status")).toContainText("You can now sign in");
+  await expect(page.getByText(address, { exact: true })).toBeVisible();
+  await openMessage("Verify your KAPO email", "/verify-email");
+  await page.getByRole("button", { name: "Verify email" }).click();
+  await expect(page.getByText(/You can now sign in/)).toBeVisible();
 
   await page.goto(`${origin}/recover-account`);
   await page.getByLabel("Email", { exact: true }).fill(address);
-  await page.getByRole("button", { name: "Recover your account" }).click();
-  await expect(page.getByRole("status")).toContainText("If we can complete");
-  await openMessage("Account recovery", "/reset-password");
-  await page.getByLabel("Password", { exact: true }).fill(replacement);
+  await page.getByRole("button", { name: "Send link" }).click();
+  await expect(page.getByText(/If an account uses this address/)).toBeVisible();
+  await openMessage("Reset your KAPO password", "/reset-password");
+  await page.getByLabel("New password", { exact: true }).fill(replacement);
   await page.getByRole("button", { name: "Set a new password" }).click();
-  await expect(page.getByRole("status")).toContainText("You can now sign in");
+  await expect(page.getByText(/Your password is changed/)).toBeVisible();
 
   await page.goto(`${origin}/sign-in`);
   await page.getByLabel("Email", { exact: true }).fill(address);
@@ -127,10 +127,11 @@ test("account forms report generic recovery and accept a verification link", asy
   await page.route("**/api/v1/auth/**", (route) => {
     const command = new URL(route.request().url()).pathname.split("/").at(-1)!;
     commands.push(command);
-    if (command === "verify-email") {
-      expect(route.request().postDataJSON()).toEqual({
-        token: "fixture-email-token",
-      });
+    if (command === "verify-email" || command === "reset-password") {
+      const { token } = route.request().postDataJSON();
+      if (token !== "fixture-email-token") {
+        return route.fulfill({ status: 400, json: { code: "INVALID_CHALLENGE" } });
+      }
       return route.fulfill({ json: { status: "verified" } });
     }
     return route.fulfill({ status: 202, json: { message: "Generic notice" } });
@@ -146,18 +147,39 @@ test("account forms report generic recovery and accept a verification link", asy
   expect(commands).toEqual([]);
   respondToAccount();
   await register.click();
-  await expect(page.getByRole("status")).toContainText("If we can complete");
+  await expect(page.getByText("buyer@kapo.invalid", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Send the email again" }).click();
+  await expect(page.getByRole("status")).toContainText("We sent a new email");
   await page.goto("/recover-account");
   await page
     .getByLabel("Email", { exact: true })
     .fill("recipient@kapo.invalid");
-  await page.getByRole("button", { name: "Recover your account" }).click();
-  await expect(page.getByRole("status")).toContainText("If we can complete");
+  await page.getByRole("button", { name: "Send link" }).click();
+  await expect(page.getByText(/If an account uses this address/)).toBeVisible();
+  await expect(page.getByText("recipient@kapo.invalid", { exact: true })).toBeVisible();
+  await page.goto("/verify-email#token=used-or-expired");
+  await page.getByRole("button", { name: "Verify email" }).click();
+  await expect(page.getByText(/has expired or was already used/)).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill("buyer@kapo.invalid");
+  await page.getByRole("button", { name: "Send a new link" }).click();
+  await expect(page.getByText("buyer@kapo.invalid", { exact: true })).toBeVisible();
+  await page.goto("/reset-password#token=used-or-expired");
+  await page.getByLabel("New password", { exact: true }).fill("disposable fixture password");
+  await page.getByRole("button", { name: "Set a new password" }).click();
+  await expect(page.getByRole("link", { name: "Send a new link" })).toBeVisible();
   await page.goto("/verify-email#token=fixture-email-token");
-  await page.getByRole("button", { name: "Verify your email" }).click();
-  await expect(page.getByRole("status")).toContainText("You can now sign in");
+  await page.getByRole("button", { name: "Verify email" }).click();
+  await expect(page.getByText(/Your email is verified/)).toBeVisible();
   await expect(page).toHaveURL(/\/verify-email$/);
-  expect(commands).toEqual(["register", "recovery", "verify-email"]);
+  expect(commands).toEqual([
+    "register",
+    "resend",
+    "recovery",
+    "verify-email",
+    "resend",
+    "reset-password",
+    "verify-email",
+  ]);
 });
 
 test("privacy changes send distinct consent and preference commands", async ({
@@ -232,7 +254,7 @@ test("privacy changes send distinct consent and preference commands", async ({
   await page
     .getByRole("button", { name: "Clear recommendation history" })
     .click();
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
     "History deletion was requested",
   );
   expect(updates).toEqual([

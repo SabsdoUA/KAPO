@@ -38,6 +38,7 @@ def reply(op, status, doc=PUBLIC):
         ("/auth/login", "post", {"csrf": []}, 200),
         ("/auth/logout", "post", {"session": [], "csrf": []}, 204),
         ("/auth/recovery", "post", {"csrf": []}, 202),
+        ("/auth/verify-email/resend", "post", {"csrf": []}, 202),
         ("/auth/reset-password", "post", {"csrf": []}, 200),
         ("/auth/google/start", "get", {}, 302),
         ("/auth/google/callback", "get", {}, 200),
@@ -60,7 +61,7 @@ def test_identity_route_surface(path, method, security, status):
     assert str(status) in op["responses"]
 
 
-@pytest.mark.parametrize("path", ["/auth/register", "/auth/recovery"])
+@pytest.mark.parametrize("path", ["/auth/register", "/auth/recovery", "/auth/verify-email/resend"])
 def test_accepted_notice_has_only_a_generic_message_contract(path):
     op = operation(path, "post")
     schema = reply(op, 202)
