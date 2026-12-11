@@ -24,6 +24,9 @@
   "requestRecovery": {
     "email": "buyer@example.invalid"
   },
+  "resendVerification": {
+    "email": "buyer@example.invalid"
+  },
   "resetPassword": {
     "token": "fixture",
     "new_password": "fixture"

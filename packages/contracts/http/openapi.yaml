@@ -747,6 +747,84 @@
         }
       }
     },
+    "/auth/verify-email/resend": {
+      "post": {
+        "operationId": "resendVerification",
+        "x-actor": "Guest",
+        "security": [
+          {
+            "csrf": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Notice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notice"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "Generic notice; sends a new verification link only to an unverified account.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/reset-password": {
       "post": {
         "operationId": "resetPassword",
@@ -1061,12 +1139,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -1082,8 +1154,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -1256,6 +1334,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Verification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verification"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Verification",
             "content": {
@@ -1280,24 +1376,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Verification",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Verification"
                 }
               }
             },
@@ -1608,6 +1686,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Draft"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Draft",
             "content": {
@@ -1632,24 +1728,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Draft",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Draft"
                 }
               }
             },
@@ -1891,12 +1969,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -1912,8 +1984,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -2356,6 +2434,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "UploadGrant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadGrant"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "UploadGrant",
             "content": {
@@ -2380,24 +2476,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "UploadGrant",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UploadGrant"
                 }
               }
             },
@@ -2576,6 +2654,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "DraftPhoto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftPhoto"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "202": {
             "description": "DraftPhoto or durable pending replay of the same operation.",
             "content": {
@@ -2589,24 +2685,6 @@
                       "$ref": "#/components/schemas/Operation"
                     }
                   ]
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "DraftPhoto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DraftPhoto"
                 }
               }
             },
@@ -2774,6 +2852,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "ModerationCase",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationCase"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "ModerationCase",
             "content": {
@@ -2792,36 +2888,12 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "202": {
             "description": "Operation",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "ModerationCase",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationCase"
                 }
               }
             },
@@ -2849,8 +2921,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -2932,12 +3010,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "202": {
             "description": "Operation",
             "content": {
@@ -2971,8 +3043,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -3209,18 +3287,28 @@
     "/search/models": {
       "get": {
         "operationId": "getSearchModels",
-        "security": [{"session": []}],
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Configured search models",
             "content": {
               "application/json": {
-                "schema": {"$ref": "#/components/schemas/SearchModels"}
+                "schema": {
+                  "$ref": "#/components/schemas/SearchModels"
+                }
               }
             }
           },
-          "401": {"$ref": "#/components/responses/Error401"},
-          "503": {"$ref": "#/components/responses/Error503"}
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
         }
       }
     },
@@ -3487,6 +3575,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "504": {
+            "$ref": "#/components/responses/SearchTimeout"
           }
         },
         "description": "Issue or reuse signed anonymous cookie for a guest.",
@@ -3560,27 +3651,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "413": {
-            "description": "The combined attachment payload exceeds the gateway limit.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "code": {"const": "PAYLOAD_TOO_LARGE"}
-                  },
-                  "required": ["code"],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -3596,8 +3666,33 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
+          "413": {
+            "description": "The combined attachment payload exceeds the gateway limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "const": "PAYLOAD_TOO_LARGE"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "description": "GuestQuotaError",
@@ -3611,6 +3706,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "504": {
+            "$ref": "#/components/responses/SearchTimeout"
           }
         },
         "description": "Preserve hard filters and the previous result on timeout. Quota exhaustion occurs before model calls.",
@@ -3662,7 +3760,9 @@
                     }
                   }
                 },
-                "required": ["images"],
+                "required": [
+                  "images"
+                ],
                 "additionalProperties": false
               },
               "encoding": {
@@ -3721,12 +3821,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -3742,11 +3836,20 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "428": {
+            "$ref": "#/components/responses/Error428"
+          },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "504": {
+            "$ref": "#/components/responses/SearchTimeout"
           }
         },
         "description": "Replace the indexed results of the latest turn with the local model's judgment. The criteria version does not change; a newer turn makes the review fail with 412, and a turn with nothing to review fails with 409. When the model gives no answer the indexed results are returned unchanged."
@@ -3812,6 +3915,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "504": {
+            "$ref": "#/components/responses/SearchTimeout"
           }
         },
         "description": "Label unknown facts explicitly.",
@@ -3861,6 +3967,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "SavedSearch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedSearch"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "SavedSearch",
             "content": {
@@ -3885,24 +4009,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "SavedSearch",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SavedSearch"
                 }
               }
             },
@@ -4083,12 +4189,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -4104,8 +4204,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -4213,6 +4319,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Conversation",
             "content": {
@@ -4237,24 +4361,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Conversation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Conversation"
                 }
               }
             },
@@ -4508,6 +4614,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Message",
             "content": {
@@ -4532,24 +4656,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Message",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Message"
                 }
               }
             },
@@ -4835,6 +4941,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offer"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Offer",
             "content": {
@@ -4859,24 +4983,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Offer",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Offer"
                 }
               }
             },
@@ -5078,12 +5184,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "202": {
             "description": "Operation",
             "content": {
@@ -5117,8 +5217,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -5194,12 +5300,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "202": {
             "description": "Operation",
             "content": {
@@ -5233,8 +5333,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -5290,12 +5396,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "202": {
             "description": "Operation",
             "content": {
@@ -5329,8 +5429,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -5439,12 +5545,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -5460,8 +5560,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -5529,12 +5635,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -5550,8 +5650,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -5578,6 +5684,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Quote",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quote"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Quote",
             "content": {
@@ -5602,24 +5726,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Quote",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Quote"
                 }
               }
             },
@@ -5893,7 +5999,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "200": {
             "description": "Operation",
             "content": {
               "application/json": {
@@ -5911,7 +6017,7 @@
               }
             }
           },
-          "200": {
+          "202": {
             "description": "Operation",
             "content": {
               "application/json": {
@@ -6291,6 +6397,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Dispute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dispute"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Dispute",
             "content": {
@@ -6315,24 +6439,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Dispute",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Dispute"
                 }
               }
             },
@@ -6577,6 +6683,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Review",
             "content": {
@@ -6601,24 +6725,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Review",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Review"
                 }
               }
             },
@@ -6784,6 +6890,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "ReviewDispute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDispute"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "ReviewDispute",
             "content": {
@@ -6808,24 +6932,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "ReviewDispute",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReviewDispute"
                 }
               }
             },
@@ -7097,12 +7203,6 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -7118,8 +7218,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -7241,6 +7347,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Appeal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Appeal"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Appeal",
             "content": {
@@ -7265,24 +7389,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Appeal",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Appeal"
                 }
               }
             },
@@ -7458,6 +7564,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Decision"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Decision",
             "content": {
@@ -7476,36 +7600,12 @@
               }
             }
           },
-          "412": {
-            "$ref": "#/components/responses/Error412"
-          },
-          "428": {
-            "$ref": "#/components/responses/Error428"
-          },
           "202": {
             "description": "Operation",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Decision",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Decision"
                 }
               }
             },
@@ -7533,8 +7633,14 @@
           "409": {
             "$ref": "#/components/responses/Error409"
           },
+          "412": {
+            "$ref": "#/components/responses/Error412"
+          },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error428"
           },
           "429": {
             "$ref": "#/components/responses/Error429"
@@ -7608,6 +7714,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "AppealDecision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppealDecision"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "AppealDecision",
             "content": {
@@ -7632,24 +7756,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "AppealDecision",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppealDecision"
                 }
               }
             },
@@ -7740,7 +7846,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "200": {
             "description": "Operation",
             "content": {
               "application/json": {
@@ -7758,7 +7864,7 @@
               }
             }
           },
-          "200": {
+          "202": {
             "description": "Operation",
             "content": {
               "application/json": {
@@ -7862,6 +7968,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Decision"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Decision",
             "content": {
@@ -7886,24 +8010,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Decision",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Decision"
                 }
               }
             },
@@ -7994,6 +8100,24 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Restriction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restriction"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                },
+                "description": "Private browser response."
+              }
+            }
+          },
           "201": {
             "description": "Restriction",
             "content": {
@@ -8018,24 +8142,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                },
-                "description": "Private browser response."
-              }
-            }
-          },
-          "200": {
-            "description": "Restriction",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Restriction"
                 }
               }
             },
@@ -8131,7 +8237,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "200": {
             "description": "Operation",
             "content": {
               "application/json": {
@@ -8149,7 +8255,7 @@
               }
             }
           },
-          "200": {
+          "202": {
             "description": "Operation",
             "content": {
               "application/json": {
@@ -8293,6 +8399,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid profile fields.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Sign-in required.",
             "headers": {
@@ -8305,16 +8421,6 @@
           },
           "403": {
             "description": "Request origin or CSRF token rejected.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid profile fields.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -8481,6 +8587,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid picture.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Sign-in required.",
             "headers": {
@@ -8493,16 +8609,6 @@
           },
           "403": {
             "description": "Request origin or CSRF token rejected.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "const": "no-store"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid picture.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -9193,6 +9299,11 @@
             "type": "string",
             "format": "date-time",
             "pattern": "(Z|\\+00:00)$"
+          },
+          "author_name": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "The author's public profile name."
           }
         },
         "required": [
@@ -9527,11 +9638,42 @@
       "SearchModels": {
         "type": "object",
         "properties": {
-          "assistant": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-          "catalog": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-          "vision": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+          "assistant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "catalog": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
         },
-        "required": ["assistant", "catalog", "vision"],
+        "required": [
+          "assistant",
+          "catalog",
+          "vision"
+        ],
         "additionalProperties": false
       },
       "SearchHistoryPage": {
@@ -9544,7 +9686,14 @@
             }
           },
           "next_cursor": {
-            "anyOf": [{"type": "string"}, {"type": "null"}]
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -9622,7 +9771,14 @@
             }
           },
           "next_cursor": {
-            "anyOf": [{"type": "string"}, {"type": "null"}]
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "result": {
             "$ref": "#/components/schemas/SearchResult"
@@ -10647,11 +10803,15 @@
           },
           "violations": {
             "type": "array",
-            "items": {"type": "string"}
+            "items": {
+              "type": "string"
+            }
           },
           "suggested_changes": {
             "type": "array",
-            "items": {"type": "string"}
+            "items": {
+              "type": "string"
+            }
           },
           "appeal_url": {
             "type": "string",
@@ -11586,6 +11746,14 @@
                 "type": "null"
               }
             ]
+          },
+          "profile_name": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Public profile name of the reviewed seller."
+          },
+          "reputation": {
+            "$ref": "#/components/schemas/Reputation"
           }
         },
         "required": [
@@ -11921,6 +12089,16 @@
       },
       "Error429": {
         "description": "Rate limit",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "SearchTimeout": {
+        "description": "Search upstream timed out",
         "content": {
           "application/json": {
             "schema": {
