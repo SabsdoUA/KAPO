@@ -283,6 +283,7 @@ function ReviewForm({
   pickup,
   lang,
   onDone,
+  onClose,
 }: {
   order?: Order;
   /** Sends a review other than an order's, such as an in-person pickup. */
@@ -291,6 +292,8 @@ function ReviewForm({
   pickup?: boolean;
   lang: Locale;
   onDone: (review: Review) => void;
+  /** In a dialog: Close sits next to the submit button in one footer. */
+  onClose?: () => void;
 }) {
   const sk = lang === 'sk';
   const client = useQueryClient();
@@ -380,20 +383,27 @@ function ReviewForm({
             : 'I confirm that I picked up the item from this seller in person.'}
         </label>
       )}
-      <button type="submit" className="button button-primary" disabled={busy}>
-        {busy
-          ? sk
-            ? 'Odosielam…'
-            : 'Sending…'
-          : sk
-            ? 'Odoslať recenziu'
-            : 'Send review'}
-      </button>
       {error && (
         <p role="alert" className="field-error">
           {errorMessage(lang, error)}
         </p>
       )}
+      <div className={onClose ? 'dialog-actions' : 'review-submit'}>
+        {onClose && (
+          <button type="button" className="button" onClick={onClose}>
+            {sk ? 'Zavrieť' : 'Close'}
+          </button>
+        )}
+        <button type="submit" className="button button-primary" disabled={busy}>
+          {busy
+            ? sk
+              ? 'Odosielam…'
+              : 'Sending…'
+            : sk
+              ? 'Odoslať recenziu'
+              : 'Send review'}
+        </button>
+      </div>
     </form>
   );
 }
@@ -638,18 +648,21 @@ export function SellerReviewAction({
                       : submitReview(choice.orderId, key, rating, text)
                   }
                   onDone={() => setDone(true)}
+                  onClose={() => setOpen(false)}
                 />
               </>
             )}
-            <div className="dialog-actions">
-              <button
-                type="button"
-                className="button"
-                onClick={() => setOpen(false)}
-              >
-                {sk ? 'Zavrieť' : 'Close'}
-              </button>
-            </div>
+            {(done || options.isError || !options.data || !choice) && (
+              <div className="dialog-actions">
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => setOpen(false)}
+                >
+                  {sk ? 'Zavrieť' : 'Close'}
+                </button>
+              </div>
+            )}
           </div>
         </Dialog>
       )}
