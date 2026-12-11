@@ -34,11 +34,11 @@ assert.equal(sessionAccount({ email: null }), null);
 assert.match(guest, /href="\/sign-in"/);
 assert.match(
   guest,
-  /<a[^>]*href="\/account\/settings"[^>]*><span class="nav-icon"[^>]*><\/span><span>Settings<\/span><\/a>/,
+  /<a[^>]*href="\/account\/settings"[^>]*><span class="nav-icon"[^>]*><\/span><span class="language-label">.*?<span lang="en" aria-hidden="false">Settings<\/span><\/span><\/a>/,
 );
 assert.match(
   guest,
-  /<button type="button" disabled=""><span class="nav-icon"[^>]*><\/span><span>Auctions<\/span>/,
+  /<button type="button" disabled=""><span class="nav-icon"[^>]*><\/span><span class="language-label">.*?<span lang="en" aria-hidden="false">Auctions<\/span>/,
 );
 assert.doesNotMatch(guest, /<small>/);
 assert.doesNotMatch(guest, /Sign out/);

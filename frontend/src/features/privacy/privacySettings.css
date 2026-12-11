@@ -1,34 +1,39 @@
 .privacy-settings {
   container-type: inline-size;
   flex: none;
-  width: min(100%, 960px);
+  width: min(100%, 1280px);
   margin-inline: auto;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.5;
 }
 
 .privacy-settings .page-bar {
-  margin-bottom: var(--space-5);
+  margin-bottom: clamp(14px, 1.8cqi, 24px);
+}
+
+.privacy-settings .page-title h1 {
+  font-size: clamp(28px, 3cqi, 38px);
 }
 
 .settings-grid {
   display: grid;
-  gap: 16px;
+  gap: clamp(14px, 1.8cqi, 24px);
+  font-size: clamp(16px, 1.4cqi, 18px);
 }
 
 .settings-card {
   min-width: 0;
-  padding: 20px;
+  padding: clamp(18px, 2.5cqi, 32px);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--raised);
 }
 
 .settings-card h2 {
-  margin-bottom: 8px;
-  font-size: 18px;
+  margin-bottom: 10px;
+  font-size: clamp(19px, 1.8cqi, 23px);
   font-weight: var(--weight-semibold);
-  line-height: 24px;
+  line-height: 1.3;
 }
 
 .settings-card p,
@@ -42,10 +47,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: clamp(12px, 1.5cqi, 18px);
   min-width: 0;
-  min-height: 48px;
-  padding-block: 12px;
+  min-height: 52px;
+  padding-block: clamp(12px, 1.4cqi, 18px);
   border-bottom: 1px solid var(--divider);
 }
 
@@ -61,8 +66,8 @@
 .settings-row small {
   display: block;
   margin-top: 4px;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 .settings-email {
@@ -83,7 +88,7 @@
 .settings-action {
   max-width: 100%;
   min-height: max(var(--control-md), var(--touch-target));
-  font-size: var(--text-sm);
+  font-size: max(14px, var(--text-sm));
   text-align: start;
   white-space: normal;
 }
@@ -100,7 +105,7 @@
 
 .settings-models dd {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   text-align: end;
   overflow-wrap: anywhere;
 }

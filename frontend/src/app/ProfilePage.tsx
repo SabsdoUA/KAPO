@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { Lang } from './HomeChrome';
 import { accountCsrf } from './api/accounts';
 import { Avatar, type Account } from './account';
+import { SellerReviews } from '../features/orders/Reviews';
 import './profile.css';
 
 const fields = {
@@ -24,9 +25,11 @@ type Profile = Account & Record<Field, string> & { revision: number };
 const identityProfile = '/api/v1/me/profile';
 export function ProfilePage({
   lang,
+  accountId,
   onSave,
 }: {
   lang: Lang;
+  accountId?: string | undefined;
   onSave: (account: Account) => void;
 }) {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -92,6 +95,7 @@ export function ProfilePage({
     <ProfileEditor
       profile={profile}
       lang={lang}
+      accountId={accountId}
       onUpdate={(next) => {
         setProfile(next);
         onSave(next);
@@ -107,11 +111,13 @@ export function ProfilePage({
 export function ProfileEditor({
   profile,
   lang,
+  accountId,
   onUpdate,
   onExpired,
 }: {
   profile: Profile;
   lang: Lang;
+  accountId?: string | undefined;
   onUpdate: (value: Profile) => void;
   onExpired: () => void;
 }) {
@@ -370,6 +376,22 @@ export function ProfileEditor({
           </div>
         </fieldset>
       </form>
+      {accountId && (
+        <section className="profile-reviews" aria-labelledby="profile-reviews">
+          <div className="profile-section-head">
+            <h2 id="profile-reviews">
+              {t('Prijaté recenzie', 'Received reviews')}
+            </h2>
+            <p>
+              {t(
+                'Takto ťa vidia kupujúci pri tvojich ponukách.',
+                'This is how buyers see you on your listings.',
+              )}
+            </p>
+          </div>
+          <SellerReviews userId={accountId} lang={lang} />
+        </section>
+      )}
     </article>
   );
 }

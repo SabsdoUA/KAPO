@@ -103,6 +103,7 @@ export type Review = {
   rating: Rating;
   text: string;
   created_at: string;
+  author_name?: string;
 };
 export type Category = {
   id: Id;
@@ -511,7 +512,12 @@ export type AllocationPage = {
   items: Array<Allocation>;
   next_cursor: string | null;
 };
-export type ReviewPage = { items: Array<Review>; next_cursor: string | null };
+export type ReviewPage = {
+  items: Array<Review>;
+  next_cursor: string | null;
+  profile_name?: string;
+  reputation?: Reputation;
+};
 export type NotificationPage = {
   items: Array<Notification>;
   next_cursor: string | null;
@@ -710,6 +716,25 @@ export interface ApiOperations {
   requestRecovery: {
     method: 'POST';
     path: '/auth/recovery';
+    body: { email: string };
+    pathParameters: never;
+    headerParameters: never;
+    queryParameters: never;
+    responses: {
+      '202': Notice;
+      '400': Error;
+      '401': Error;
+      '403': Error;
+      '404': Error;
+      '409': Error;
+      '422': Error;
+      '429': Error;
+      '503': Error;
+    };
+  };
+  resendVerification: {
+    method: 'POST';
+    path: '/auth/verify-email/resend';
     body: { email: string };
     pathParameters: never;
     headerParameters: never;
@@ -1394,6 +1419,7 @@ export interface ApiOperations {
       '422': Error;
       '429': Error;
       '503': Error;
+      '504': Error;
     };
   };
   submitSearchTurn: {
@@ -1416,6 +1442,7 @@ export interface ApiOperations {
       '428': Error;
       '429': GuestQuotaError;
       '503': Error;
+      '504': Error;
     };
   };
   reviewSearchTurn: {
@@ -1436,6 +1463,7 @@ export interface ApiOperations {
       '422': Error;
       '428': Error;
       '503': Error;
+      '504': Error;
     };
   };
   compareListings: {
@@ -1455,6 +1483,7 @@ export interface ApiOperations {
       '422': Error;
       '429': Error;
       '503': Error;
+      '504': Error;
     };
   };
   createSavedSearch: {

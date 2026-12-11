@@ -672,13 +672,13 @@ small {
 :root[data-theme='light'] .mascot-fade {
   display: none;
 }
-:root[data-theme='light'] .mascot-scene::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 28%;
-  background: linear-gradient(to bottom, transparent, var(--panel));
-  pointer-events: none;
+:root[data-theme='light'] .mascot-scene::before {
+  content: none;
+}
+:root[data-theme='light'] .mascot {
+  border-radius: var(--radius-lg);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
 }
 .mascot-scene p {
   position: absolute;
@@ -698,6 +698,11 @@ small {
 }
 .mascot-scene p span {
   display: block;
+}
+:root[data-theme='light'] .mascot-scene p {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--panel) 95%, transparent);
+  color: var(--ink);
 }
 .mascot-scene .discovery-greeting {
   font-size: 1.25rem;
@@ -756,10 +761,12 @@ small {
   margin-top: auto;
   padding: 0.75rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 .assistant-footer form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   min-height: 4.25rem;
   gap: 0.5rem;
@@ -866,14 +873,9 @@ small {
   background: var(--panel);
   color: var(--ink);
 }
-.search-composer-error,
-.search-upload p {
+.search-composer-error {
   margin: 0;
   overflow-wrap: anywhere;
-}
-.search-upload progress {
-  width: 100%;
-  accent-color: var(--accent);
 }
 .assistant-welcome {
   display: grid;

@@ -12,6 +12,7 @@ import {
   type PageProps,
 } from './listingUi';
 import { ListingComparison } from '../features/search/ListingComparison';
+import { LanguageLabel } from './presentation';
 import { Dialog } from '../components/Dialog';
 
 function constraintLabel(reason: string, sk: boolean) {
@@ -169,7 +170,7 @@ export function Catalog(
         ))}
       </div>
       {items && (
-        <span className="count" aria-live="polite">
+        <span className="count" aria-live={activeSearch ? undefined : 'polite'}>
           {count} {countLabel}
         </span>
       )}
@@ -182,8 +183,23 @@ export function Catalog(
       ) : (
         <header className="hero surface-dark">
           <h1>
-            {isSk ? 'Tvoje prianie.' : 'Your wish.'}
-            <br /> {isSk ? 'AI nájde to pravé.' : 'AI finds the right match.'}
+            <LanguageLabel
+              lang={lang}
+              sk={
+                <>
+                  Tvoje prianie.
+                  <br />
+                  AI nájde to pravé.
+                </>
+              }
+              en={
+                <>
+                  Your wish.
+                  <br />
+                  AI finds the right match.
+                </>
+              }
+            />
           </h1>
           {controls}
         </header>
@@ -221,7 +237,22 @@ export function Catalog(
       )}
       <div>
         {!activeSearch && list.isPending ? (
-          <p role="status">{t.loading}</p>
+          <>
+            <p role="status" className="sr-only">
+              {t.loading}
+            </p>
+            <div className="grid" aria-hidden="true">
+              {Array.from({ length: 6 }, (_, index) => (
+                <div className="card catalog-placeholder" key={index}>
+                  <div className="skeleton catalog-placeholder-photo" />
+                  <div className="listing-card-copy">
+                    <div className="skeleton placeholder-title" />
+                    <div className="skeleton placeholder-line" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         ) : !activeSearch && list.isError ? (
           <Failure t={t} retry={() => void list.refetch()} />
         ) : items?.length ? (
