@@ -1,11 +1,18 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type FormEvent } from 'react';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Dialog } from '../../components/Dialog';
 import type { Locale } from '../../locales';
 import {
+  loadReviewOptions,
   loadReviews,
   OrderError,
   protectionAction,
+  submitPickupReview,
   submitReview,
   type Order,
   type Reputation,
@@ -103,6 +110,31 @@ function ReputationLine({
         </>
       )}
       <span>· {sales(lang, reputation.completed_sales)}</span>
+    </span>
+  );
+}
+
+/** Average rating and number of ratings, or "No reviews yet". */
+export function SellerRating({
+  userId,
+  lang,
+}: {
+  userId: string;
+  lang: Locale;
+}) {
+  const reputation = useReviews(userId).data?.pages[0]?.reputation;
+  if (!reputation) return <span className="reputation-line">{'\u00a0'}</span>;
+  return (
+    <span className="reputation-line">
+      {reputation.average_rating === null ? (
+        <span>{lang === 'sk' ? 'Zatiaľ bez recenzií' : 'No reviews yet'}</span>
+      ) : (
+        <>
+          <Stars value={reputation.average_rating} lang={lang} />
+          <strong>{average(lang, reputation.average_rating)}</strong>
+          <span>· {ratings(lang, reputation.review_count)}</span>
+        </>
+      )}
     </span>
   );
 }
@@ -237,29 +269,44 @@ export function SellerReviewsPage({ lang }: { lang: Locale }) {
         <h1>{name || (sk ? 'Predajca' : 'Seller')}</h1>
         <p>{sk ? 'Hodnotenia od kupujúcich' : 'Ratings from buyers'}</p>
       </header>
+      <SellerReviewAction sellerId={id} lang={lang} onlyWhenReviewable />
       <SellerReviews userId={id} lang={lang} />
     </section>
   );
 }
 
+type Send = (key: string, rating: number, text: string) => Promise<Review>;
+
 function ReviewForm({
   order,
+  send,
+  pickup,
   lang,
   onDone,
 }: {
-  order: Order;
+  order?: Order;
+  /** Sends a review other than an order's, such as an in-person pickup. */
+  send?: Send;
+  /** Ask the buyer to confirm the in-person pickup first. */
+  pickup?: boolean;
   lang: Locale;
   onDone: (review: Review) => void;
 }) {
   const sk = lang === 'sk';
   const client = useQueryClient();
   const key = useRef(crypto.randomUUID());
+  const name = useId();
   const [rating, setRating] = useState(0);
   const [text, setText] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pickup && !confirmed) {
+      setError('PICKUP_NOT_CONFIRMED');
+      return;
+    }
     if (!rating || !text.trim()) {
       setError('INVALID_FIELDS');
       return;
@@ -267,14 +314,14 @@ function ReviewForm({
     setBusy(true);
     setError('');
     try {
-      const review = await submitReview(
-        order.id,
-        key.current,
-        rating,
-        text.trim(),
-      );
+      const review = await (
+        send ?? ((k, r, t) => submitReview(order!.id, k, r, t))
+      )(key.current, rating, text.trim());
       await client.invalidateQueries({
         queryKey: ['seller-reviews', review.recipient_id],
+      });
+      await client.invalidateQueries({
+        queryKey: ['review-options', review.recipient_id],
       });
       onDone(review);
     } catch (reason) {
@@ -292,7 +339,7 @@ function ReviewForm({
             <label key={star} data-on={star <= rating || undefined}>
               <input
                 type="radio"
-                name={`rating-${order.id}`}
+                name={`rating-${name}`}
                 value={star}
                 checked={rating === star}
                 onChange={() => setRating(star)}
@@ -320,6 +367,19 @@ function ReviewForm({
           onChange={(event) => setText(event.target.value)}
         />
       </label>
+      {pickup && (
+        <label className="review-confirm">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            disabled={busy}
+            onChange={(event) => setConfirmed(event.target.checked)}
+          />
+          {sk
+            ? 'Potvrdzujem, že som si predmet od predajcu osobne prevzal.'
+            : 'I confirm that I picked up the item from this seller in person.'}
+        </label>
+      )}
       <button type="submit" className="button button-primary" disabled={busy}>
         {busy
           ? sk
@@ -454,5 +514,145 @@ export function OrderReview({
         />
       )}
     </section>
+  );
+}
+
+/**
+ * "Leave a review" for one seller, with the same rules everywhere: a completed
+ * purchase, or an in-person pickup arranged in Messages without an online order.
+ * The form opens in a dialog for what can be reviewed now.
+ */
+export function SellerReviewAction({
+  sellerId,
+  lang,
+  onlyWhenReviewable,
+  chatId,
+  className = 'button',
+}: {
+  sellerId: string;
+  lang: Locale;
+  /** Opened from this chat: its pickup comes first when it can be reviewed. */
+  chatId?: string;
+  /** Hide the action until something can be reviewed (the public seller view). */
+  onlyWhenReviewable?: boolean;
+  className?: string;
+}) {
+  const sk = lang === 'sk';
+  const [open, setOpen] = useState(false);
+  const options = useQuery({
+    queryKey: ['review-options', sellerId],
+    queryFn: ({ signal }) => loadReviewOptions(sellerId, signal),
+    enabled: Boolean(sellerId) && (open || !!onlyWhenReviewable),
+    retry: false,
+  });
+  const choices = [
+    ...(options.data?.orders ?? []).map((row) => ({
+      key: `order:${row.order_id}`,
+      label: `${row.listing_title} · ${row.number}`,
+      orderId: row.order_id,
+    })),
+    ...(options.data?.pickups ?? []).map((row) => ({
+      key: `pickup:${row.conversation_id}`,
+      label: `${row.listing_title} · ${sk ? 'osobný odber' : 'in-person pickup'}`,
+      conversationId: row.conversation_id,
+    })),
+  ];
+  const [picked, setPicked] = useState(chatId ? `pickup:${chatId}` : '');
+  const [done, setDone] = useState(false);
+  const choice = choices.find((row) => row.key === picked) ?? choices[0];
+  if (onlyWhenReviewable && !choices.length && !done && !open) return null;
+  const title = sk ? 'Ohodnotiť predajcu' : 'Leave a review';
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        onClick={() => {
+          setDone(false);
+          setOpen(true);
+        }}
+      >
+        {title}
+      </button>
+      {open && (
+        <Dialog onClose={() => setOpen(false)} labelledBy={`${sellerId}-rv`}>
+          <h2 id={`${sellerId}-rv`}>{title}</h2>
+          <div className="review-dialog">
+            {done ? (
+              <p role="status">
+                {sk
+                  ? 'Ďakujeme, tvoja recenzia je zverejnená.'
+                  : 'Thank you, your review is published.'}
+              </p>
+            ) : options.isError ? (
+              <p role="alert">
+                {errorMessage(
+                  lang,
+                  options.error instanceof OrderError
+                    ? options.error.code
+                    : 'NETWORK',
+                )}
+              </p>
+            ) : !options.data ? (
+              <p role="status">{sk ? 'Načítavam…' : 'Loading…'}</p>
+            ) : !choice ? (
+              <p>
+                {sk
+                  ? 'Predajcu môžeš ohodnotiť po dokončenom nákupe alebo po osobnom odbere, ktorý ste si dohodli v správach.'
+                  : 'You can rate this seller after a completed purchase or an in-person pickup you arranged in Messages.'}
+              </p>
+            ) : (
+              <>
+                {choices.length > 1 && (
+                  <label className="field">
+                    {sk ? 'Čo hodnotíš' : 'What are you reviewing'}
+                    <select
+                      className="input"
+                      value={choice.key}
+                      onChange={(event) => setPicked(event.target.value)}
+                    >
+                      {choices.map((row) => (
+                        <option key={row.key} value={row.key}>
+                          {row.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {choices.length === 1 && (
+                  <p className="dialog-subject">{choice.label}</p>
+                )}
+                <ReviewForm
+                  key={choice.key}
+                  lang={lang}
+                  pickup={'conversationId' in choice}
+                  send={(key, rating, text) =>
+                    'conversationId' in choice
+                      ? submitPickupReview(
+                          sellerId,
+                          choice.conversationId,
+                          key,
+                          rating,
+                          text,
+                        )
+                      : submitReview(choice.orderId, key, rating, text)
+                  }
+                  onDone={() => setDone(true)}
+                />
+              </>
+            )}
+            <div className="dialog-actions">
+              <button
+                type="button"
+                className="button"
+                onClick={() => setOpen(false)}
+              >
+                {sk ? 'Zavrieť' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }

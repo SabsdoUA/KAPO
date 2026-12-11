@@ -65,6 +65,9 @@ def test_order_routes_are_allowlisted_and_authenticated(monkeypatch):
         ("/api/v1/conversations/system/messages", "messaging"),
         ("/api/v1/conversations/system/read", "messaging"),
         ("/api/v1/order-items/" + order[-36:] + "/reviews", "commerce"),
+        ("/api/v1/profiles/" + order[-36:] + "/review-options", "commerce"),
+        ("/api/v1/profiles/" + order[-36:] + "/pickup-reviews", "commerce"),
+        ("/api/v1/conversations/" + order[-36:] + "/preferences", "messaging"),
     ):
         policy = routes.route_for(path, commerce_enabled=True, messaging_enabled=True)
         assert policy is not None and policy.audience == audience and policy.authenticated

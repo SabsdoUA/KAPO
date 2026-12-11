@@ -160,3 +160,35 @@ class SystemMessage(models.Model):
                 name="system_message_known_kind",
             ),
         ]
+
+
+class ChatPreference(models.Model):
+    """One account's own pin and notification settings for one conversation."""
+
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE)
+    user_id = models.UUIDField()
+    pinned_at = models.DateTimeField(null=True, blank=True)
+    muted = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["conversation", "user_id"], name="chat_preference_owner"
+            )
+        ]
+
+
+class Block(models.Model):
+    """While it exists, neither account can send direct messages to the other."""
+
+    blocker_id = models.UUIDField(db_index=True)
+    blocked_id = models.UUIDField(db_index=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["blocker_id", "blocked_id"], name="block_pair"),
+            models.CheckConstraint(
+                condition=~models.Q(blocker_id=models.F("blocked_id")), name="block_not_self"
+            ),
+        ]

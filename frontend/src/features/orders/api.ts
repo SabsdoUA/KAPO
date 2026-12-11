@@ -428,7 +428,9 @@ export type Reputation = {
 
 export type Review = {
   id: string;
-  transaction_item_id: string;
+  /** Null for an in-person pickup without an online order. */
+  transaction_item_id: string | null;
+  source?: 'order' | 'pickup';
   author_id: string;
   recipient_id: string;
   author_name: string;
@@ -453,6 +455,36 @@ export const loadReviews = (
     `/api/v1/profiles/${id(userId)}/reviews?${new URLSearchParams(cursor ? { cursor } : {})}`,
     signal ? { signal } : {},
   );
+
+/** What the signed-in buyer may review for this seller now. */
+export type ReviewOptions = {
+  orders: { order_id: string; number: string; listing_title: string }[];
+  pickups: { conversation_id: string; listing_title: string }[];
+};
+
+export const loadReviewOptions = (sellerId: string, signal?: AbortSignal) =>
+  orderRequest<ReviewOptions>(
+    `/api/v1/profiles/${id(sellerId)}/review-options`,
+    signal ? { signal } : {},
+  );
+
+export const submitPickupReview = (
+  sellerId: string,
+  conversationId: string,
+  key: string,
+  rating: number,
+  text: string,
+) =>
+  orderRequest<Review>(`/api/v1/profiles/${id(sellerId)}/pickup-reviews`, {
+    method: 'POST',
+    key,
+    body: {
+      conversation_id: conversationId,
+      picked_up_in_person: true,
+      rating,
+      text,
+    },
+  });
 
 export const submitReview = (
   orderId: string,

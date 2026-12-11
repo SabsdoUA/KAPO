@@ -307,6 +307,18 @@ export function errorMessage(lang: Locale, code: string) {
       'Tento nákup si už ohodnotil.',
       'You have already reviewed this purchase.',
     ],
+    PICKUP_NOT_CONFIRMED: [
+      'Potvrď, že si si predmet osobne prevzal.',
+      'Confirm that you picked up the item in person.',
+    ],
+    PICKUP_NOT_ELIGIBLE: [
+      'Hodnotiť môžeš len osobný odber, ktorý si s predajcom dohodol v správach.',
+      'You can only review an in-person pickup you arranged with this seller in Messages.',
+    ],
+    MESSAGING_UNAVAILABLE: [
+      'Správy sú teraz nedostupné. Skús to o chvíľu.',
+      'Messages are unavailable right now. Try again shortly.',
+    ],
   };
   return pick(
     lang,

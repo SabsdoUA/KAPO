@@ -364,11 +364,17 @@ class FakeTransfer(models.Model):
 
 
 class Review(models.Model):
-    """A buyer's review of the seller of one completed order; at most one per order."""
+    """A buyer's review of a seller: of one completed order, or of one in-person pickup
+    arranged in a chat without an online order. At most one per order or chat."""
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     # Unique: a retried or concurrent submission cannot add a second review.
-    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="review")
+    order = models.OneToOneField(
+        Order, on_delete=models.PROTECT, related_name="review", null=True, blank=True
+    )
+    conversation_id = models.UUIDField(null=True, blank=True, unique=True)
+    buyer_id = models.UUIDField()
+    buyer_name = models.CharField(max_length=40, blank=True)
     seller_id = models.UUIDField()
     rating = models.PositiveSmallIntegerField()
     text = models.TextField(max_length=2000)
@@ -378,7 +384,12 @@ class Review(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(rating__gte=1, rating__lte=5), name="review_rating_range"
-            )
+            ),
+            models.CheckConstraint(
+                condition=models.Q(order__isnull=False, conversation_id__isnull=True)
+                | models.Q(order__isnull=True, conversation_id__isnull=False),
+                name="review_one_source",
+            ),
         ]
         indexes = [
             models.Index(fields=["seller_id", "-created_at", "-id"], name="review_seller_newest")

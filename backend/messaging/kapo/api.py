@@ -14,7 +14,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.db import IntegrityError, OperationalError, transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Exists, F, OuterRef, Prefetch, Q, Subquery
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -26,6 +26,8 @@ from . import clients
 from .models import (
     Attachment,
     Audience,
+    Block,
+    ChatPreference,
     Conversation,
     Message,
     MessageKind,
@@ -163,17 +165,37 @@ def _cursor(conversation, user_id):
     return ReadCursor.objects.filter(conversation=conversation, user_id=user_id).first()
 
 
-def _summary(conversation, actor, cursor=None):
+def _counterpart(conversation, actor):
+    return conversation.seller_id if conversation.buyer_id == actor else conversation.buyer_id
+
+
+def _blocked(a, b):
+    """True while either account blocks the other."""
+    return Block.objects.filter(
+        Q(blocker_id=a, blocked_id=b) | Q(blocker_id=b, blocked_id=a)
+    ).exists()
+
+
+def _summary(conversation, actor, cursor=None, preference=None):
     role = _role(conversation, actor)
     visible = conversation.messages.filter(_visible(role))
     cursor = cursor or _cursor(conversation, actor)
     read = cursor.last_read_sequence if cursor else 0
     last = _with_files(visible.order_by("-sequence")).first()
-    counterpart_id = conversation.seller_id if role == Audience.BUYER else conversation.buyer_id
+    counterpart_id = _counterpart(conversation, actor)
     counterpart = _cursor(conversation, counterpart_id)
+    if preference is None:
+        preference = (
+            ChatPreference.objects.filter(conversation=conversation, user_id=actor).first()
+            or ChatPreference()
+        )
     return {
         "id": str(conversation.id),
         "kind": "direct",
+        "counterpart_id": str(counterpart_id),
+        "pinned": preference.pinned_at is not None,
+        "muted": preference.muted,
+        "blocked": Block.objects.filter(blocker_id=actor, blocked_id=counterpart_id).exists(),
         "listing_id": str(conversation.listing_id),
         "listing_title": conversation.listing_title,
         "listing_image_url": conversation.listing_image_url,
@@ -253,17 +275,25 @@ def conversations(request):
     _method(request, "GET", "POST")
     if request.method == "POST":
         return _start(request, actor)
-    rows = Conversation.objects.filter(Q(buyer_id=actor) | Q(seller_id=actor)).order_by(
-        "-updated_at", "-id"
-    )[:100]
+    # Pinned chats first (most recently pinned on top), then the latest activity.
+    pinned_at = ChatPreference.objects.filter(conversation=OuterRef("pk"), user_id=actor)
+    rows = list(
+        Conversation.objects.filter(Q(buyer_id=actor) | Q(seller_id=actor))
+        .annotate(pinned_at=Subquery(pinned_at.values("pinned_at")[:1]))
+        .order_by(F("pinned_at").desc(nulls_last=True), "-updated_at", "-id")[:100]
+    )
     cursors = {
         row.conversation_id: row
         for row in ReadCursor.objects.filter(conversation__in=rows, user_id=actor)
     }
+    preferences = {
+        row.conversation_id: row
+        for row in ChatPreference.objects.filter(conversation__in=rows, user_id=actor)
+    }
     items = []
     for row in rows:
         cursor = _mark_delivered(row, actor, cursors.get(row.pk))
-        summary = _summary(row, actor, cursor)
+        summary = _summary(row, actor, cursor, preferences.get(row.pk, ChatPreference()))
         # A seller sees a conversation once the buyer has written something.
         if summary["last_message"] is None and row.buyer_id != actor:
             continue
@@ -273,7 +303,9 @@ def conversations(request):
         {
             "system": system,
             "items": items,
-            "unread_total": system["unread_count"] + sum(item["unread_count"] for item in items),
+            # A muted chat keeps its own unread count but leaves the account's total.
+            "unread_total": system["unread_count"]
+            + sum(item["unread_count"] for item in items if not item["muted"]),
         }
     )
 
@@ -400,7 +432,11 @@ def _send(request, actor, conversation_id):
     if len(set(wanted)) != len(wanted):
         raise ApiProblem(422, "INVALID_FIELDS", "Check the attachments.")
     dedup_key = f"user:{actor}:{client_id}"
-    role = _role(_participant(conversation_id, actor), actor)
+    conversation = _participant(conversation_id, actor)
+    role = _role(conversation, actor)
+    if _blocked(actor, _counterpart(conversation, actor)):
+        # Refused before moderation; checked again under the lock below.
+        raise ApiProblem(403, "USER_BLOCKED", "Messages between these accounts are blocked.")
     verdict = {"outcome": "allowed"}
     stored = Message.objects.filter(dedup_key=dedup_key).exists()
     recent = Message.objects.filter(
@@ -434,6 +470,8 @@ def _send(request, actor, conversation_id):
         }
         if len(pending) != len(wanted):
             raise ApiProblem(422, "ATTACHMENT_UNAVAILABLE", "Upload the attachment again.")
+        if _blocked(actor, _counterpart(conversation, actor)):
+            raise ApiProblem(403, "USER_BLOCKED", "Messages between these accounts are blocked.")
         conversation.last_sequence += 1
         if not rejected:
             conversation.updated_at = now
@@ -458,6 +496,33 @@ def _send(request, actor, conversation_id):
             Attachment.objects.filter(pk=key).update(message=message, position=position)
     row = _with_files(Message.objects.filter(pk=message.pk)).get()
     return JsonResponse(_message(row, actor, None), status=201)
+
+
+@_handle
+def preferences(request, conversation_id):
+    """The account's own pin, mute and block settings for one conversation."""
+    actor = _actor(request)
+    _method(request, "PUT")
+    body = json_body(request, required=set(), optional={"pinned", "muted", "blocked"})
+    if not body or any(type(value) is not bool for value in body.values()):
+        raise ApiProblem(422, "INVALID_FIELDS", "Send pinned, muted or blocked as true or false.")
+    conversation = _participant(conversation_id, actor)
+    with transaction.atomic():
+        preference, _ = ChatPreference.objects.select_for_update().get_or_create(
+            conversation=conversation, user_id=actor
+        )
+        if "pinned" in body and body["pinned"] != (preference.pinned_at is not None):
+            preference.pinned_at = timezone.now() if body["pinned"] else None
+        if "muted" in body:
+            preference.muted = body["muted"]
+        preference.save()
+        if "blocked" in body:
+            pair = {"blocker_id": actor, "blocked_id": _counterpart(conversation, actor)}
+            if body["blocked"]:
+                Block.objects.get_or_create(**pair)
+            else:
+                Block.objects.filter(**pair).delete()
+    return JsonResponse(_summary(conversation, actor, preference=preference))
 
 
 @_handle
@@ -753,3 +818,42 @@ def system_message(request):
             updated_at=now,
         )
     return JsonResponse({"id": str(created.id), "sequence": created.sequence}, status=201)
+
+
+@_handle
+def pickup_candidates(request):
+    """Commerce asks which chats show a buyer and a seller arranging a handover.
+
+    A chat counts once both of them wrote a delivered message in it.
+    """
+    context = caller(
+        request, key=settings.MESSAGING_COMMERCE_KEY, issuer="commerce", audience="messaging"
+    )
+    if context.actor is not None:
+        raise ApiProblem(403, "NOT_AUTHORIZED", "Use the Commerce service identity.")
+    _method(request, "POST")
+    body = json_body(request, required={"buyer_id", "seller_id"})
+    try:
+        buyer, seller = UUID(str(body["buyer_id"])), UUID(str(body["seller_id"]))
+    except ValueError:
+        raise ApiProblem(422, "INVALID_FIELDS", "Provide valid identifiers.") from None
+    delivered = Message.objects.filter(conversation=OuterRef("pk"), audience=Audience.BOTH)
+    rows = (
+        Conversation.objects.filter(buyer_id=buyer, seller_id=seller)
+        .filter(Exists(delivered.filter(sender_id=buyer)))
+        .filter(Exists(delivered.filter(sender_id=seller)))
+        .order_by("-updated_at")[:50]
+    )
+    return JsonResponse(
+        {
+            "items": [
+                {
+                    "conversation_id": str(row.pk),
+                    "listing_id": str(row.listing_id),
+                    "listing_title": row.listing_title,
+                    "buyer_name": row.buyer_name,
+                }
+                for row in rows
+            ]
+        }
+    )

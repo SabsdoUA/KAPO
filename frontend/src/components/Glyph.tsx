@@ -35,6 +35,17 @@ const grid24: Record<string, ReactNode> = {
     </>
   ),
   edit: <path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5" />,
+  pin: <path d="M9 4h6l-.75 6 3 3v1.5H6.75V13l3-3zM12 14.5V20" />,
+  bell: <path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10 20.5h4" />,
+  'bell-off': (
+    <path d="M6.5 16.5V11a5.5 5.5 0 0 1 9.1-4.2M17.5 10.5v6l1.5 1.5H5M10 20.5h4M4 4l16 16" />
+  ),
+  block: (
+    <>
+      <circle cx="12" cy="12" r="7.5" />
+      <path d="m6.75 6.75 10.5 10.5" />
+    </>
+  ),
 };
 const grid16: Record<string, ReactNode> = {
   open: (
@@ -61,6 +72,10 @@ export type GlyphName =
   | 'more'
   | 'search'
   | 'edit'
+  | 'pin'
+  | 'bell'
+  | 'bell-off'
+  | 'block'
   | 'open'
   | 'rename'
   | 'remove'

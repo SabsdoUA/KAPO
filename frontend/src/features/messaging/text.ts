@@ -12,6 +12,22 @@ const sk = {
   choose: 'Vyber rozhovor zo zoznamu.',
   back: 'Späť na rozhovory',
   pinned: 'Pripnuté',
+  muted: 'Upozornenia stlmené',
+  profile: 'Profil používateľa',
+  openProfile: (name: string) => `Zobraziť profil: ${name}`,
+  pin: 'Pripnúť chat',
+  unpin: 'Odopnúť chat',
+  mute: 'Stlmiť upozornenia',
+  unmute: 'Zapnúť upozornenia',
+  block: 'Zablokovať používateľa',
+  unblock: 'Odblokovať používateľa',
+  blockTitle: (name: string) => `Zablokovať používateľa ${name}?`,
+  blockBody:
+    'Kým bude blokovanie aktívne, ani jeden z vás nebude môcť posielať nové správy. História rozhovoru zostane zachovaná a blokovanie môžeš kedykoľvek zrušiť.',
+  blockConfirm: 'Zablokovať',
+  cancel: 'Zrušiť',
+  blockedNote:
+    'Tohto používateľa si zablokoval. Na posielanie správ ho odblokuj.',
   official: 'Oficiálny chat KAPO',
   systemIntro:
     'Tu ti KAPO posiela dôležité správy, napríklad nové inzeráty pre tvoje uložené vyhľadávania.',
@@ -77,6 +93,21 @@ const en: typeof sk = {
   choose: 'Choose a conversation from the list.',
   back: 'Back to conversations',
   pinned: 'Pinned',
+  muted: 'Notifications muted',
+  profile: 'User profile',
+  openProfile: (name: string) => `View profile: ${name}`,
+  pin: 'Pin chat',
+  unpin: 'Unpin chat',
+  mute: 'Mute notifications',
+  unmute: 'Unmute notifications',
+  block: 'Block user',
+  unblock: 'Unblock user',
+  blockTitle: (name: string) => `Block ${name}?`,
+  blockBody:
+    'While the block is active, neither of you can send new messages. The chat history stays, and you can unblock at any time.',
+  blockConfirm: 'Block',
+  cancel: 'Cancel',
+  blockedNote: 'You blocked this user. Unblock them to send messages.',
   official: 'Official KAPO chat',
   systemIntro:
     'KAPO sends you important messages here, such as new listings for your saved searches.',
@@ -177,6 +208,10 @@ const errors: Record<string, [string, string]> = {
   LISTING_NOT_FOUND: [
     'Inzerát už nie je dostupný.',
     'The listing is no longer available.',
+  ],
+  USER_BLOCKED: [
+    'Správu nie je možné doručiť, pretože medzi vami je aktívne blokovanie.',
+    'The message cannot be delivered because a block is active between you.',
   ],
   CONVERSATION_NOT_FOUND: [
     'Tento rozhovor nie je dostupný.',

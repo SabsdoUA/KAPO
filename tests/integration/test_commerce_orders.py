@@ -686,5 +686,46 @@ rest = reviews.page(seller, first_page["next_cursor"], limit=2)
 assert [row["text"] for row in rest["items"]] == ["Fast and kind."] and rest["next_cursor"] is None
 problem(422, lambda: reviews.page(seller, "nonsense"))
 assert orders.serialize(third, buyer)["review"]["rating"] == 5
+
+# In-person pickup without an online order: reviewable once per chat in which both
+# wrote, for a listing that offers pickup and was not bought online.
+from uuid import uuid4 as new_id
+pickup_listing, ship_only = listing(options=("pickup",)), listing(options=("shipping",))
+chats = {"pickup": str(new_id()), "ship": str(new_id()), "bought": str(new_id())}
+CANDIDATES = [
+    {"conversation_id": chats["pickup"], "listing_id": str(pickup_listing),
+     "listing_title": "Lamp", "buyer_name": "kupujuci"},
+    {"conversation_id": chats["ship"], "listing_id": str(ship_only),
+     "listing_title": "Lamp", "buyer_name": "kupujuci"},
+    {"conversation_id": chats["bought"], "listing_id": str(third.listing_id),
+     "listing_title": "Lamp", "buyer_name": "kupujuci"},
+]
+clients.pickup_candidates = lambda b, s: CANDIDATES if (b, s) == (buyer, seller) else []
+options = reviews.review_options(buyer, seller)
+assert options["orders"] == []
+assert [row["conversation_id"] for row in options["pickups"]] == [chats["pickup"]]
+assert reviews.review_options(seller, seller)["pickups"] == []
+assert reviews.review_options(outsider, seller) == {"orders": [], "pickups": []}
+pickup = {"conversation_id": chats["pickup"], "rating": 5, "text": "Met at the station."}
+assert problem(422, lambda: reviews.create_pickup_review(buyer, seller, pickup)).body[
+    "code"] == "PICKUP_NOT_CONFIRMED"
+confirmed = {**pickup, "picked_up_in_person": True}
+for chat in ("ship", "bought"):
+    assert problem(409, lambda: reviews.create_pickup_review(
+        buyer, seller, {**confirmed, "conversation_id": chats[chat]})).body[
+        "code"] == "PICKUP_NOT_ELIGIBLE"
+assert problem(409, lambda: reviews.create_pickup_review(outsider, seller, confirmed)).body[
+    "code"] == "PICKUP_NOT_ELIGIBLE"
+made, created = reviews.create_pickup_review(buyer, seller, confirmed)
+assert created and made.order is None and made.buyer_id == buyer
+replay, created = reviews.create_pickup_review(buyer, seller, confirmed)
+assert replay.pk == made.pk and not created
+assert problem(409, lambda: reviews.create_pickup_review(
+    buyer, seller, {**confirmed, "rating": 1})).body["code"] == "ALREADY_REVIEWED"
+assert reviews.review_options(buyer, seller)["pickups"] == []
+shown = reviews.page(seller)
+assert shown["items"][0]["source"] == "pickup" and shown["items"][0]["author_name"] == "kupujuci"
+assert shown["items"][0]["transaction_item_id"] is None
+assert shown["reputation"]["review_count"] == 4
 """
     )

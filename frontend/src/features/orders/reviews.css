@@ -135,3 +135,23 @@
 .profile-reviews h2 {
   margin: 0;
 }
+.review-dialog {
+  display: grid;
+  gap: var(--space-3);
+}
+.review-dialog .dialog-actions {
+  margin-top: 0;
+}
+.review-confirm {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-sm);
+}
+.review-confirm input {
+  margin-top: 0.2rem;
+  accent-color: var(--accent);
+}
+.seller-reviews-page > .button {
+  align-self: flex-start;
+}

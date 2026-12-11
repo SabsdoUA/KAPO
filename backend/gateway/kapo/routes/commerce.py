@@ -10,13 +10,13 @@ COMMERCE = re.compile(
     rf"|cart(?:/items/{ID}(?:/delivery)?)?|checkout/attempts(?:/{ID})?"
     rf"|orders(?:/{ID}(?:/decision|/cancel|/receipt|/inspection-acceptance|/disputes"
     rf"|/shipment(?:/handover|/refresh|/label)?)?)?|ops/disputes(?:/{ID}/resolution)?"
-    rf"|order-items/{ID}/reviews)"
+    rf"|order-items/{ID}/reviews|profiles/{ID}/(?:review-options|pickup-reviews))"
 )
 # Reviews a seller received are public, like the listing they appear on.
 PUBLIC_REVIEWS = re.compile(rf"/api/v1/profiles/{ID}/reviews")
 MESSAGING = re.compile(
     rf"/api/v1/conversations(?:/system/(?:messages|read)"
-    rf"|/{ID}/(?:messages|read|attachments(?:/{ID})?))?"
+    rf"|/{ID}/(?:messages|read|preferences|attachments(?:/{ID})?))?"
 )
 # A chat upload or download carries one file of up to 10 MB.
 ATTACHMENT_UPLOAD = re.compile(rf"/api/v1/conversations/{ID}/attachments")

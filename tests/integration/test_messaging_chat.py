@@ -224,6 +224,67 @@ assert call(seller, api.system_messages)[1]["items"] == []
 assert call(buyer, api.system_read, method="put", body={"last_read_sequence": 99})[1][
     "last_read_sequence"] == 1
 assert call(buyer, api.conversations)[1]["system"]["unread_count"] == 0
+
+# Per-account pin, mute and block settings.
+other_listing = uuid4()
+clients.listing_snapshot = lambda listing_id: {
+    "seller_id": str(seller), "title": "Chair", "image_url": "", "price_cents": 100,
+    "availability": "available",
+}
+second = call(buyer, api.conversations, method="post",
+              body={"listing_id": str(other_listing)})[1]["id"]
+call(buyer, api.messages, second, method="post", body={"client_id": "second-0001", "text": "Hi"})
+assert [row["id"] for row in call(buyer, api.conversations)[1]["items"]][0] == second
+prefs = lambda actor, body, chat=chat: call(actor, api.preferences, chat, method="put", body=body)
+assert prefs(buyer, {})[0] == 422 and prefs(buyer, {"pinned": "yes"})[0] == 422
+assert prefs(outsider, {"pinned": True})[0] == 404
+status, pinned = prefs(buyer, {"pinned": True})
+assert status == 200 and pinned["pinned"] and pinned["counterpart_id"] == str(seller)
+listed = call(buyer, api.conversations)[1]
+assert [row["id"] for row in listed["items"]] == [chat, second]
+# Settings belong to one account: the seller's list is untouched.
+assert not [row for row in call(seller, api.conversations)[1]["items"] if row["pinned"]]
+assert not prefs(buyer, {"pinned": False})[1]["pinned"]
+assert [row["id"] for row in call(buyer, api.conversations)[1]["items"]][0] == second
+
+# Muted: messages still arrive and count in the chat, but not in the account total.
+assert prefs(seller, {"muted": True})[1]["muted"]
+call(buyer, api.messages, chat, method="post", body={"client_id": "muted-0001", "text": "Ping"})
+inbox = call(seller, api.conversations)[1]
+row = next(item for item in inbox["items"] if item["id"] == chat)
+assert row["muted"] and row["unread_count"] > 0
+assert inbox["unread_total"] == sum(i["unread_count"] for i in inbox["items"] if not i["muted"])
+assert call(seller, api.messages, chat)[1]["items"][-1]["text"] == "Ping"
+assert not prefs(seller, {"muted": False})[1]["muted"]
+
+# Blocked: neither side can send; history stays; unblocking restores sending.
+before = Message.objects.filter(conversation_id=chat).count()
+assert prefs(seller, {"blocked": True})[1]["blocked"]
+assert not call(buyer, api.conversations)[1]["items"][0]["blocked"]
+for actor, key in ((buyer, "blocked-0001"), (seller, "blocked-0002")):
+    status, body = call(actor, api.messages, chat, method="post",
+                        body={"client_id": key, "text": "Hello?"})
+    assert status == 403 and body["code"] == "USER_BLOCKED", body
+# The block covers every chat between the two accounts.
+assert call(buyer, api.messages, second, method="post",
+            body={"client_id": "blocked-0003", "text": "Hi"})[0] == 403
+assert Message.objects.filter(conversation_id=chat).count() == before
+assert len(call(buyer, api.messages, chat)[1]["items"]) > 0
+assert not prefs(seller, {"blocked": False})[1]["blocked"]
+assert call(buyer, api.messages, chat, method="post",
+            body={"client_id": "blocked-0001", "text": "Hello?"})[0] == 201
+
+# Commerce learns which chats show both people writing (a pickup could be arranged).
+def candidates(body, key="fixture-commerce-messaging-signing-key-0001"):
+    token = sign_context(key=key, issuer="commerce", audience="messaging")
+    request = factory.post("/", data=json.dumps(body), content_type="application/json",
+                           headers={"X-Kapo-Context": token})
+    response = api.pickup_candidates(request)
+    return response.status_code, json.loads(response.content)
+
+status, found = candidates({"buyer_id": str(buyer), "seller_id": str(seller)})
+assert status == 200 and [row["conversation_id"] for row in found["items"]] == [chat], found
+assert candidates({"buyer_id": str(buyer), "seller_id": str(seller)}, key="w" * 41)[0] in {401, 403}
 """
 
 

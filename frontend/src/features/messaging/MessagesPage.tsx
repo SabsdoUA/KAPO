@@ -12,6 +12,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { authPaths } from '../../app/authPaths';
+import { Glyph } from '../../components/Glyph';
 import { useListing } from '../../app/api/catalog';
 import type { SavedSearchPage } from '../../app/api/generated';
 import { request } from '../searches/SaveSearchButton';
@@ -35,6 +36,7 @@ import {
   type ChatSummary,
   type DeliveryState,
 } from './api';
+import { ProfilePopover } from './ProfilePopover';
 import { UNREAD_EVENT } from './unread';
 import {
   chatError,
@@ -450,17 +452,24 @@ function ChatRow({
             {chat.unread_count > 0 ? (
               <span
                 className="chat-badge"
+                data-muted={chat.muted || undefined}
                 aria-label={t.unread(chat.unread_count)}
               >
                 {chat.unread_count > 99 ? '99+' : chat.unread_count}
               </span>
             ) : (
-              system && (
+              (system || chat.pinned) && (
                 <span className="chat-row-pin" title={t.pinned}>
                   <Pin />
                   <span className="sr-only">{t.pinned}</span>
                 </span>
               )
+            )}
+            {chat.muted && (
+              <span className="chat-row-pin" title={t.muted}>
+                <Glyph name="bell-off" />
+                <span className="sr-only">{t.muted}</span>
+              </span>
             )}
           </span>
         </span>
@@ -780,7 +789,17 @@ function Thread({
         composer.current?.addFiles([...event.dataTransfer.files]);
       }}
     >
-      <ThreadHeader conversation={conversation} lang={lang} t={t} />
+      <ThreadHeader
+        conversation={conversation}
+        lang={lang}
+        t={t}
+        onChange={(next) => {
+          setLoaded((previous) =>
+            previous ? { ...previous, conversation: next } : previous,
+          );
+          onActivity();
+        }}
+      />
       <div
         className="chat-scroll"
         ref={scroller}
@@ -847,6 +866,8 @@ function Thread({
           <Verified /> {t.systemOnly}{' '}
           <Link to="/saved-searches/alerts">{t.mySearches}</Link>
         </p>
+      ) : conversation?.blocked ? (
+        <p className="chat-readonly">{t.blockedNote}</p>
       ) : (
         <Composer
           ref={composer}
@@ -876,10 +897,12 @@ function ThreadHeader({
   conversation,
   lang,
   t,
+  onChange,
 }: {
   conversation: ChatSummary | undefined;
   lang: Locale;
   t: ChatText;
+  onChange: (chat: ChatSummary) => void;
 }) {
   const system = conversation?.kind === 'system';
   return (
@@ -889,7 +912,18 @@ function ThreadHeader({
           <path d="M15 5l-7 7 7 7" />
         </svg>
       </Link>
-      {conversation && <ChatAvatar chat={conversation} />}
+      {conversation &&
+        (system ? (
+          <ChatAvatar chat={conversation} />
+        ) : (
+          <ProfilePopover
+            chat={conversation}
+            lang={lang}
+            t={t}
+            avatar={<ChatAvatar chat={conversation} />}
+            onChange={onChange}
+          />
+        ))}
       <div className="chat-thread-title">
         <h2>
           {system ? 'KAPO' : (conversation?.counterpart_name ?? '…')}

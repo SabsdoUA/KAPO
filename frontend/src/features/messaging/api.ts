@@ -53,7 +53,12 @@ export type ChatMessage = {
 export type ChatSummary = {
   id: string;
   kind: 'direct' | 'system';
+  /** The account's own settings; the KAPO chat is always pinned. */
   pinned?: boolean;
+  muted?: boolean;
+  /** This account blocked the counterpart. */
+  blocked?: boolean;
+  counterpart_id?: string;
   listing_id: string | null;
   listing_title: string;
   listing_image_url: string;
@@ -113,6 +118,15 @@ export const markChatRead = (chat: string, sequence: number) =>
   orderRequest<{ last_read_sequence: number }>(`${base(chat)}/read`, {
     method: 'PUT',
     body: { last_read_sequence: sequence },
+  });
+
+export const updateChatPreferences = (
+  chat: string,
+  body: { pinned?: boolean; muted?: boolean; blocked?: boolean },
+) =>
+  orderRequest<ChatSummary>(`${base(chat)}/preferences`, {
+    method: 'PUT',
+    body,
   });
 
 export const sendMessage = (

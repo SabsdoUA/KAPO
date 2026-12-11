@@ -94,3 +94,22 @@ def post_system_message(payload: dict) -> bool:
     except Unavailable:
         return False
     return status in {200, 201}
+
+
+def pickup_candidates(buyer_id: UUID, seller_id: UUID) -> list[dict]:
+    """Chats in which both the buyer and the seller wrote, from Messaging."""
+    try:
+        status, body = call(
+            settings.COMMERCE_MESSAGING_HOST,
+            "messaging",
+            settings.MESSAGING_COMMERCE_KEY,
+            "POST",
+            "/internal/v1/messaging/pickup-candidates",
+            {"buyer_id": str(buyer_id), "seller_id": str(seller_id)},
+        )
+    except Unavailable:
+        status, body = 503, {}
+    items = body.get("items") if status == 200 else None
+    if not isinstance(items, list):
+        raise ApiProblem(503, "MESSAGING_UNAVAILABLE", "Messages are unavailable.", retryable=True)
+    return [row for row in items if isinstance(row, dict)]

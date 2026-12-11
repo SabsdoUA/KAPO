@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/v1/conversations/system/read", api.system_read),
     path("api/v1/conversations/<uuid:conversation_id>/messages", api.messages),
     path("api/v1/conversations/<uuid:conversation_id>/read", api.read),
+    path("api/v1/conversations/<uuid:conversation_id>/preferences", api.preferences),
     path("api/v1/conversations/<uuid:conversation_id>/attachments", api.upload),
     path(
         "api/v1/conversations/<uuid:conversation_id>/attachments/<uuid:attachment_id>",
@@ -17,4 +18,5 @@ urlpatterns = [
     ),
     path("internal/v1/messaging/system-messages", api.system_message),
     path("internal/v1/messaging/system-inbox", api.system_inbox),
+    path("internal/v1/messaging/pickup-candidates", api.pickup_candidates),
 ]

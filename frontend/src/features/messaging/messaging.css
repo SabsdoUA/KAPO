@@ -936,3 +936,124 @@ a.chat-file:hover .chat-file-icon {
 .chat-bubble[data-rejected] {
   opacity: 0.6;
 }
+
+/* Profile card opened from the chat header's avatar ------------------- */
+.chat-avatar-button {
+  display: grid;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.chat-avatar-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.chat-avatar-button[aria-expanded='true'] .chat-avatar {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.chat-badge[data-muted] {
+  background: var(--card);
+  color: var(--muted);
+}
+.chat-row-pin .glyph {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+.chat-profile {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-md);
+  transform-origin: top left;
+  animation: menu-in var(--duration-fast) var(--ease-standard);
+}
+.chat-profile:focus-visible {
+  outline: 0;
+}
+.chat-profile-close {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+}
+.chat-profile-head {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+.chat-profile-head h3 {
+  max-width: 100%;
+  margin: var(--space-1) 2.5rem 0 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-profile-head .reputation-line {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.chat-profile-head > .button {
+  margin-top: var(--space-2);
+}
+.chat-avatar.chat-profile-avatar {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: var(--text-md);
+}
+.chat-profile-actions {
+  display: grid;
+  margin: 0;
+  padding: 0.3125rem;
+  border-top: 1px solid var(--divider);
+  list-style: none;
+}
+.chat-profile-actions button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.chat-profile-actions .glyph {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
+}
+.chat-profile-actions button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--selected);
+  outline: 0;
+}
+.chat-profile-actions button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.chat-profile-actions [data-danger],
+.chat-profile-actions [data-danger] .glyph {
+  color: var(--danger);
+}
+.chat-profile-actions [data-danger]:is(:hover, :focus-visible):not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 14%, var(--raised));
+}
+.chat-profile-error {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
+}

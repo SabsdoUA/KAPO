@@ -229,6 +229,18 @@ def order_review(request, actor, order_id):
     return JsonResponse(reviews.serialize(review), status=201 if created else 200)
 
 
+@_api("GET")
+def review_options(request, actor, user_id):
+    return JsonResponse(reviews.review_options(actor, user_id))
+
+
+@_api("POST")
+def pickup_review(request, actor, user_id):
+    idempotency_key(request)
+    review, created = reviews.create_pickup_review(actor, user_id, _body(request))
+    return JsonResponse(reviews.serialize(review), status=201 if created else 200)
+
+
 @_api("GET", public=True)
 def profile_reviews(request, actor, user_id):
     try:
