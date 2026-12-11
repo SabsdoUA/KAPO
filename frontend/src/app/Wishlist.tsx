@@ -135,6 +135,7 @@ export function Wishlist({
                     <button
                       type="button"
                       className="button button-sm"
+                      aria-busy={props.favoritePending?.(row.listing_id)}
                       onClick={() => props.toggle(row.listing_id)}
                     >
                       {sk ? 'Odobrať z obľúbených' : 'Remove from favorites'}

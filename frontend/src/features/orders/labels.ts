@@ -62,6 +62,10 @@ const fieldErrors: Record<string, Pair> = {
     'Zadaj slovenské PSČ, napr. 811 01.',
     'Enter a Slovak postal code, e.g. 811 01.',
   ],
+  invalid_tracking_number: [
+    'Zadaj číslo zásielky z Packety, napr. Z1234567890.',
+    'Enter the Packeta shipment number, e.g. Z1234567890.',
+  ],
   invalid_house_number: [
     'Zadaj číslo domu, napr. 12 alebo 1234/5.',
     'Enter a house number, e.g. 12 or 1234/5.',
@@ -207,6 +211,10 @@ export function errorMessage(lang: Locale, code: string) {
       'Dopravca ešte nevrátil štítok.',
       'The carrier has not returned a label yet.',
     ],
+    TRACK_IN_PACKETA: [
+      'Stav zásielky sleduj na stránke Packeta.',
+      'Track this parcel on the Packeta website.',
+    ],
     TRACKING_UNAVAILABLE: [
       'Dopravca neodpovedal. Skús to neskôr.',
       'The carrier did not answer. Try later.',
@@ -231,9 +239,73 @@ export function errorMessage(lang: Locale, code: string) {
       'Dopravca ešte spracúva zásielku. Skús to o chvíľu.',
       'The carrier is still processing the shipment. Try again shortly.',
     ],
+    TERMS_CHANGED: [
+      'Cena, doručenie alebo dostupnosť sa zmenili. Skontroluj novú sumu a potvrď ju znova.',
+      'A price, delivery or availability changed. Check the new total and confirm again.',
+    ],
+    PAYMENTS_UNAVAILABLE: [
+      'Platba online zatiaľ nie je dostupná.',
+      'Online payment is not available yet.',
+    ],
+    REQUEST_ALREADY_SENT: [
+      'Na jeden z predmetov už máš otvorenú žiadosť o kúpu.',
+      'You already have an open purchase request for one of these items.',
+    ],
+    ITEM_UNAVAILABLE: [
+      'Niektorý predmet si medzitým kúpil niekto iný. Nič sme nestrhli.',
+      'Someone else bought one of the items meanwhile. Nothing was charged.',
+    ],
+    PAYMENT_CARD_DECLINED: [
+      'Platba bola zamietnutá. Nič sme nestrhli a predmety sú znova voľné.',
+      'The payment was declined. Nothing was charged and the items are free again.',
+    ],
+    PAYMENT_NOT_TAKEN: [
+      'Platba neprebehla. Nič sme nestrhli.',
+      'The payment did not go through. Nothing was charged.',
+    ],
+    NOT_SHIPPED: [
+      'Predajca ešte zásielku neodoslal.',
+      'The seller has not sent the parcel yet.',
+    ],
+    NOT_RECEIVED: [
+      'Najprv potvrď, že si tovar prevzal.',
+      'First confirm that you received the item.',
+    ],
+    DISPUTE_OPEN: [
+      'Reklamácia ešte nie je vybavená.',
+      'The dispute is still open.',
+    ],
+    INSPECTION_CLOSED: [
+      'Lehota na kontrolu už uplynula.',
+      'The inspection period has ended.',
+    ],
+    NOT_PROTECTED: [
+      'Táto objednávka nemá chránenú platbu.',
+      'This order has no protected payment.',
+    ],
+    NOT_AUTHORIZED: [
+      'Na túto akciu nemáš oprávnenie.',
+      'You are not allowed to do this.',
+    ],
+    DISPUTE_RESOLVED: [
+      'Reklamácia už bola vybavená.',
+      'This dispute was already resolved.',
+    ],
     INVALID_FIELDS: [
       'Skontroluj označené polia.',
       'Check the highlighted fields.',
+    ],
+    NOT_ACCEPTED: [
+      'Predajca túto objednávku ešte neprijal.',
+      'The seller has not accepted this order yet.',
+    ],
+    ORDER_NOT_COMPLETED: [
+      'Hodnotiť môžeš až dokončený nákup.',
+      'You can review only a completed purchase.',
+    ],
+    ALREADY_REVIEWED: [
+      'Tento nákup si už ohodnotil.',
+      'You have already reviewed this purchase.',
     ],
   };
   return pick(

@@ -7,7 +7,7 @@ from django.core.management.base import BaseCommand
 from django.db import OperationalError, close_old_connections
 from django.utils import timezone
 
-from kapo import orders
+from kapo import checkout, inspection, orders
 from kapo.models import Handover, Registration, Shipment
 
 TRACK_EVERY = timedelta(minutes=30)
@@ -21,16 +21,16 @@ def run_once() -> int:
         updated_at__lte=stale,
         order__status="accepted",
     )
-    # Packeta cannot be searched by reference, so an unknown Packeta outcome waits for an
-    # explicit seller retry instead of an automatic one.
-    pending = pending.exclude(
-        carrier="packeta", simulated=False, registration=Registration.UNKNOWN
-    ).values_list("pk", flat=True)[:10]
+    # Packeta parcels are created by the seller in Packeta and confirmed by its number.
+    pending = pending.exclude(carrier="packeta").values_list("pk", flat=True)[:10]
     for order_id in pending:
         Shipment.objects.filter(pk=order_id).update(updated_at=timezone.now())
         orders.register_shipment(order_id)
         work += 1
     work += orders.release_cancelled_holds()
+    work += orders.refund_ended_orders()
+    work += inspection.release_payouts()
+    work += checkout.reconcile()
     # Parcels awaiting carrier confirmation are read every half hour, so both sides see
     # the handover without pressing refresh.
     due = (
@@ -40,6 +40,7 @@ def run_once() -> int:
             order__status="accepted",
             handover__in=[Handover.AWAITING, Handover.SELLER_REPORTED],
         )
+        .exclude(carrier="packeta")  # Tracked on Packeta's public page.
         .exclude(last_tracked_at__gt=timezone.now() - TRACK_EVERY)
         .order_by("last_tracked_at")[:5]
     )

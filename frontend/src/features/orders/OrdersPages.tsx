@@ -6,6 +6,7 @@ import type { Locale } from '../../locales';
 import { listOrders, loadOrder, OrderError, type Order } from './api';
 import { errorMessage, serviceLabel, statusLabel } from './labels';
 import { deliveryText, OrderPanel } from './OrderParts';
+import { PurchaseReview } from './Reviews';
 import './orders.css';
 
 function SignInPrompt({ lang, next }: { lang: Locale; next: string }) {
@@ -209,6 +210,15 @@ export function PurchasesPage({
                   </span>
                 </span>
               </Link>
+              <PurchaseReview
+                order={order}
+                lang={lang}
+                onUpdate={(updated) =>
+                  setItems((rows) =>
+                    rows?.map((row) => (row.id === updated.id ? updated : row)),
+                  )
+                }
+              />
             </li>
           ))}
         </ul>

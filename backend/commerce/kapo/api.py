@@ -11,11 +11,12 @@ from django.views.decorators.csrf import csrf_exempt
 from kapo_support.http import ApiProblem
 from kapo_support.private_api import caller, idempotency_key
 
-from . import orders, points
+from . import cart, inspection, orders, points, reviews
+from . import checkout as paid_checkout
 from .models import Order
 
 
-def _api(*methods):
+def _api(*methods, public=False):
     def make(view):
         @csrf_exempt
         def wrapped(request, *args, **kwargs):
@@ -28,7 +29,7 @@ def _api(*methods):
                     issuer="gateway",
                     audience="commerce",
                 )
-                if context.actor is None:
+                if context.actor is None and not public:
                     raise ApiProblem(401, "AUTHENTICATION_REQUIRED", "Sign in to continue.")
                 response = view(request, context.actor, *args, **kwargs)
             except ApiProblem as error:
@@ -68,6 +69,41 @@ def checkout_quote(request, actor, listing_id):
     return JsonResponse(
         orders.quote(actor, listing_id, str(body.get("carrier")), str(body.get("service")))
     )
+
+
+@_api("GET")
+def cart_view(request, actor):
+    return JsonResponse(cart.cart_quote(actor))
+
+
+@_api("PUT", "DELETE")
+def cart_item(request, actor, listing_id):
+    if request.method == "PUT":
+        cart.add_item(actor, listing_id)
+    else:
+        cart.remove_item(actor, listing_id)
+    return JsonResponse(cart.cart_quote(actor))
+
+
+@_api("PUT")
+def cart_item_delivery(request, actor, listing_id):
+    body = _body(request)
+    cart.choose_delivery(actor, listing_id, str(body.get("carrier")), str(body.get("service")))
+    return JsonResponse(cart.cart_quote(actor))
+
+
+@_api("POST")
+def checkout_attempts(request, actor):
+    attempt, created = paid_checkout.start(actor, idempotency_key(request), _body(request))
+    return JsonResponse(paid_checkout.serialize(attempt), status=201 if created else 200)
+
+
+@_api("GET")
+def checkout_attempt(request, actor, attempt_id):
+    attempt = paid_checkout.get(actor, attempt_id)
+    if attempt.status == "unknown":
+        attempt = paid_checkout.advance(attempt)
+    return JsonResponse(paid_checkout.serialize(attempt))
 
 
 @_api("GET")
@@ -130,8 +166,38 @@ def order_cancel(request, actor, order_id):
 
 
 @_api("POST")
+def order_receipt(request, actor, order_id):
+    inspection.confirm_receipt(actor, order_id)
+    return _fresh(order_id, actor)
+
+
+@_api("POST")
+def order_acceptance(request, actor, order_id):
+    inspection.accept(actor, order_id)
+    return _fresh(order_id, actor)
+
+
+@_api("POST")
+def order_dispute(request, actor, order_id):
+    inspection.open_dispute(actor, order_id, _body(request))
+    return _fresh(order_id, actor)
+
+
+@_api("GET")
+def ops_disputes(request, actor):
+    rows = inspection.open_disputes(actor)
+    return JsonResponse({"items": rows})
+
+
+@_api("POST")
+def ops_dispute_resolution(request, actor, order_id):
+    inspection.resolve_dispute(actor, order_id, _body(request))
+    return JsonResponse({"items": inspection.open_disputes(actor)})
+
+
+@_api("POST")
 def shipment_retry(request, actor, order_id):
-    orders.retry_shipment(actor, order_id)
+    orders.retry_shipment(actor, order_id, _body(request))
     return _fresh(order_id, actor)
 
 
@@ -154,3 +220,21 @@ def shipment_label(request, actor, order_id: UUID):
     response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = f'inline; filename="{order.number}-label.pdf"'
     return response
+
+
+@_api("POST")
+def order_review(request, actor, order_id):
+    idempotency_key(request)
+    review, created = reviews.create_review(actor, order_id, _body(request))
+    return JsonResponse(reviews.serialize(review), status=201 if created else 200)
+
+
+@_api("GET", public=True)
+def profile_reviews(request, actor, user_id):
+    try:
+        limit = int(request.GET.get("limit", "10"))
+        if not 1 <= limit <= 50:
+            raise ValueError
+    except ValueError:
+        raise ApiProblem(422, "INVALID_FIELDS", "Ask for 1 to 50 reviews.") from None
+    return JsonResponse(reviews.page(user_id, request.GET.get("cursor", "")[:100], limit))

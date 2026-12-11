@@ -12,6 +12,7 @@ Invariants
   delivered with stable keys, so a redelivery updates or repeats nothing.
 """
 
+import re
 import secrets
 from datetime import timedelta
 from uuid import UUID
@@ -21,9 +22,10 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from kapo_support.http import ApiProblem
 
-from . import clients, points, rates
+from . import clients, payments, points, rates
 from .carriers import CarrierRejected, CarrierUnavailable, ParcelRequest, adapter
 from .models import (
+    Dispute,
     Handover,
     Notice,
     Order,
@@ -120,6 +122,26 @@ def quote(actor: UUID, listing_id: UUID, carrier: str, service: str) -> dict:
     return {**values, "quote_hash": rates.quote_hash(values)}
 
 
+def delivery_details(offer: dict, delivery: dict, raw_recipient) -> tuple[dict | None, dict, dict]:
+    """Resolve the chosen point and clean the recipient; return per-field error codes."""
+    carrier, service = offer["carrier"], offer["service"]
+    errors = {}
+    point = None
+    if offer["needs_point"]:
+        point_id = str(delivery.get("point_id", ""))
+        try:
+            point = points.resolve(carrier, service, point_id) if point_id else None
+        except points.PointsUnavailable:
+            raise ApiProblem(
+                503, "POINTS_UNAVAILABLE", "Pickup locations are unavailable.", retryable=True
+            ) from None
+        if point is None:
+            errors["point_id"] = ["required" if not point_id else "unknown_point"]
+    recipient, field_errors = rates.clean_recipient(carrier, service, raw_recipient)
+    errors.update({name: [code] for name, code in field_errors.items()})
+    return point, recipient, errors
+
+
 def _number() -> str:
     return "KP-" + secrets.token_hex(4).upper()
 
@@ -169,20 +191,7 @@ def create_order(actor: UUID, key: str, body: dict) -> tuple[Order, bool]:
             "The price, delivery cost or availability changed. Review the new summary.",
             action={"quote": {**values, "quote_hash": current_hash}},
         )
-    errors = {}
-    point = None
-    if offer["needs_point"]:
-        point_id = str(delivery.get("point_id", ""))
-        try:
-            point = points.resolve(carrier, service, point_id) if point_id else None
-        except points.PointsUnavailable:
-            raise ApiProblem(
-                503, "POINTS_UNAVAILABLE", "Pickup locations are unavailable.", retryable=True
-            ) from None
-        if point is None:
-            errors["point_id"] = ["required" if not point_id else "unknown_point"]
-    recipient, field_errors = rates.clean_recipient(carrier, service, body.get("recipient"))
-    errors.update({name: [code] for name, code in field_errors.items()})
+    point, recipient, errors = delivery_details(offer, delivery, body.get("recipient"))
     if errors:
         raise ApiProblem(
             422, "INVALID_FIELDS", "Check the highlighted fields.", field_errors=errors
@@ -385,14 +394,29 @@ def decide(actor: UUID, order_id: UUID, body: dict) -> Order:
                 locked.status = OrderStatus.DECLINED
                 locked.decided_at = timezone.now()
                 locked.version += 1
-                locked.save(update_fields=["status", "decided_at", "version"])
+                # A paid order holds its unit from payment on; both go back.
+                paid = locked.checkout_attempt_id is not None
+                locked.hold_release_pending = locked.refund_pending = paid
+                locked.save(
+                    update_fields=[
+                        "status",
+                        "decided_at",
+                        "version",
+                        "hold_release_pending",
+                        "refund_pending",
+                    ]
+                )
                 _queue_decision_notices(locked)
             elif locked.status != OrderStatus.DECLINED:
                 raise ApiProblem(409, "ALREADY_DECIDED", "This request was already answered.")
+        release_cancelled_holds(locked)
+        refund_ended_orders(locked)
         deliver_notices(locked)
         return locked
 
-    parcel, errors = rates.parcel_errors(body.get("parcel"))
+    # Packeta parcels are created by the seller in Packeta, which asks for the size itself.
+    seller_made = order.carrier == "packeta"
+    parcel, errors = ({}, {}) if seller_made else rates.parcel_errors(body.get("parcel"))
     sender = {}
     if order.carrier == "gls":
         raw = body.get("sender") if isinstance(body.get("sender"), dict) else {}
@@ -543,10 +567,11 @@ def register_shipment(order_id: UUID) -> Shipment | None:
     now = timezone.now()
     with transaction.atomic():
         shipment = Shipment.objects.select_for_update().filter(pk=order_id).first()
-        if shipment is None or shipment.registration in {
-            Registration.REGISTERED,
-            Registration.CANCELLED,
-        }:
+        if (
+            shipment is None
+            or shipment.carrier == "packeta"  # Created by the seller in Packeta.
+            or shipment.registration in {Registration.REGISTERED, Registration.CANCELLED}
+        ):
             return shipment
         if (
             shipment.registration == Registration.SUBMITTING
@@ -594,11 +619,46 @@ def register_shipment(order_id: UUID) -> Shipment | None:
     return Shipment.objects.get(pk=shipment.pk)
 
 
-def retry_shipment(actor: UUID, order_id: UUID) -> Order:
+PACKETA_NUMBER = re.compile(r"Z\d{8,12}")  # Packeta's tracking number: "Z" and digits.
+
+
+def _confirm_packeta(order: Order, body: dict) -> None:
+    """Record the parcel the seller created in Packeta; KAPO has no carrier callback."""
+    number = re.sub(r"\s+", "", str(body.get("tracking_number") or "")).upper()
+    if not PACKETA_NUMBER.fullmatch(number):
+        raise ApiProblem(
+            422,
+            "INVALID_FIELDS",
+            "Enter the Packeta shipment number.",
+            field_errors={"tracking_number": ["invalid_tracking_number" if number else "required"]},
+        )
+    with transaction.atomic():
+        shipment = Shipment.objects.select_for_update().get(pk=order.pk)
+        if shipment.tracking_number == number:
+            return  # A repeated confirmation changes nothing.
+        if shipment.handover not in CANCELLABLE_HANDOVER:
+            raise ApiProblem(
+                409, "ALREADY_HANDED_OVER", "The parcel was already handed to the carrier."
+            )
+        now = timezone.now()
+        shipment.registration = Registration.REGISTERED
+        shipment.carrier_shipment_id = shipment.tracking_number = number
+        shipment.registered_at = now
+        shipment.handover = Handover.AWAITING
+        shipment.last_error = ""
+        shipment.updated_at = now
+        shipment.save()
+        _attempt(shipment, "confirm", "registered", number)
+
+
+def retry_shipment(actor: UUID, order_id: UUID, body: dict | None = None) -> Order:
     order = _seller_order(order_id, actor)
     shipment = Shipment.objects.filter(pk=order.pk).first()
     if order.status != OrderStatus.ACCEPTED or shipment is None:
         raise ApiProblem(409, "NO_SHIPMENT", "This order has no shipment to register.")
+    if shipment.carrier == "packeta":
+        _confirm_packeta(order, body or {})
+        return order
     if shipment.registration == Registration.FAILED:
         # The carrier refused the same data; a new attempt starts clean.
         Shipment.objects.filter(pk=order.pk).update(registration=Registration.NOT_STARTED)
@@ -609,7 +669,11 @@ def retry_shipment(actor: UUID, order_id: UUID) -> Order:
 def label(actor: UUID, order_id: UUID) -> bytes:
     order = _seller_order(order_id, actor)
     shipment = Shipment.objects.filter(pk=order.pk).first()
-    if shipment is None or shipment.registration != Registration.REGISTERED:
+    if (
+        shipment is None
+        or shipment.registration != Registration.REGISTERED
+        or shipment.carrier == "packeta"  # The Packeta app handles the label.
+    ):
         raise ApiProblem(409, "LABEL_NOT_READY", "The carrier has not returned a label yet.")
     if shipment.label_pdf:
         return bytes(shipment.label_pdf)
@@ -652,11 +716,18 @@ def cancel_order(actor: UUID, order_id: UUID) -> Order:
                 409, "CARRIER_BUSY", "The carrier is still answering. Try again.", retryable=True
             )
         carrier = adapter(shipment.carrier, simulated=shipment.simulated)
-        parcel_id = shipment.carrier_shipment_id
-        if not parcel_id and shipment.registration in {
-            Registration.UNKNOWN,
-            Registration.SUBMITTING,
-        }:
+        # A Packeta parcel lives in the seller's own Packeta account; they cancel it there.
+        seller_made = shipment.carrier == "packeta"
+        parcel_id = "" if seller_made else shipment.carrier_shipment_id
+        if (
+            not seller_made
+            and not parcel_id
+            and shipment.registration
+            in {
+                Registration.UNKNOWN,
+                Registration.SUBMITTING,
+            }
+        ):
             # A lost answer may still have created a parcel; find it so it can be withdrawn.
             try:
                 found = carrier.lookup(_parcel_request(shipment))
@@ -687,9 +758,16 @@ def cancel_order(actor: UUID, order_id: UUID) -> Order:
             locked.status = OrderStatus.CANCELLED
             locked.status_reason = "seller_cancelled"
             locked.hold_release_pending = True
+            locked.refund_pending = locked.checkout_attempt_id is not None
             locked.version += 1
             locked.save(
-                update_fields=["status", "status_reason", "hold_release_pending", "version"]
+                update_fields=[
+                    "status",
+                    "status_reason",
+                    "hold_release_pending",
+                    "refund_pending",
+                    "version",
+                ]
             )
             Shipment.objects.filter(pk=locked.pk).update(
                 registration=Registration.CANCELLED,
@@ -702,12 +780,15 @@ def cancel_order(actor: UUID, order_id: UUID) -> Order:
             _notice(locked, "sent", "order_sent", "buyer", locked.version)
             _notice(locked, "cancelled", "order_outcome", "buyer", locked.version)
     release_cancelled_holds(locked)
+    refund_ended_orders(locked)
     deliver_notices(locked)
     return Order.objects.get(pk=locked.pk)
 
 
 def release_cancelled_holds(order: Order | None = None, *, limit: int = 20) -> int:
-    rows = Order.objects.filter(status=OrderStatus.CANCELLED, hold_release_pending=True)
+    rows = Order.objects.filter(
+        status__in=[OrderStatus.CANCELLED, OrderStatus.DECLINED], hold_release_pending=True
+    )
     if order is not None:
         rows = rows.filter(pk=order.pk)
     released = 0
@@ -716,6 +797,22 @@ def release_cancelled_holds(order: Order | None = None, *, limit: int = 20) -> i
             Order.objects.filter(pk=row.pk).update(hold_release_pending=False)
             released += 1
     return released
+
+
+def refund_ended_orders(order: Order | None = None, *, limit: int = 20) -> int:
+    """Return the full paid amount of orders that ended before delivery; safe to repeat."""
+    rows = Order.objects.filter(refund_pending=True).select_related("checkout_attempt")
+    if order is not None:
+        rows = rows.filter(pk=order.pk)
+    refunded = 0
+    for row in rows[:limit]:
+        try:
+            payments.refund(row.checkout_attempt.payment_ref, f"order:{row.pk}", row.total_cents)
+        except payments.PaymentDeclined:
+            continue  # Stays pending and visible to operations.
+        Order.objects.filter(pk=row.pk).update(refund_pending=False, refunded_at=timezone.now())
+        refunded += 1
+    return refunded
 
 
 def report_handover(actor: UUID, order_id: UUID) -> Order:
@@ -745,6 +842,9 @@ def refresh_tracking(actor: UUID, order_id: UUID) -> Order:
                 carrier_confirmed_at=timezone.now(),
             )
         return order
+    if shipment.carrier == "packeta":
+        # Seller-made Packeta parcels are tracked on Packeta's public page only.
+        raise ApiProblem(409, "TRACK_IN_PACKETA", "Track this parcel on the Packeta website.")
     if not track_shipment(shipment):
         raise ApiProblem(503, "TRACKING_UNAVAILABLE", "The carrier did not answer.", retryable=True)
     return order
@@ -771,9 +871,41 @@ def track_shipment(shipment: Shipment) -> bool:
 
 
 INSTRUCTIONS = {
-    "packeta": "packeta_drop_off",
+    "packeta": "packeta_app",
     "gls": "gls_courier_pickup",
 }
+
+
+def _protection(order: Order) -> dict | None:
+    if order.checkout_attempt_id is None:
+        return None
+    dispute = Dispute.objects.filter(order=order).first()
+    return {
+        "delivered_at": order.delivered_at,
+        "inspection_ends_at": order.inspection_ends_at,
+        "buyer_accepted_at": order.buyer_accepted_at,
+        "paid_out_at": order.paid_out_at,
+        "dispute": {
+            "reason": dispute.reason,
+            "details": dispute.details,
+            "status": dispute.status,
+            "opened_at": dispute.opened_at,
+            "resolved_at": dispute.resolved_at,
+            "resolution_note": dispute.resolution_note,
+        }
+        if dispute
+        else None,
+    }
+
+
+def _review_state(order: Order) -> dict:
+    from . import reviews
+
+    review = reviews.Review.objects.filter(order=order).first()
+    return {
+        "completed": reviews.is_completed(order),
+        "review": reviews.serialize(review) if review else None,
+    }
 
 
 def serialize(order: Order, actor: UUID) -> dict:
@@ -802,6 +934,15 @@ def serialize(order: Order, actor: UUID) -> dict:
         "currency": order.currency,
         "fee_policy_version": order.fee_policy_version,
         "simulated": order.simulated,
+        # Paid through checkout (fake provider only for now); refunded when it ends early.
+        "payment": {
+            "paid": order.checkout_attempt_id is not None,
+            "refund_pending": order.refund_pending,
+            "refunded_at": order.refunded_at,
+        },
+        "protection": _protection(order),
+        "received_at": order.delivered_at,
+        **_review_state(order),
         "delivery": {
             "carrier": order.carrier,
             "service": order.service,
@@ -821,7 +962,10 @@ def serialize(order: Order, actor: UUID) -> dict:
         }
         # Before acceptance the seller sees the buyer's handle only. After it, the name
         # and town to pack for; the carrier label carries the full address.
-        if order.status == OrderStatus.ACCEPTED:
+        if order.status == OrderStatus.ACCEPTED and order.carrier == "packeta":
+            # No KAPO label: the seller types the recipient into the Packeta app.
+            data["recipient"] = recipient
+        elif order.status == OrderStatus.ACCEPTED:
             data["recipient"] = {
                 "first_name": recipient.get("first_name", ""),
                 "last_name": recipient.get("last_name", ""),
@@ -844,7 +988,7 @@ def serialize(order: Order, actor: UUID) -> dict:
         if role == "seller":
             view |= {
                 "drop_off_code": shipment.drop_off_code if registered else "",
-                "label_available": registered,
+                "label_available": registered and shipment.carrier != "packeta",
                 "instructions": INSTRUCTIONS[shipment.carrier],
                 "parcel": {
                     "weight_g": shipment.weight_g,

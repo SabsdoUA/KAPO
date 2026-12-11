@@ -8,6 +8,8 @@ import {
   labelUrl,
   loadOrder,
   OrderError,
+  packetaSendUrl,
+  packetaTrackingUrl,
   shipmentAction,
   type Order,
   type OrderCardSnapshot,
@@ -23,6 +25,8 @@ import {
   statusLabel,
   without,
 } from './labels';
+import { ProtectionPanel } from './ProtectionPanel';
+import { OrderReview } from './Reviews';
 
 export function SimulatedBanner({ lang }: { lang: Locale }) {
   return (
@@ -315,6 +319,8 @@ function OrderView({
           compact={compact}
         />
       )}
+      <ProtectionPanel order={order} lang={lang} onUpdate={onUpdate} />
+      <OrderReview order={order} lang={lang} onUpdate={onUpdate} />
       {!seller && order.status === 'awaiting_seller' && (
         <p className="checkout-hint">
           {t(
@@ -365,6 +371,8 @@ function SellerDecision({
   });
   const firstField = useRef<HTMLInputElement>(null);
   const gls = order.delivery.carrier === 'gls';
+  // Packeta asks for the parcel size itself when the seller creates the parcel there.
+  const packeta = order.delivery.carrier === 'packeta';
   useEffect(() => {
     if (mode === 'accept') firstField.current?.focus();
   }, [mode]);
@@ -397,6 +405,10 @@ function SellerDecision({
   function accept(event: FormEvent) {
     event.preventDefault();
     const found: Record<string, string> = {};
+    if (packeta) {
+      void send('accept', {});
+      return;
+    }
     const numbers = Object.fromEntries(
       (Object.keys(parcel) as ParcelField[]).map((name) => {
         const value = Number.parseInt(parcel[name], 10);
@@ -473,25 +485,36 @@ function SellerDecision({
             'Accept and prepare the shipment',
           )}
         </h3>
-        <p className="checkout-hint">
-          {t(
-            'Rozmery a hmotnosť zabaleného balíka ovplyvňujú cenu dopravcu. Maximum je 5 kg a 60 × 40 × 35 cm.',
-            'The packed parcel’s size and weight affect the carrier rate. The maximum is 5 kg and 60 × 40 × 35 cm.',
-          )}
-        </p>
-        <div className="checkout-fields">
-          {(Object.keys(parcel) as ParcelField[]).map((name, index) =>
-            input(
-              name,
-              parcelLabels[name],
-              parcel[name],
-              (value) =>
-                setParcel((current) => ({ ...current, [name]: value })),
-              index === 0 ? firstField : undefined,
-              true,
-            ),
-          )}
-        </div>
+        {packeta ? (
+          <p className="checkout-hint">
+            {t(
+              'Po prijatí vytvoríš zásielku v Packete. Hmotnosť, rozmery a konečnú cenu dopravy vyplníš až tam.',
+              'After accepting, you create the parcel in Packeta. Its weight, size and final shipping cost are handled there.',
+            )}
+          </p>
+        ) : (
+          <>
+            <p className="checkout-hint">
+              {t(
+                'Rozmery a hmotnosť zabaleného balíka ovplyvňujú cenu dopravcu. Maximum je 5 kg a 60 × 40 × 35 cm.',
+                'The packed parcel’s size and weight affect the carrier rate. The maximum is 5 kg and 60 × 40 × 35 cm.',
+              )}
+            </p>
+            <div className="checkout-fields">
+              {(Object.keys(parcel) as ParcelField[]).map((name, index) =>
+                input(
+                  name,
+                  parcelLabels[name],
+                  parcel[name],
+                  (value) =>
+                    setParcel((current) => ({ ...current, [name]: value })),
+                  index === 0 ? firstField : undefined,
+                  true,
+                ),
+              )}
+            </div>
+          </>
+        )}
         {gls && (
           <>
             <p className="checkout-hint">
@@ -527,10 +550,12 @@ function SellerDecision({
           >
             {busy
               ? t('Prijímam…', 'Accepting…')
-              : t(
-                  'Prijať a zaregistrovať zásielku',
-                  'Accept and register the shipment',
-                )}
+              : packeta
+                ? t('Prijať žiadosť', 'Accept request')
+                : t(
+                    'Prijať a zaregistrovať zásielku',
+                    'Accept and register the shipment',
+                  )}
           </button>
           <button
             type="button"
@@ -621,12 +646,20 @@ function ShipmentView({
   const seller = order.role === 'seller';
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  async function act(action: 'retry' | 'handover' | 'refresh') {
+  const [fields, setFields] = useState<Record<string, string>>({});
+  // Packeta parcels are created by the seller in Packeta, then confirmed here by number.
+  const packeta = order.delivery.carrier === 'packeta';
+  async function act(
+    action: 'retry' | 'handover' | 'refresh',
+    body?: Record<string, string>,
+  ) {
     setBusy(action);
     setError('');
+    setFields({});
     try {
-      onUpdate(await shipmentAction(order.id, action));
+      onUpdate(await shipmentAction(order.id, action, body));
     } catch (reason) {
+      if (reason instanceof OrderError) setFields(reason.fields);
       setError(
         errorMessage(
           lang,
@@ -670,22 +703,51 @@ function ShipmentView({
         <li
           data-done={registered || undefined}
           data-problem={
-            ['failed', 'unknown'].includes(shipment.registration) || undefined
+            (!packeta &&
+              ['failed', 'unknown'].includes(shipment.registration)) ||
+            undefined
           }
         >
-          {registrationLabel(lang, shipment.registration)}
+          {packeta
+            ? registered
+              ? t('Zásielka vytvorená v Packete', 'Parcel created in Packeta')
+              : t('Zásielku vytvoríš v Packete', 'Create the parcel in Packeta')
+            : registrationLabel(lang, shipment.registration)}
         </li>
         <li data-done={shipment.handover === 'carrier_confirmed' || undefined}>
           {handoverLabel(lang, shipment.handover)}
         </li>
       </ol>
+      {seller &&
+        packeta &&
+        ['not_ready', 'awaiting_handover'].includes(shipment.handover) && (
+          <PacketaHandoff
+            lang={lang}
+            current={shipment.tracking_number}
+            busy={busy === 'retry'}
+            fieldError={fields.tracking_number}
+            onConfirm={(number) =>
+              void act('retry', { tracking_number: number })
+            }
+          />
+        )}
       {registered && (
         <dl className="order-facts">
           {shipment.tracking_number && (
             <div>
               <dt>{t('Číslo zásielky', 'Shipment number')}</dt>
               <dd>
-                <code>{shipment.tracking_number}</code>
+                {packeta ? (
+                  <a
+                    href={packetaTrackingUrl(lang, shipment.tracking_number)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <code>{shipment.tracking_number}</code>
+                  </a>
+                ) : (
+                  <code>{shipment.tracking_number}</code>
+                )}
               </dd>
             </div>
           )}
@@ -717,13 +779,13 @@ function ShipmentView({
                   'Print the label and stick it on the parcel. The GLS courier collects it from the sender address, or hand it in at a GLS ParcelShop.',
                 )
               : t(
-                  'Vytlač štítok a nalep ho na balík, alebo na podacom mieste Packeta nadiktuj číslo zásielky. Balík odovzdaj na ľubovoľnom výdajnom mieste alebo v Z-BOXe Packeta.',
-                  'Print the label and stick it on the parcel, or give the shipment number at a Packeta drop-off point. Hand the parcel in at any Packeta pickup point or Z-BOX.',
+                  'Napíš na balík podací kód z aplikácie Packeta a meno príjemcu. Do 5 dní ho vlož do Z-BOXu alebo odnes na podacie miesto Packeta.',
+                  'Write the drop-off code from the Packeta app and the recipient’s name on the parcel. Within 5 days, put it in a Z-BOX or take it to a Packeta drop-off point.',
                 )}
           </p>
         </div>
       )}
-      {seller && !compact && shipment.parcel && (
+      {seller && !compact && !packeta && shipment.parcel && (
         <small className="checkout-hint">
           {t('Balík', 'Parcel')}: {shipment.parcel.weight_g} g,{' '}
           {shipment.parcel.length_cm} × {shipment.parcel.width_cm} ×{' '}
@@ -733,7 +795,7 @@ function ShipmentView({
             : ''}
         </small>
       )}
-      {seller && shipment.last_error && !registered && (
+      {seller && !packeta && shipment.last_error && !registered && (
         <small className="field-error">{shipment.last_error}</small>
       )}
       {error && (
@@ -755,6 +817,7 @@ function ShipmentView({
           </a>
         )}
         {seller &&
+          !packeta &&
           ['failed', 'unknown', 'not_started'].includes(
             shipment.registration,
           ) && (
@@ -781,17 +844,29 @@ function ShipmentView({
             {t('Balík som odovzdal', 'I handed over the parcel')}
           </button>
         )}
-        {registered && shipment.handover !== 'carrier_confirmed' && (
-          <button
-            type="button"
+        {registered && packeta && shipment.tracking_number && (
+          <a
             className="button button-quiet"
-            disabled={!!busy}
-            aria-busy={busy === 'refresh'}
-            onClick={() => void act('refresh')}
+            href={packetaTrackingUrl(lang, shipment.tracking_number)}
+            target="_blank"
+            rel="noopener noreferrer"
           >
-            {t('Overiť stav u dopravcu', 'Check carrier status')}
-          </button>
+            {t('Sledovať v Packete', 'Track in Packeta')}
+          </a>
         )}
+        {registered &&
+          (!packeta || shipment.simulated) &&
+          shipment.handover !== 'carrier_confirmed' && (
+            <button
+              type="button"
+              className="button button-quiet"
+              disabled={!!busy}
+              aria-busy={busy === 'refresh'}
+              onClick={() => void act('refresh')}
+            >
+              {t('Overiť stav u dopravcu', 'Check carrier status')}
+            </button>
+          )}
         {cancellable && !confirmCancel && (
           <button
             type="button"
@@ -810,10 +885,15 @@ function ShipmentView({
           aria-label={t('Zrušiť objednávku', 'Cancel the order')}
         >
           <p>
-            {t(
-              'Zrušiť objednávku? Zásielku stiahneme u dopravcu, kupujúci dostane správu a predmet sa vráti do predaja.',
-              'Cancel this order? The shipment is withdrawn at the carrier, the buyer is told and the item goes back on sale.',
-            )}
+            {packeta
+              ? t(
+                  'Zrušiť objednávku? Kupujúci dostane správu a predmet sa vráti do predaja. Zásielku, ktorú si už vytvoril v Packete, zruš v aplikácii Packeta.',
+                  'Cancel this order? The buyer is told and the item goes back on sale. If you already created the parcel in Packeta, cancel it in the Packeta app.',
+                )
+              : t(
+                  'Zrušiť objednávku? Zásielku stiahneme u dopravcu, kupujúci dostane správu a predmet sa vráti do predaja.',
+                  'Cancel this order? The shipment is withdrawn at the carrier, the buyer is told and the item goes back on sale.',
+                )}
           </p>
           <div className="checkout-actions">
             <button
@@ -837,5 +917,96 @@ function ShipmentView({
         </div>
       )}
     </section>
+  );
+}
+
+/** Packeta has no prefill or callback for private senders: link out, then take the number. */
+function PacketaHandoff({
+  lang,
+  current,
+  busy,
+  fieldError: code,
+  onConfirm,
+}: {
+  lang: Locale;
+  current: string;
+  busy: boolean;
+  fieldError: string | undefined;
+  onConfirm: (number: string) => void;
+}) {
+  const t = (skText: string, enText: string) =>
+    lang === 'sk' ? skText : enText;
+  const id = useId();
+  const [number, setNumber] = useState(current);
+  return (
+    <div className="handover-help packeta-handoff">
+      <strong>
+        {current
+          ? t('Zmeniť číslo zásielky', 'Change the shipment number')
+          : t('Vytvor zásielku v Packete', 'Create the parcel in Packeta')}
+      </strong>
+      {!current && (
+        <>
+          <p>
+            {t(
+              'V aplikácii Packeta ťukni na Odoslať zásielku a vyplň príjemcu a miesto doručenia z tejto objednávky. Hmotnosť, rozmery a konečnú cenu dopravy vyplníš a zaplatíš priamo v Packete. Táto objednávka tu zostane otvorená, kým sa nevrátiš.',
+              'In the Packeta app, tap Send a parcel and enter the recipient and delivery place from this order. You enter the weight and size and pay the final shipping cost in Packeta. This order stays open here until you come back.',
+            )}
+          </p>
+          <a
+            className="button button-primary"
+            href={packetaSendUrl(lang)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t('Pokračovať v Packete', 'Continue to Packeta')}
+          </a>
+        </>
+      )}
+      <form
+        className="packeta-confirm"
+        noValidate
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          onConfirm(number);
+        }}
+      >
+        <label className="checkout-field">
+          <span>
+            {t(
+              'Číslo zásielky z Packety (začína písmenom Z)',
+              'Packeta shipment number (starts with Z)',
+            )}
+          </span>
+          <input
+            className="input"
+            value={number}
+            autoComplete="off"
+            placeholder="Z1234567890"
+            aria-invalid={!!code}
+            aria-describedby={code ? `${id}-number` : undefined}
+            onChange={(event) => setNumber(event.target.value)}
+          />
+          {code && (
+            <small className="field-error" id={`${id}-number`}>
+              {fieldError(lang, code)}
+            </small>
+          )}
+        </label>
+        <button
+          type="submit"
+          className="button"
+          disabled={busy || number.trim() === current}
+          aria-busy={busy}
+        >
+          {current
+            ? t('Uložiť číslo', 'Save number')
+            : t(
+                'Potvrdiť vytvorenie zásielky',
+                'Confirm the parcel is created',
+              )}
+        </button>
+      </form>
+    </div>
   );
 }

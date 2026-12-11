@@ -116,6 +116,16 @@ export type Order = {
   };
   recipient?: Partial<Record<RecipientField, string>>;
   seller_amounts?: { commission_cents: number; net_cents: number };
+  payment?: {
+    paid: boolean;
+    refund_pending: boolean;
+    refunded_at: string | null;
+  };
+  protection?: Protection | null;
+  received_at: string | null;
+  /** Received, not cancelled or refunded and past any inspection: reviewable. */
+  completed: boolean;
+  review: Review | null;
   shipment?: {
     registration: Registration;
     handover: Handover;
@@ -126,7 +136,7 @@ export type Order = {
     simulated: boolean;
     drop_off_code?: string;
     label_available?: boolean;
-    instructions?: 'packeta_drop_off' | 'gls_courier_pickup';
+    instructions?: 'packeta_app' | 'gls_courier_pickup';
     parcel?: {
       weight_g: number;
       length_cm: number;
@@ -303,11 +313,20 @@ export const cancelOrder = (orderId: string) =>
 export const shipmentAction = (
   orderId: string,
   action: 'retry' | 'handover' | 'refresh',
+  body: Record<string, string> = {},
 ) =>
   orderRequest<Order>(
     `/api/v1/orders/${id(orderId)}/shipment${action === 'retry' ? '' : '/' + action}`,
-    { method: 'POST', body: {} },
+    { method: 'POST', body },
   );
+
+/** Packeta's own pages: where a private sender creates a parcel, and public tracking. */
+export const packetaSendUrl = (lang: 'sk' | 'en') =>
+  lang === 'sk'
+    ? 'https://www.packeta.sk/odoslanie'
+    : 'https://www.packeta.sk/en/sending';
+export const packetaTrackingUrl = (lang: 'sk' | 'en', number: string) =>
+  `https://tracking.packeta.com/${lang}/?id=${encodeURIComponent(number)}`;
 
 export const labelUrl = (orderId: string) =>
   `/api/v1/orders/${id(orderId)}/shipment/label`;
@@ -335,3 +354,114 @@ export const markRead = (conversationId: string, sequence: number) =>
     `/api/v1/conversations/${id(conversationId)}/read`,
     { method: 'PUT', body: { last_read_sequence: sequence } },
   );
+
+export type DisputeReason =
+  'not_received' | 'not_as_described' | 'damaged' | 'other';
+
+export type Protection = {
+  delivered_at: string | null;
+  inspection_ends_at: string | null;
+  buyer_accepted_at: string | null;
+  paid_out_at: string | null;
+  dispute: {
+    reason: DisputeReason;
+    details: string;
+    status: 'open' | 'refunded' | 'released';
+    opened_at: string;
+    resolved_at: string | null;
+    resolution_note: string;
+  } | null;
+};
+
+export const protectionAction = (
+  orderId: string,
+  action: 'receipt' | 'inspection-acceptance',
+) =>
+  orderRequest<Order>(`/api/v1/orders/${id(orderId)}/${action}`, {
+    method: 'POST',
+    body: {},
+  });
+
+export const openDispute = (
+  orderId: string,
+  reason: DisputeReason,
+  details: string,
+) =>
+  orderRequest<Order>(`/api/v1/orders/${id(orderId)}/disputes`, {
+    method: 'POST',
+    body: { reason, details },
+  });
+
+export type OpenDispute = {
+  order_id: string;
+  number: string;
+  title: string;
+  total_cents: number;
+  reason: DisputeReason;
+  details: string;
+  opened_at: string;
+  delivered_at: string | null;
+  inspection_ends_at: string | null;
+};
+
+export const listOpenDisputes = (signal?: AbortSignal) =>
+  orderRequest<{ items: OpenDispute[] }>(
+    '/api/v1/ops/disputes',
+    signal ? { signal } : {},
+  );
+
+export const resolveDispute = (
+  orderId: string,
+  outcome: 'refunded' | 'released',
+  note: string,
+) =>
+  orderRequest<{ items: OpenDispute[] }>(
+    `/api/v1/ops/disputes/${id(orderId)}/resolution`,
+    { method: 'POST', body: { outcome, note } },
+  );
+
+export type Reputation = {
+  review_count: number;
+  completed_sales: number;
+  average_rating: number | null;
+};
+
+export type Review = {
+  id: string;
+  transaction_item_id: string;
+  author_id: string;
+  recipient_id: string;
+  author_name: string;
+  rating: number;
+  text: string;
+  created_at: string;
+};
+
+export type ReviewPage = {
+  items: Review[];
+  next_cursor: string | null;
+  profile_name: string;
+  reputation: Reputation;
+};
+
+export const loadReviews = (
+  userId: string,
+  cursor: string,
+  signal?: AbortSignal,
+) =>
+  orderRequest<ReviewPage>(
+    `/api/v1/profiles/${id(userId)}/reviews?${new URLSearchParams(cursor ? { cursor } : {})}`,
+    signal ? { signal } : {},
+  );
+
+export const submitReview = (
+  orderId: string,
+  key: string,
+  rating: number,
+  text: string,
+) =>
+  orderRequest<Review>(`/api/v1/order-items/${id(orderId)}/reviews`, {
+    method: 'POST',
+    key,
+    body: { rating, text },
+  });

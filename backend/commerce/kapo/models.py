@@ -67,6 +67,20 @@ class Order(models.Model):
     status_reason = models.CharField(max_length=40, blank=True)
     # A cancelled order whose Marketplace hold still has to be returned to inventory.
     hold_release_pending = models.BooleanField(default=False)
+    # Set for an order paid through a checkout attempt; its unit is held from payment on.
+    checkout_attempt = models.ForeignKey(
+        "CheckoutAttempt", null=True, blank=True, on_delete=models.PROTECT, related_name="orders"
+    )
+    # A paid order that ended without delivery and whose money still has to be returned.
+    refund_pending = models.BooleanField(default=False)
+    refunded_at = models.DateTimeField(null=True, blank=True)
+    # Inspection of a paid order: starts once at confirmed receipt and never restarts.
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    inspection_ends_at = models.DateTimeField(null=True, blank=True)
+    buyer_accepted_at = models.DateTimeField(null=True, blank=True)
+    # Seller transfer through the payment provider, separate from any bank payout.
+    payout_ref = models.CharField(max_length=40, blank=True)
+    paid_out_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveBigIntegerField(default=1)
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -142,10 +156,11 @@ class Shipment(models.Model):
     simulated = models.BooleanField(default=False)
     # Stable carrier-side reference: the same value is sent on every attempt.
     operation_key = models.CharField(max_length=36, unique=True)
-    weight_g = models.PositiveIntegerField()
-    length_cm = models.PositiveIntegerField()
-    width_cm = models.PositiveIntegerField()
-    height_cm = models.PositiveIntegerField()
+    # Blank for Packeta: the seller enters the parcel size in the Packeta app.
+    weight_g = models.PositiveIntegerField(null=True, blank=True)
+    length_cm = models.PositiveIntegerField(null=True, blank=True)
+    width_cm = models.PositiveIntegerField(null=True, blank=True)
+    height_cm = models.PositiveIntegerField(null=True, blank=True)
     sender = models.JSONField(default=dict, blank=True)
     registration = models.CharField(
         max_length=12, choices=Registration.choices, default=Registration.NOT_STARTED
@@ -225,3 +240,146 @@ class SimulatedFault(models.Model):
 
     kind = models.CharField(max_length=30)
     remaining = models.PositiveIntegerField(default=1)
+
+
+class Cart(models.Model):
+    """A buyer's items from any sellers; every change bumps the version the quote binds to."""
+
+    buyer_id = models.UUIDField(primary_key=True)
+    version = models.PositiveBigIntegerField(default=1)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+
+class CartItem(models.Model):
+    cart = models.ForeignKey(Cart, on_delete=models.CASCADE, related_name="items")
+    listing_id = models.UUIDField()
+    # Delivery chosen by the buyer for this item; blank until chosen.
+    carrier = models.CharField(max_length=10, choices=Carrier.choices, blank=True)
+    service = models.CharField(max_length=14, choices=Service.choices, blank=True)
+    added_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["cart", "listing_id"], name="cart_item_once"),
+        ]
+
+
+class AttemptStatus(models.TextChoices):
+    RESERVING = "reserving", "Reserving the items"
+    PAYING = "paying", "Waiting for the payment provider"
+    PAID = "paid", "Paid; orders created"
+    FAILED = "failed", "Not paid; items released"
+    UNKNOWN = "unknown", "Payment outcome unknown; items stay held"
+
+
+class CheckoutAttempt(models.Model):
+    """One confirmed cart quote on its way to payment; its key replays the same attempt.
+
+    The attempt ID is the payment operation key. Each line carries the order ID that is
+    also the Marketplace hold ID, so reservation, payment and order creation all replay.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    buyer_id = models.UUIDField(db_index=True)
+    key = models.CharField(max_length=255)
+    request_hash = models.CharField(max_length=64)
+    quote_hash = models.CharField(max_length=64)
+    cart_version = models.PositiveBigIntegerField()
+    lines = models.JSONField()
+    total_cents = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="EUR")
+    status = models.CharField(
+        max_length=10, choices=AttemptStatus.choices, default=AttemptStatus.RESERVING
+    )
+    failure = models.CharField(max_length=40, blank=True)
+    payment_provider = models.CharField(max_length=20)
+    payment_ref = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["buyer_id", "key"], name="checkout_attempt_key"),
+            models.CheckConstraint(
+                condition=models.Q(status__in=AttemptStatus.values), name="attempt_known_status"
+            ),
+        ]
+
+
+class FakePayment(models.Model):
+    """Provider-side state of the labeled fake payment adapter; never real money."""
+
+    operation_key = models.CharField(max_length=80, unique=True)
+    reference = models.CharField(max_length=40, unique=True)
+    amount_cents = models.PositiveBigIntegerField()
+    refunded_cents = models.PositiveBigIntegerField(default=0)
+    refund_keys = models.JSONField(default=list)
+    created_at = models.DateTimeField(default=timezone.now)
+
+
+class DisputeReason(models.TextChoices):
+    NOT_RECEIVED = "not_received", "Not received"
+    NOT_AS_DESCRIBED = "not_as_described", "Not as described"
+    DAMAGED = "damaged", "Damaged"
+    OTHER = "other", "Other"
+
+
+class DisputeStatus(models.TextChoices):
+    OPEN = "open", "Open"
+    REFUNDED = "refunded", "Resolved with a refund"
+    RELEASED = "released", "Resolved for the seller"
+
+
+class Dispute(models.Model):
+    """A buyer's dispute on a paid order; while open it blocks the seller transfer."""
+
+    order = models.OneToOneField(Order, primary_key=True, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=20, choices=DisputeReason.choices)
+    details = models.TextField(max_length=2000)
+    status = models.CharField(
+        max_length=10, choices=DisputeStatus.choices, default=DisputeStatus.OPEN
+    )
+    opened_at = models.DateTimeField(default=timezone.now)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.UUIDField(null=True, blank=True)
+    resolution_note = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status__in=DisputeStatus.values)
+                & models.Q(reason__in=DisputeReason.values),
+                name="dispute_known_states",
+            )
+        ]
+
+
+class FakeTransfer(models.Model):
+    """Seller transfer recorded by the labeled fake payment adapter; never real money."""
+
+    operation_key = models.CharField(max_length=80, unique=True)
+    reference = models.CharField(max_length=40, unique=True)
+    amount_cents = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+
+class Review(models.Model):
+    """A buyer's review of the seller of one completed order; at most one per order."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    # Unique: a retried or concurrent submission cannot add a second review.
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="review")
+    seller_id = models.UUIDField()
+    rating = models.PositiveSmallIntegerField()
+    text = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(rating__gte=1, rating__lte=5), name="review_rating_range"
+            )
+        ]
+        indexes = [
+            models.Index(fields=["seller_id", "-created_at", "-id"], name="review_seller_newest")
+        ]

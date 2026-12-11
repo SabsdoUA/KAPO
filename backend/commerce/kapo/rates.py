@@ -105,8 +105,8 @@ def carrier_ready(carrier: str, service: str) -> bool:
     if settings.COMMERCE_CARRIER_SIMULATION:
         return True
     if carrier == "packeta":
-        ready = bool(settings.PACKETA_API_KEY and settings.PACKETA_API_PASSWORD)
-        return ready and (service != "address" or bool(settings.PACKETA_SK_HOME_CARRIER_ID))
+        # Only the pickup-point feed needs the key; the seller ships from the Packeta app.
+        return bool(settings.PACKETA_API_KEY)
     return bool(settings.GLS_USERNAME and settings.GLS_PASSWORD and settings.GLS_CLIENT_NUMBER)
 
 

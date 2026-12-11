@@ -687,7 +687,7 @@ function contactHint(lang: Locale, offer: DeliveryOffer) {
     : `${carrierName[offer.carrier]} needs these details for this delivery method: ${names.join(', ')}.`;
 }
 
-function PointPicker({
+export function PointPicker({
   lang,
   offer,
   selected,

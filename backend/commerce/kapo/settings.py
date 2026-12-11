@@ -20,6 +20,11 @@ COMMERCE_CARRIER_SIMULATION = os.environ.get("COMMERCE_CARRIER_SIMULATION") == "
 if COMMERCE_CARRIER_SIMULATION and os.environ.get("APP_ENV") not in {"local", "test"}:
     raise RuntimeError("Simulated carriers are restricted to local and test profiles")
 
+# The fake payment provider moves no money; it is the only provider until T075/T088.
+COMMERCE_FAKE_PAYMENTS = os.environ.get("COMMERCE_FAKE_PAYMENTS") == "1"
+if COMMERCE_FAKE_PAYMENTS and os.environ.get("APP_ENV") not in {"local", "test"}:
+    raise RuntimeError("Fake payments are restricted to local and test profiles")
+
 # KAPO's carrier price list: {"version", "label", "max_weight_g", "max_dims_cm", "services"},
 # given as JSON or as the path of a JSON file. Empty: the bundled rate_card.json (or the
 # test price list in the simulated profile). A service is offered only with a price.
