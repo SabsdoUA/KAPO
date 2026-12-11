@@ -1,6 +1,6 @@
 {
   "integration": "speckit",
-  "version": "1.4.3",
+  "version": "1.4.7",
   "installed_at": "2026-11-21T04:06:14.470831+00:00",
   "files": {
     ".specify/scripts/bash/common.sh": "063ecfacccb38b2bc0155019dd927dbd65a3a2ca73479c60e94bf196329eb63f",
