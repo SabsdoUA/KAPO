@@ -120,6 +120,8 @@ def _attachment(row, conversation_id):
 def _status(row, actor, counterpart):
     if row.sender_id != actor:
         return None
+    if row.moderation.get("outcome") == "rejected":
+        return "rejected"
     if counterpart is not None and counterpart.last_read_sequence >= row.sequence:
         return "read"
     if counterpart is not None and counterpart.last_delivered_sequence >= row.sequence:
@@ -136,6 +138,7 @@ def _message(row, actor=None, counterpart=None):
         "system": row.sender_id is None,
         "mine": actor is not None and row.sender_id == actor,
         "status": _status(row, actor, counterpart),
+        "violations": row.moderation.get("violations", []),
         "text": row.text,
         "sticker": row.card.get("sticker") if row.kind == MessageKind.STICKER else None,
         "card": row.card if row.kind in SYSTEM_KINDS else {},
@@ -193,6 +196,7 @@ def _system_message(row):
         "system": True,
         "mine": False,
         "status": None,
+        "violations": [],
         "text": row.text,
         "sticker": None,
         "card": row.card,
@@ -396,6 +400,21 @@ def _send(request, actor, conversation_id):
     if len(set(wanted)) != len(wanted):
         raise ApiProblem(422, "INVALID_FIELDS", "Check the attachments.")
     dedup_key = f"user:{actor}:{client_id}"
+    role = _role(_participant(conversation_id, actor), actor)
+    verdict = {"outcome": "allowed"}
+    stored = Message.objects.filter(dedup_key=dedup_key).exists()
+    recent = Message.objects.filter(
+        sender_id=actor, created_at__gte=timezone.now() - timedelta(minutes=1)
+    ).count()
+    if not stored and recent >= SEND_RATE:
+        raise ApiProblem(
+            429, "RATE_LIMITED", "You are sending messages too quickly.", retryable=True
+        )
+    if text and not stored:
+        # Checked before the conversation is locked: the model may take seconds. A
+        # failure raises MODERATION_UNAVAILABLE and nothing is stored or delivered.
+        verdict = clients.moderate_message(text)
+    rejected = verdict["outcome"] == "rejected"
     now = timezone.now()
     with transaction.atomic():
         conversation = _participant(conversation_id, actor, lock=True)
@@ -405,13 +424,6 @@ def _send(request, actor, conversation_id):
                 raise ApiProblem(409, "IDEMPOTENCY_CONFLICT", "This key belongs elsewhere.")
             row = _with_files(Message.objects.filter(pk=existing.pk)).get()
             return JsonResponse(_message(row, actor, None), status=200)
-        recent = Message.objects.filter(
-            sender_id=actor, created_at__gte=now - timedelta(minutes=1)
-        ).count()
-        if recent >= SEND_RATE:
-            raise ApiProblem(
-                429, "RATE_LIMITED", "You are sending messages too quickly.", retryable=True
-            )
         pending = {
             row.pk: row
             for row in Attachment.objects.select_for_update()
@@ -423,16 +435,21 @@ def _send(request, actor, conversation_id):
         if len(pending) != len(wanted):
             raise ApiProblem(422, "ATTACHMENT_UNAVAILABLE", "Upload the attachment again.")
         conversation.last_sequence += 1
-        conversation.updated_at = now
+        if not rejected:
+            conversation.updated_at = now
         conversation.save(update_fields=["last_sequence", "updated_at"])
         message = Message.objects.create(
             conversation=conversation,
             sequence=conversation.last_sequence,
             sender_id=actor,
             kind=MessageKind.STICKER if sticker else MessageKind.TEXT,
-            audience=Audience.BOTH,
+            # A rejected message stays in its sender's history only.
+            audience=role if rejected else Audience.BOTH,
             text="" if sticker else text,
             card={"sticker": sticker} if sticker else {},
+            moderation={"outcome": "rejected", "violations": verdict["violations"]}
+            if rejected
+            else {},
             dedup_key=dedup_key,
             created_at=now,
             updated_at=now,

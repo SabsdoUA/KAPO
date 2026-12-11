@@ -48,7 +48,7 @@ test("the reviewer sees the immutable submission and records its exact revision"
     .getByRole("textbox", { name: "Reason for the seller" })
     .fill("Photo does not match.");
   await page.getByRole("button", { name: "Record decision" }).click();
-  await expect(page.getByRole("status")).toContainText("Decision recorded");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("Decision recorded");
   await expect(page.getByText("Photo does not match.")).toBeVisible();
 });
 

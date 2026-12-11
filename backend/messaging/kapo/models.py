@@ -62,6 +62,9 @@ class Message(models.Model):
     card = models.JSONField(default=dict, blank=True)
     card_revision = models.PositiveIntegerField(default=0)
     dedup_key = models.CharField(max_length=200, unique=True)
+    # Moderation's verdict on a participant's text: {} when delivered, or
+    # {"outcome": "rejected", "violations": [...]} for a message only its sender sees.
+    moderation = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(default=timezone.now)
 

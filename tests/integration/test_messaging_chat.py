@@ -51,6 +51,19 @@ clients.listing_snapshot = lambda listing_id: {
     "price_cents": 2500, "availability": availability["value"],
 }
 clients.display_names = lambda *ids: {str(seller): "predajca", str(buyer): "kupujuci"}
+checked = []
+
+
+def moderate(text):
+    checked.append(text)
+    if "kokain" in text:
+        return {"outcome": "rejected", "violations": ["drugs"]}
+    if "down" in text:
+        raise clients.ApiProblem(503, "MODERATION_UNAVAILABLE", "Not checked.", retryable=True)
+    return {"outcome": "allowed", "violations": []}
+
+
+clients.moderate_message = moderate
 
 
 def call(actor, view, *args, method="get", body=None, query=None, files=None):
@@ -109,6 +122,27 @@ assert call(buyer, api.messages, chat)[1]["items"][-1]["status"] == "delivered"
 assert call(seller, api.read, chat, method="put", body={"last_read_sequence": 1})[0] == 200
 assert call(buyer, api.messages, chat)[1]["items"][-1]["status"] == "read"
 assert call(seller, api.conversations)[1]["unread_total"] == 0
+
+# Moderation: a rejected message stays with its sender, marked rejected; a failed check
+# stores nothing and reports a distinct, retryable status. Stickers are not checked.
+checked.clear()
+status, blocked = call(buyer, api.messages, chat, method="post",
+                       body={"client_id": "client-0005", "text": "mam kokain"})
+assert status == 201 and blocked["status"] == "rejected", blocked
+assert blocked["violations"] == ["drugs"]
+assert "mam kokain" not in [m["text"] for m in call(seller, api.messages, chat)[1]["items"]]
+assert call(seller, api.conversations)[1]["items"][0]["last_message"]["text"] != "mam kokain"
+assert call(buyer, api.messages, chat)[1]["items"][-1]["status"] == "rejected"
+# A retried rejected send is answered from storage, not checked again.
+assert call(buyer, api.messages, chat, method="post",
+            body={"client_id": "client-0005", "text": "mam kokain"})[1]["id"] == blocked["id"]
+assert checked == ["mam kokain"]
+status, failed = call(buyer, api.messages, chat, method="post",
+                      body={"client_id": "client-0006", "text": "moderation down"})
+assert status == 503 and failed["code"] == "MODERATION_UNAVAILABLE", failed
+assert not Message.objects.filter(dedup_key__endswith=":client-0006").exists()
+call(seller, api.read, chat, method="put", body={"last_read_sequence": 99})
+assert call(buyer, api.messages, chat)[1]["items"][-1]["status"] == "rejected"
 
 # Outsiders learn nothing.
 assert call(outsider, api.messages, chat)[0] == 404

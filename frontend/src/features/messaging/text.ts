@@ -39,6 +39,9 @@ const sk = {
   delivered: 'Doručené',
   read: 'Prečítané',
   failed: 'Neodoslané',
+  rejected: 'Zablokované',
+  rejectedNote: (reasons: string) =>
+    `Správa porušuje pravidlá KAPO${reasons ? ` (${reasons})` : ''}. Príjemca ju neuvidí.`,
   retrySend: 'Odoslať znova',
   discard: 'Zahodiť',
   download: 'Stiahnuť',
@@ -101,6 +104,9 @@ const en: typeof sk = {
   delivered: 'Delivered',
   read: 'Read',
   failed: 'Not sent',
+  rejected: 'Blocked',
+  rejectedNote: (reasons: string) =>
+    `This message breaks KAPO rules${reasons ? ` (${reasons})` : ''}. The recipient will not see it.`,
   retrySend: 'Send again',
   discard: 'Discard',
   download: 'Download',
@@ -177,6 +183,10 @@ const errors: Record<string, [string, string]> = {
     'This conversation is unavailable.',
   ],
   AUTHENTICATION_REQUIRED: ['Prihlás sa znova.', 'Please sign in again.'],
+  MODERATION_UNAVAILABLE: [
+    'Správu sa teraz nepodarilo skontrolovať, takže nebola doručená. Skús ju odoslať znova.',
+    'The message could not be checked right now, so it was not delivered. Try sending it again.',
+  ],
   NETWORK: [
     'Nie si pripojený. Skontroluj internet a skús znova.',
     'You appear to be offline. Check the connection and retry.',
@@ -221,3 +231,20 @@ export function fileSize(lang: Locale, bytes: number) {
   if (bytes < 1024 * 1024) return `${format.format(bytes / 1024)} kB`;
   return `${format.format(bytes / 1024 / 1024)} MB`;
 }
+
+/* Moderation rule codes, as the sender of a blocked message sees them. */
+const violations: Record<string, [string, string]> = {
+  drugs: ['drogy', 'drugs'],
+  weapons: ['zbrane', 'weapons'],
+  hazardous: ['nebezpečné látky', 'hazardous substances'],
+  illicit_goods: [
+    'kradnutý alebo falošný tovar',
+    'stolen or counterfeit goods',
+  ],
+  fraud_services: ['podvod', 'fraud'],
+};
+export const violationLabels = (lang: Locale, codes: string[]) =>
+  codes
+    .map((code) => violations[code]?.[lang === 'sk' ? 0 : 1])
+    .filter(Boolean)
+    .join(', ');

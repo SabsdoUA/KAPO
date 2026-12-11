@@ -43,6 +43,7 @@ import {
   STICKERS,
   stickerGlyph,
   stickerLabel,
+  violationLabels,
   type ChatText,
 } from './text';
 import '../orders/orders.css';
@@ -173,7 +174,8 @@ function preview(lang: Locale, message: ChatMessage, t: ChatText): string {
     : label;
 }
 
-/* Delivery ticks: one for sent, two for delivered, two in accent for read. */
+/* Delivery ticks: one for sent, two for delivered, two in accent for read; a mark for a
+   message that was not sent or that moderation blocked. */
 function Ticks({
   state,
   t,
@@ -191,7 +193,7 @@ function Ticks({
           <circle cx="8" cy="8" r="5.5" />
           <path d="M8 5v3.2l2 1.3" />
         </svg>
-      ) : state === 'failed' ? (
+      ) : state === 'failed' || state === 'rejected' ? (
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="8" cy="8" r="6" />
           <path d="M8 4.5v4.2M8 11v.2" />
@@ -1055,8 +1057,13 @@ function MessageBody({
     );
   const photos = message.attachments.filter((item) => item.kind === 'image');
   const files = message.attachments.filter((item) => item.kind === 'file');
-  return (
-    <div className="chat-bubble" data-media={photos.length > 0 || undefined}>
+  const rejected = message.status === 'rejected';
+  const bubble = (
+    <div
+      className="chat-bubble"
+      data-media={photos.length > 0 || undefined}
+      data-rejected={rejected || undefined}
+    >
       {photos.length > 0 && (
         <div className="chat-photos" data-count={Math.min(photos.length, 4)}>
           {photos.map((photo) => (
@@ -1083,6 +1090,16 @@ function MessageBody({
       {message.text && <p className="chat-text">{message.text}</p>}
       {meta}
     </div>
+  );
+  return rejected ? (
+    <>
+      {bubble}
+      <p className="chat-failed" role="status">
+        {t.rejectedNote(violationLabels(lang, message.violations ?? []))}
+      </p>
+    </>
+  ) : (
+    bubble
   );
 }
 

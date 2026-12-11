@@ -7,7 +7,7 @@ import {
 
 export { OrderError as ChatError };
 
-export type DeliveryState = 'sent' | 'delivered' | 'read';
+export type DeliveryState = 'sent' | 'delivered' | 'read' | 'rejected';
 
 export type Attachment = {
   id: string;
@@ -35,6 +35,8 @@ export type ChatMessage = {
   system: boolean;
   mine: boolean;
   status: DeliveryState | null;
+  /** Moderation rule codes of the sender's own blocked message. */
+  violations?: string[];
   text: string;
   sticker: string | null;
   card: OrderCardSnapshot & {

@@ -82,3 +82,35 @@ def display_names(*user_ids: UUID) -> dict[str, str]:
         return {}
     names = body.get("names") if status == 200 else None
     return {k: v for k, v in (names or {}).items() if isinstance(v, str)}
+
+
+def moderate_message(text: str) -> dict:
+    """Moderation's verdict on one chat message: {"outcome": "allowed"|"rejected", ...}.
+
+    Any failure is MODERATION_UNAVAILABLE: an unchecked message is never delivered."""
+    unavailable = ApiProblem(
+        503, "MODERATION_UNAVAILABLE", "The message could not be checked.", retryable=True
+    )
+    if not settings.MESSAGING_MODERATION_KEY:
+        raise unavailable
+    try:
+        status, body = _call(
+            settings.MESSAGING_MODERATION_HOST,
+            "moderation",
+            settings.MESSAGING_MODERATION_KEY,
+            "POST",
+            "/internal/v1/moderation/messages",
+            {"text": text},
+            timeout=10,
+        )
+    except Unavailable:
+        raise unavailable from None
+    violations = body.get("violations")
+    if (
+        status != 200
+        or body.get("outcome") not in ("allowed", "rejected")
+        or not isinstance(violations, list)
+        or not all(isinstance(code, str) and len(code) <= 40 for code in violations)
+    ):
+        raise unavailable
+    return {"outcome": body["outcome"], "violations": violations[:3]}

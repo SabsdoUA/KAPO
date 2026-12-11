@@ -931,3 +931,8 @@ a.chat-file:hover .chat-file-icon {
     min-height: 0;
   }
 }
+
+/* A message moderation blocked: only its sender sees it, muted. */
+.chat-bubble[data-rejected] {
+  opacity: 0.6;
+}
