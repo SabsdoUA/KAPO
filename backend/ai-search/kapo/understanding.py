@@ -33,6 +33,7 @@ from .candidates import _dense_candidates, _lexical_candidates
 from .indexing import listing_tags
 from .judging import settled_by_index
 from .lexical import SearchIntent, same_word, tokens
+from .multilingual import PRODUCTS
 from .providers.offline import folded
 from .providers.ollama import ENOUGH_VERSION, PICK_VERSION, UNDERSTAND_VERSION
 from .search import exact_listings, hard_filtered
@@ -121,6 +122,11 @@ def exact_lookup(criteria, query, message, listing_ids):
     return False
 
 
+def named_kinds(query):
+    """Kinds of items from the shared vocabulary that the buyer's words name ("ruz": lipstick)."""
+    return tuple(term for term in SearchIntent.parse(query).product if term in PRODUCTS)
+
+
 def dialogue(context, message, need):
     """The buyer's messages of the current search, this one last."""
     earlier = [] if need is not None and need.new else context.get("dialogue", [])
@@ -134,17 +140,17 @@ def _earlier(context):
     return lines
 
 
-def understand(provider, message, context):
+def understand(provider, message, context, locale="en"):
     """The model's reading of the request; None when it gave no usable answer."""
     earlier = _earlier(context)
     key = (
         "search-need:"
         + sha256(
-            "|".join((UNDERSTAND_VERSION, provider.model, *earlier, message)).encode()
+            "|".join((UNDERSTAND_VERSION, provider.model, locale, *earlier, message)).encode()
         ).hexdigest()
     )
     if (value := cache.get(key)) is None:
-        result = provider.understand_request(message, earlier)
+        result = provider.understand_request(message, earlier, locale)
         if result.outcome != Outcome.SUCCEEDED:
             LOGGER.warning("search_understanding_unavailable reason=%s", result.error_code)
             return None

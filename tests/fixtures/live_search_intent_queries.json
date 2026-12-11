@@ -1,0 +1,14 @@
+[
+ {"id": "uk-music-kind", "locale": "en", "query": "музичні інструменти", "expect": ["Steinway", "Millenium"]},
+ {"id": "sk-music-kind", "locale": "sk", "query": "hudobné nástroje", "expect": ["Steinway", "Millenium"]},
+ {"id": "en-music-kind", "locale": "en", "query": "something to play music on", "expect": ["Steinway", "Millenium"]},
+ {"id": "uk-gift-mom", "locale": "en", "query": "подарунок мамі", "expect": ["Color Riche", "Očná ceruzka"], "allow": ["GUCCI", "lyžiarska bunda", "Kresla"]},
+ {"id": "sk-gift-mom", "locale": "sk", "query": "darček pre mamu", "expect": ["Color Riche", "Očná ceruzka"], "allow": ["GUCCI", "lyžiarska bunda", "Kresla"]},
+ {"id": "en-new-car", "locale": "en", "query": "I just bought a car, what else could I use?", "expect": ["BRITAX"], "forbid": ["Karoq"]},
+ {"id": "uk-new-car", "locale": "en", "query": "я купив машину, що ще знадобиться", "expect": ["BRITAX"], "forbid": ["Karoq"]},
+ {"id": "uk-gift-vague", "locale": "en", "query": "хочу купити подарунок людині", "expect": [], "clarify": true},
+ {"id": "en-gift-vague", "locale": "en", "query": "I need a gift for someone", "expect": [], "clarify": true},
+ {"id": "en-gift-followup", "locale": "en", "turns": ["I need a gift for a friend", "he loves music"], "expect": ["Steinway", "Millenium"]},
+ {"id": "en-gift-gamer", "locale": "en", "query": "gift for my son who loves video games", "expect": ["PLAYSTATION"]},
+ {"id": "en-baby", "locale": "en", "query": "we are expecting a baby", "expect": ["BRITAX", "jedálenská stolička"]}
+]

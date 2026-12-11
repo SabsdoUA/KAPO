@@ -268,6 +268,30 @@ assert "€20" in cheap.suggestion, cheap.suggestion
 # A genuine zero result is not an error.
 none = ask("kayak paddle")
 assert none.exact_listing_ids == () and none.alternatives == () and not none.clarification
+# "Not more expensive than" is a budget, not a reason to ask.
+assert ask("desk lamp, nie drahšia ako 25 eur", locale="sk").criteria.price_max_cents == 2500
+
+# A request only the model can read, while the model is down, is asked about again; the
+# catalog fallback must not answer it with every listing.
+from kapo_support.adapters import Outcome, ProviderResult
+
+
+class DownReader:
+    model = "down"
+
+    def understand_request(self, *args):
+        return ProviderResult(Outcome.FAILED, now, error_code="MODEL_TIMEOUT")
+
+
+session = SearchSession.objects.create(
+    owner_user_id=actor, locale="sk", expires_at=now + timedelta(minutes=5)
+)
+down = refine(
+    session.pk, user_id=actor, guest_hash=None, if_match=str(session.criteria_version),
+    message="potrebujem niečo, kde sa dá posedieť, nie že by to bolo zlé",
+    model=OfflineSearch(), category_rules=lambda pk: {}, categories={}, reader=DownReader(),
+)
+assert down.exact_listing_ids == () and down.clarification == "Čo presne chceš vyhľadať?", down
 """,
     )
 

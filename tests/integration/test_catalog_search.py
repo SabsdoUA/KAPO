@@ -131,6 +131,39 @@ with override_settings(MARKETPLACE_SUPPLY_ENABLED=True):
     assert [row["id"] for row in result(q="OAK DESK")["items"]] == [str(listing.pk)]
     Listing.objects.filter(pk=listing.pk).update(visibility="private")
     assert result(q="oak desk")["items"] == []
+
+# Approved listings sort by counted daily views, then newest, then id (catalog-view-counting.md).
+from datetime import date, timedelta
+from django.utils import timezone
+from kapo.models import ListingView
+ranked = []
+for index, views in enumerate((1, 2, 0, 2)):
+    item = Listing.objects.create(seller_id=seller, category=category)
+    Listing.objects.filter(pk=item.pk).update(created_at=timezone.now() - timedelta(hours=index))
+    revision = ListingRevision.objects.create(
+        listing=item, revision_number=1, title=f"Viewrank lamp {index}", description="Fixture",
+        price_cents=1000, condition="used", location="Nitra",
+        moderation_state="approved", fulfillment_options=["pickup"],
+    )
+    Listing.objects.filter(pk=item.pk).update(published_revision=revision, visibility="public")
+    ListingView.objects.bulk_create(
+        ListingView(listing=item, day=date(2026, 12, 1) + timedelta(days=day), viewer="v")
+        for day in range(views)
+    )
+    ranked.append(str(item.pk))
+expected_views = [ranked[1], ranked[3], ranked[0], ranked[2]]
+with override_settings(MARKETPLACE_SUPPLY_ENABLED=True):
+    assert [row["id"] for row in result(q="viewrank", sort="views")["items"]] == expected_views
+    walked, cursor = [], None
+    while True:
+        more = {"cursor": cursor} if cursor else {}
+        batch = result(q="viewrank", sort="views", limit=1, **more)
+        walked.extend(row["id"] for row in batch["items"])
+        cursor = batch["next_cursor"]
+        if not cursor:
+            break
+    assert walked == expected_views
+    assert [row["id"] for row in result(q="viewrank", sort="newest")["items"]] == ranked
 """
     )
 

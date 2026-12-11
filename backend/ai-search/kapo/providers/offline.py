@@ -23,7 +23,9 @@ BUDGETS = (
     (
         "price_max_cents",
         0,
-        rf"\b(?:up to|at or below|budget|max(?:imum)?|at most|do|najviac|до|не більше)"
+        rf"\b(?:up to|at or below|budget|max(?:imum)?|at most|do|najviac|до|не більше|"
+        rf"maximaln[ea]|nanajvys|nie (?:drahsi[ae]?|viac) (?:ako|nez)|"
+        rf"no (?:more|pricier) than|not (?:more|pricier) than|не дорожче (?:ніж|за))"
         rf"(?: za)?\s+{MONEY}",
     ),
     ("price_max_cents", 0, rf"{MONEY}\s+or less\b"),
@@ -69,7 +71,14 @@ LOCATION_FORMS = {
     "nitra": "nitre",
 }
 CLEAR_FILTERS = {
-    "condition_set": r"any condition|lubovolny stav|bez ohladu na stav",
+    # "Môže byť aj použité" allows used items too; it must not become a used-only filter.
+    "condition_set": (
+        r"any condition|lubovolny stav|bez ohladu na stav|"
+        r"(?:moze|mozu) byt (?:aj )?(?:pouzit|nov)[yaeu]|(?:aj|alebo) pouzit[yaeu]|"
+        r"(?:nov|pouzit)[yaeu] (?:aj|alebo|ci) (?:nov|pouzit)[yaeu]|nevadi (?:ani )?pouzit[yaeu]|"
+        r"new or used|used or new|(?:also|even) used|used is (?:fine|ok|okay)|"
+        r"(?:can|could) (?:also )?be used"
+    ),
     "color": (
         r"any colou?r|lubovolna farba|na farbe nezalezi|akakolvek farba|"
         r"drop the colou?r requirement|farba uz nie je dolezita"

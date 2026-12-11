@@ -154,12 +154,34 @@ _PRODUCT_PATTERNS = [
     for literal in sorted(words, key=len, reverse=True)
     if any("\u3000" <= char <= "\ud7ff" for char in literal)
 ]
+
+
+def _plain(word):
+    return "".join(
+        ch for ch in unicodedata.normalize("NFKD", word.casefold()) if not unicodedata.combining(ch)
+    )
+
+
+# Slovak buyers often type without diacritics ("ruz" for "r\u00fa\u017e"). A Latin word also matches
+# its plain spelling, except where that spelling is another word ("ruze" is "ru\u017ee", roses).
+_PLAIN_COLLISIONS = frozenset({"ruze", "ruzu"})
+
+
+def _spellings(words):
+    plain = {
+        _plain(word)
+        for word in words
+        if re.fullmatch(r"[a-z ]+", _plain(word)) and _plain(word) not in _PLAIN_COLLISIONS
+    }
+    return {*words, *plain}
+
+
 _SPACED_PRODUCTS = {
     canonical: re.compile(
         r"(?<!\w)(?:"
         + "|".join(
             re.escape(word)
-            for word in sorted(words, key=len, reverse=True)
+            for word in sorted(_spellings(words), key=len, reverse=True)
             if not any("\u3000" <= ch <= "\ud7ff" for ch in word)
         )
         + r")(?!\w)",
@@ -212,9 +234,9 @@ def product_words(text):
 def offline_query(text):
     """Translate recognized product requests using local rules only."""
     normalized = unicodedata.normalize("NFKC", text)
+    # Price and condition words are translated even when no product word is known
+    # ("шукаю айфон ..., вживаний" must still filter used items).
     products = product_words(normalized)
-    if products == normalized:
-        return text
     products = _AFTER_PRODUCT.sub("", _LOOKUP.sub("", products))
     products = re.sub(r"欧元|歐元|ユーロ|يورو", " EUR ", products)
     for pattern, replacement in (*_PRICE, *_CONDITION):

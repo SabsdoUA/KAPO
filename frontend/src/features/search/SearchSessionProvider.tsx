@@ -42,7 +42,12 @@ async function post<T>(
   const response = await fetch('/api/v1/search/' + path, {
     method: 'POST',
     cache: 'no-store',
-    signal,
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(
+        path === 'sessions' || path === 'comparisons' ? 30_000 : 125_000,
+      ),
+    ]),
     headers: {
       'Content-Type': 'application/json',
       'X-CSRF-Token': accountCsrf(),
@@ -51,6 +56,7 @@ async function post<T>(
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
+    if (response.status === 504) throw new SearchError('SEARCH_TIMEOUT');
     const error = await response.json().catch(() => null);
     throw SearchError.fromReply(error);
   }
@@ -70,6 +76,7 @@ function uploadTurn(
     signal.addEventListener('abort', abort, { once: true });
     upload.open('POST', '/api/v1/search/' + path);
     upload.responseType = 'json';
+    upload.timeout = 185_000;
     upload.setRequestHeader('X-CSRF-Token', accountCsrf());
     upload.setRequestHeader('If-Match', String(version));
     upload.upload.onprogress = (event) => {
@@ -79,8 +86,10 @@ function uploadTurn(
     upload.upload.onload = () => progress(null);
     upload.onload = () => {
       if (upload.status === 200 && upload.response) resolve(upload.response);
+      else if (upload.status === 504) reject(new SearchError('SEARCH_TIMEOUT'));
       else reject(SearchError.fromReply(upload.response));
     };
+    upload.ontimeout = () => reject(new SearchError('SEARCH_TIMEOUT'));
     upload.onerror = () => reject(new SearchError('SEARCH_UPLOAD_FAILED'));
     upload.onabort = () =>
       reject(new DOMException('Upload cancelled', 'AbortError'));
@@ -105,13 +114,22 @@ function replySummary(result: SearchResult): SearchHistoryTurn['reply'] {
   };
 }
 
+function errorCode(error: unknown) {
+  if (error instanceof SearchError) return error.code;
+  if (error instanceof DOMException && error.name === 'TimeoutError')
+    return 'SEARCH_TIMEOUT';
+  return 'SEARCH_UNAVAILABLE';
+}
+
 type State = {
   scope: string;
   result?: SearchResult;
   message?: string;
+  messageId?: string;
   pending?: boolean;
   // Indexed results are shown while the local model reviews them.
   reviewing?: boolean;
+  reviewError?: string;
   restoring?: boolean;
   restoreError?: string;
   photoTurn?: boolean;
@@ -212,13 +230,18 @@ export function useConversationalSearch(scope: string, locale: Locale) {
           ...old,
           result,
           reviewing: false,
-          turns: turn ? [...turns.slice(0, -1), turn] : turns,
+          turns:
+            turn && latest
+              ? [...turns.slice(0, -1), { ...turn, id: latest.id }]
+              : turns,
         };
       });
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) return;
       setState((old) =>
-        old.scope === scope ? { ...old, reviewing: false } : old,
+        old.scope === scope
+          ? { ...old, reviewing: false, reviewError: errorCode(error) }
+          : old,
       );
     }
   }
@@ -241,13 +264,17 @@ export function useConversationalSearch(scope: string, locale: Locale) {
     running.current = { scope, controller };
     last.current = { scope, message: text, activeListing, photos };
     const photoTurn = photos.length > 0;
+    const messageId = crypto.randomUUID();
     setState((old) => ({
       ...(old.scope === scope ? old : {}),
       scope,
       pending: true,
+      reviewing: false,
+      reviewError: '',
       photoTurn,
       uploadProgress: photoTurn ? 0 : null,
       message: text,
+      messageId,
       error: '',
       resetAt: undefined,
     }));
@@ -296,7 +323,7 @@ export function useConversationalSearch(scope: string, locale: Locale) {
       session.current = { scope, value: result };
       last.current = null;
       const turn: SearchHistoryTurn = result.history_turn ?? {
-        id: crypto.randomUUID(),
+        id: messageId,
         created_at: new Date().toISOString(),
         message:
           text ||
@@ -308,15 +335,17 @@ export function useConversationalSearch(scope: string, locale: Locale) {
         result,
         message: text,
         reviewing: !!result.model_review_pending,
-        turns: [...(old.scope === scope ? (old.turns ?? []) : []), turn],
+        turns: [
+          ...(old.scope === scope ? (old.turns ?? []) : []),
+          { ...turn, id: messageId },
+        ],
       }));
       if (result.model_review_pending)
         void review(current.session_id, result.version, controller);
       return true;
     } catch (error) {
       if (controller.signal.aborted) return false;
-      const code =
-        error instanceof SearchError ? error.code : 'SEARCH_UNAVAILABLE';
+      const code = errorCode(error);
       if (code === 'SEARCH_NOT_FOUND' || code === 'INVALID_GUEST_SESSION') {
         session.current = null;
       } else if (
@@ -346,6 +375,18 @@ export function useConversationalSearch(scope: string, locale: Locale) {
     state: state.scope === scope ? state : { scope },
     submit,
     retry: () => {
+      if (state.reviewError && !state.pending && running.current === null) {
+        const current =
+          session.current?.scope === scope ? session.current.value : null;
+        if (current) {
+          request.current?.abort();
+          const controller = new AbortController();
+          request.current = controller;
+          setState((old) => ({ ...old, reviewing: true, reviewError: '' }));
+          void review(current.session_id, current.version, controller);
+        }
+        return Promise.resolve(false);
+      }
       const previous = last.current;
       return previous?.scope === scope
         ? submit(previous.message, previous.activeListing, previous.photos)

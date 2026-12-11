@@ -101,14 +101,14 @@ TAG_CHARS = 300
 # items that would serve the need, so retrieval can reach a listing whose words share
 # nothing with the request. It writes compact fields only: on a CPU host each written
 # token costs about 0.3 seconds.
-UNDERSTAND_VERSION = "search-understand-v2"
+UNDERSTAND_VERSION = "search-understand-v3"
 UNDERSTAND_SYSTEM = """You help shoppers on KAPO, a general second-hand marketplace. Read the
 shopper's whole message (any language) with the earlier messages of the same search. Work out
 their goal, situation, who the item is for, that person's interests, budget and what they rule
 out.
 JSON fields:
 "new": true if the message starts a different search, false if it continues the earlier one.
-"ask": "" or ONE short question in their language. Ask only when you cannot tell which kind
+"ask": "" or ONE short question in {language}. Ask only when you cannot tell which kind
 of item would suit because it depends on tastes or circumstances they have not described yet
 (for example a gift for someone whose interests they have not mentioned). Do not ask when they
 name a kind of item, a purpose, an activity or the person's interests.
@@ -248,7 +248,7 @@ _REQUEST_COOLDOWN = {"until": 0.0}
 
 
 class Ollama:
-    def __init__(self, endpoint: str, model: str, *, timeout: int = 8):
+    def __init__(self, endpoint: str, model: str, *, timeout: int = 8, per_turn: bool = False):
         url = urlsplit(endpoint)
         if (
             url.scheme != "http"
@@ -278,11 +278,20 @@ class Ollama:
             timeout,
         )
         self.keep_alive = keep_alive(endpoint)
+        # A search turn makes several model calls (reading, a yes/no check, picking). With
+        # per_turn they share one budget, so the turn falls back to indexed results instead
+        # of outlasting the gateway's limit and failing with 504.
+        self.deadline = monotonic() + timeout if per_turn else None
 
     def _post(self, path, payload, *, slot_timeout=0):
+        timeout = self.timeout
+        if self.deadline is not None:
+            timeout = self.deadline - monotonic()
+            if timeout < 1:
+                raise ModelBusy("The search turn has used its model time.")
         if not SLOTS.acquire(timeout=slot_timeout):
             raise ModelBusy("The model is busy.")
-        conn = HTTPConnection(self.host, self.port, timeout=self.timeout)
+        conn = HTTPConnection(self.host, self.port, timeout=timeout)
         try:
             conn.request("POST", path, json.dumps(payload), {"Content-Type": "application/json"})
             response = conn.getresponse()
@@ -292,6 +301,12 @@ class Ollama:
             if len(raw) > 65536:
                 raise ValueError("Model response too large.")
             return json.loads(raw)
+        except TimeoutError:
+            if timeout < self.timeout:
+                # This turn's own budget ran out; that is no reason to rest the model for
+                # the next buyer.
+                raise ModelBusy("The search turn has used its model time.") from None
+            raise
         finally:
             conn.close()
             SLOTS.release()
@@ -399,12 +414,15 @@ class Ollama:
         finally:
             JUDGE_TURN.release()
 
-    def understand_request(self, message: str, earlier: list[str]):
+    def understand_request(self, message: str, earlier: list[str], locale: str = "en"):
         """Kinds of items that serve the buyer's need, exclusions, budget and any question."""
         content = json.dumps(
             {"earlier": earlier, "message": message}, ensure_ascii=False, separators=(",", ":")
         )
-        value = self._structured(UNDERSTAND_SYSTEM, content, UNDERSTAND_OUTPUT, 160)
+        # The question is shown in the interface language: a short or misspelled message
+        # ("ruz") has no language of its own, and the model then answered in English.
+        system = UNDERSTAND_SYSTEM.replace("{language}", LANGUAGES.get(locale, "English"))
+        value = self._structured(system, content, UNDERSTAND_OUTPUT, 160)
         if isinstance(value, ProviderResult):
             return value
         try:

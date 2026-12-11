@@ -131,6 +131,7 @@ def _models():
                 settings.AI_SEARCH_OLLAMA_URL,
                 search_model,
                 timeout=settings.AI_SEARCH_JUDGE_TIMEOUT,
+                per_turn=True,
             )
             if search_model
             else None

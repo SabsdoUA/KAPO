@@ -43,6 +43,7 @@ from .understanding import (
     candidates,
     dialogue,
     exact_lookup,
+    named_kinds,
     nothing_found,
     pick,
     request_text,
@@ -446,6 +447,7 @@ def refine(
             if active_listing_id is not None or error.status != 404:
                 raise
             active = None
+    unparsed = False
     try:
         base = previous
         suggestion = ""
@@ -500,6 +502,7 @@ def refine(
         if reader is not None and catalog_search and not visual and message.strip():
             # The model reads requests the rules cannot parse; it asks if it must.
             updated, query, suggestion, intent = previous, "", "", message
+            unparsed = True
         else:
             return _clarify(
                 session_id,
@@ -545,6 +548,7 @@ def refine(
         reader=reader,
         categories=categories,
         history_message=history_message,
+        unparsed=unparsed,
     )
 
 
@@ -631,6 +635,7 @@ def _answer(
     reader,
     categories,
     history_message,
+    unparsed=False,
 ):
     preferred_ids = []
     if updated.sort == SearchSort.FOR_YOU and catalog_search:
@@ -660,7 +665,21 @@ def _answer(
         and intent.strip()
         and not exact_lookup(updated, query, intent, inventory_ids)
     ):
-        need = understand(reader, intent, context)
+        need = understand(reader, intent, context, session.locale)
+    if unparsed and need is None:
+        # Only the model could read this request and it is unavailable; with no search
+        # words the catalog fallback would list everything, so ask instead.
+        return _clarify(
+            session_id,
+            user_id,
+            guest_hash,
+            if_match,
+            previous,
+            inventory_ids,
+            preview_ids,
+            history_message,
+            validate_results,
+        )
     if need is not None:
         if need.new and context.get("dialogue"):
             # A different search keeps only what this message asked for.
@@ -669,6 +688,9 @@ def _answer(
         if need.max_cents is not None and updated.price_max_cents is None:
             if low is None or low <= need.max_cents:
                 updated.price_max_cents = need.max_cents
+        if need.ask and (kinds := named_kinds(query)):
+            # The buyer named a known kind of item; search for it instead of asking.
+            need = replace(need, kinds=kinds, ask="")
         request = request_text(context, intent, need)
         if need.ask:
             clarification = need.ask

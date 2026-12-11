@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 
 test("keeps the compact mascot visible while typing", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 952 });
-  await page.getByRole("button", { name: "SK", exact: true }).click();
+  await page.getByRole("button", { name: "slovenčina", exact: true }).click();
   const assistant = page.getByRole("complementary", { name: "KAPO AI" });
   const mascot = assistant.locator(".mascot");
   const greeting = assistant.locator(".discovery-greeting");
@@ -42,7 +42,7 @@ test("keeps the compact mascot visible while typing", async ({ page }) => {
 });
 
 test("explains the hourly search limit and recovers on a later submission", async ({ page }) => {
-  await page.getByRole("button", { name: "SK", exact: true }).click();
+  await page.getByRole("button", { name: "slovenčina", exact: true }).click();
   const assistant = page.getByRole("complementary", { name: "KAPO AI" });
   const input = assistant.getByRole("textbox", { name: "Hľadať v katalógu" });
   const resetAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
@@ -57,8 +57,8 @@ test("explains the hourly search limit and recovers on a later submission", asyn
   const status = assistant.getByRole("status");
   await expect(status).toContainText("Hodinový limit AI vyhľadávania bol dosiahnutý.");
   await expect(status.locator("time")).toHaveAttribute("datetime", resetAt);
-  await expect(status.getByRole("button", { name: "Hľadať podľa názvu" })).toBeVisible();
-  await expect(status.getByRole("button", { name: "Skúsiť znova" })).toHaveCount(0);
+  await expect(assistant.getByRole("button", { name: "Hľadať podľa názvu" })).toBeVisible();
+  await expect(assistant.getByRole("button", { name: "Skúsiť znova" })).toHaveCount(0);
 
   await input.fill("Nájdi hernú myš");
   const later = turnResponse(page);

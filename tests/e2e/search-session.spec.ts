@@ -179,12 +179,9 @@ test("indexed results appear at once and the model review replaces them", async 
   await composer.press("Enter");
   expect((await turnBody).postDataJSON()).toMatchObject({ defer_review: true });
   expect((await review).headers()["if-match"]).toBe("1");
-  await expect(
-    page.getByText("AI is still checking which listings fit…"),
-  ).toBeVisible();
+  const searchStatus = page.locator(".search-feedback").getByRole("status");
+  await expect(searchStatus).toHaveText("AI is still checking which listings fit.");
   release();
   await expect(page.getByText("Leather motorcycle jacket")).toBeVisible();
-  await expect(
-    page.getByText("AI is still checking which listings fit…"),
-  ).toHaveCount(0);
+  await expect(searchStatus).toHaveText("Search results are ready.");
 });
