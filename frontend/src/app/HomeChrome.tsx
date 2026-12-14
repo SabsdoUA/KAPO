@@ -7,7 +7,7 @@ import { SearchComposer } from '../features/search/SearchComposer';
 import { useUnreadMessages } from '../features/messaging/unread';
 
 export type { Locale as Lang } from '../locales';
-import type { Locale as Lang } from '../locales';
+import { messagesFor, type Locale as Lang } from '../locales';
 import { LanguageLabel, LanguageSwitch } from './presentation';
 import './sidebar.css';
 export function Icon({ name }: { name: string }) {
@@ -370,7 +370,7 @@ export function Assistant({
       ? 'b912b.png'
       : isCategories
         ? 'b009e.png'
-        : '43f1b.webp';
+        : 'home-mascot.webp';
   const greeting = historyScreen
     ? sk
       ? ['Pokračujeme', 'v hľadaní?']
@@ -443,10 +443,16 @@ export function Assistant({
       <div className="mascot-scene">
         <img className="mascot" src={`/alpha/${mascot}`} alt="" />
         <img className="mascot-fade" src="/alpha/edc1c.svg" alt="" />
-        <p className={showDiscoveryGreeting ? 'discovery-greeting' : undefined}>
-          <span>{greeting[0]}</span>
-          <span>{greeting[1]}</span>
-        </p>
+        {isHome && !historyScreen ? (
+          <h2 className="mascot-headline">{messagesFor(lang).homeHeadline}</h2>
+        ) : (
+          <p
+            className={showDiscoveryGreeting ? 'discovery-greeting' : undefined}
+          >
+            <span>{greeting[0]}</span>
+            <span>{greeting[1]}</span>
+          </p>
+        )}
       </div>
       <div
         id="assistant-suggestions"

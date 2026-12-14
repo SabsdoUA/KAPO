@@ -680,7 +680,7 @@ small {
   outline: 1px solid var(--line);
   outline-offset: -1px;
 }
-.mascot-scene p {
+.mascot-scene :is(p, h2) {
   position: absolute;
   z-index: 2;
   top: 14.3%;
@@ -699,13 +699,22 @@ small {
 .mascot-scene p span {
   display: block;
 }
-:root[data-theme='light'] .mascot-scene p {
+:root[data-theme='light'] .mascot-scene :is(p, h2) {
   border-color: var(--line);
   background: color-mix(in srgb, var(--panel) 95%, transparent);
   color: var(--ink);
 }
 .mascot-scene .discovery-greeting {
   font-size: 1.25rem;
+}
+.mascot-scene .mascot-headline {
+  /* Stays in the empty top-left so the capybara on the right is never covered. */
+  top: 8%;
+  max-width: 46%;
+  margin: 0;
+  font-size: max(1rem, 15px);
+  line-height: 1.3;
+  text-wrap: balance;
 }
 .assistant-content {
   padding: 1rem 1rem 0;
@@ -1222,6 +1231,9 @@ small {
   }
   .shell-home .assistant-reset {
     margin-left: 0;
+  }
+  .shell-home .assistant[data-expanded] .mascot-scene {
+    display: block;
   }
   .shell-home
     .assistant:not([data-expanded])
