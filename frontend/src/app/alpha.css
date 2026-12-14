@@ -672,15 +672,15 @@ small {
 :root[data-theme='light'] .mascot-fade {
   display: none;
 }
-:root[data-theme='light'] .mascot-scene::before {
-  content: none;
+:root[data-theme='light'] .mascot-scene::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 28%;
+  background: linear-gradient(to bottom, transparent, var(--panel));
+  pointer-events: none;
 }
-:root[data-theme='light'] .mascot {
-  border-radius: var(--radius-lg);
-  outline: 1px solid var(--line);
-  outline-offset: -1px;
-}
-.mascot-scene :is(p, h2) {
+.mascot-scene :is(p, .mascot-headline) {
   position: absolute;
   z-index: 2;
   top: 14.3%;
@@ -699,11 +699,6 @@ small {
 .mascot-scene p span {
   display: block;
 }
-:root[data-theme='light'] .mascot-scene :is(p, h2) {
-  border-color: var(--line);
-  background: color-mix(in srgb, var(--panel) 95%, transparent);
-  color: var(--ink);
-}
 .mascot-scene .discovery-greeting {
   font-size: 1.25rem;
 }
@@ -715,6 +710,20 @@ small {
   font-size: max(1rem, 15px);
   line-height: 1.3;
   text-wrap: balance;
+}
+:root[data-theme='light'] .mascot-scene .mascot-headline {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--panel) 95%, transparent);
+  color: var(--ink);
+}
+:root[data-theme='light'] .mascot-scene[data-home-mascot]::before,
+:root[data-theme='light'] .mascot-scene[data-home-mascot]::after {
+  content: none;
+}
+:root[data-theme='light'] .mascot-scene[data-home-mascot] .mascot {
+  border-radius: var(--radius-lg);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
 }
 .assistant-content {
   padding: 1rem 1rem 0;
@@ -1232,7 +1241,7 @@ small {
   .shell-home .assistant-reset {
     margin-left: 0;
   }
-  .shell-home .assistant[data-expanded] .mascot-scene {
+  .shell-home .assistant[data-expanded] .mascot-scene[data-home-mascot] {
     display: block;
   }
   .shell-home

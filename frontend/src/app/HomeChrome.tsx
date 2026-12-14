@@ -364,13 +364,16 @@ export function Assistant({
   const expanded = mobileExpanded ?? activeConversation;
   const isListing = useMatch('/listings/:id') !== null;
   const showDiscoveryGreeting = isHome || isCategories || isListing;
+  const showHomeMascot = isHome && !historyScreen;
   const mascot = historyScreen
     ? 'history-mascot.webp'
     : isListing
       ? 'b912b.png'
       : isCategories
         ? 'b009e.png'
-        : 'home-mascot.webp';
+        : showHomeMascot
+          ? 'home-mascot.webp'
+          : '43f1b.webp';
   const greeting = historyScreen
     ? sk
       ? ['Pokračujeme', 'v hľadaní?']
@@ -440,10 +443,13 @@ export function Assistant({
           <Icon name="f7e17" />
         </button>
       </header>
-      <div className="mascot-scene">
+      <div
+        className="mascot-scene"
+        data-home-mascot={showHomeMascot || undefined}
+      >
         <img className="mascot" src={`/alpha/${mascot}`} alt="" />
         <img className="mascot-fade" src="/alpha/edc1c.svg" alt="" />
-        {isHome && !historyScreen ? (
+        {showHomeMascot ? (
           <h2 className="mascot-headline">{messagesFor(lang).homeHeadline}</h2>
         ) : (
           <p
