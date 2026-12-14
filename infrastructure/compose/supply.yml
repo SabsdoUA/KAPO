@@ -178,3 +178,20 @@ services:
       mailpit:
         condition: service_started
     environment: *search_notifications
+  ollama:
+    # Local model runner for AI/Search and Moderation; enabled by bootstrap when .env points to http://ollama:11434.
+    image: ollama/ollama@sha256:1cabd20e1762a7a8444bf4a7110b346d923cd77ab6c97c984434140638c913ec
+    profiles: [ollama]
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: '1'
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '3'
+      OLLAMA_CONTEXT_LENGTH: '4096'
+    volumes: [ollama-models:/root/.ollama]
+    ports: ['127.0.0.1:11434:11434']
+    logging:
+      options: {max-size: 10m, max-file: '3'}
+volumes:
+  ollama-models:
+    name: kapo-local-models

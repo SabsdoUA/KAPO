@@ -67,23 +67,20 @@ Google authentication uses server-side authorization-code exchange, PKCE, nonce,
 
 The verified Alpha uses the bilingual parser and PostgreSQL lexical ranking with local BGE-M3 vectors. Marketplace search uses current approved seller listings. When those have no exact match, local Alpha may also show its separately labeled, non-purchasable catalog examples.
 
-On a fresh machine, start the Supply profile once to create the Compose network, then create the private model server and download its embedding model.
+The model server is the `ollama` service in `infrastructure/compose/supply.yml` (Compose profile `ollama`, container `kapo-local-ollama-1`, models in the `kapo-local-models` volume, API on `127.0.0.1:11434`). The Alpha bootstrap enables that profile whenever `.env` sets `AI_SEARCH_OLLAMA_URL` or `MODERATION_OLLAMA_URL` to `http://ollama:11434`; the test stack never starts it. Set the values below, rerun the Supply bootstrap command, then download the models once:
 
 ```powershell
-docker run -d --name kapo-local-ollama --restart unless-stopped --network kapo-local_default --network-alias ollama -e OLLAMA_NO_CLOUD=1 -e OLLAMA_NUM_PARALLEL=1 -e OLLAMA_MAX_LOADED_MODELS=3 -v kapo-local-models:/root/.ollama ollama/ollama:0.40.18
-docker exec kapo-local-ollama ollama pull bge-m3
-docker exec kapo-local-ollama ollama pull qwen3:0.6b
-docker exec kapo-local-ollama ollama pull qwen3.5:9b
-docker exec kapo-local-ollama ollama pull hf.co/ggml-org/SmolVLM-256M-Instruct-GGUF:Q8_0
+docker exec kapo-local-ollama-1 ollama pull bge-m3
+docker exec kapo-local-ollama-1 ollama pull qwen3:0.6b
+docker exec kapo-local-ollama-1 ollama pull qwen3.5:9b
+docker exec kapo-local-ollama-1 ollama pull hf.co/ggml-org/SmolVLM-256M-Instruct-GGUF:Q8_0
 ```
 
-If the Ollama container already exists and is stopped, run `docker start kapo-local-ollama` instead. If the Compose network was recreated, attach the existing container to the new network with `docker network connect --alias ollama kapo-local_default kapo-local-ollama`.
-
-Set these values in the local `.env`, then rerun the Supply bootstrap command. The Search worker indexes missing vectors. Run `docker exec kapo-local-ai-search-1 python -m django index_embeddings` to fill the index immediately.
+The Search worker indexes missing vectors. Run `docker exec kapo-local-ai-search-1 python -m django index_embeddings` to fill the index immediately.
 
 ```dotenv
 AI_MODEL=rules
-AI_SEARCH_OLLAMA_URL=http://kapo-local-ollama:11434
+AI_SEARCH_OLLAMA_URL=http://ollama:11434
 AI_SEARCH_OLLAMA_MODEL=qwen3.5:9b
 KAPO_OLLAMA_THREADS=4
 AI_SEARCH_EMBEDDING_MODEL=bge-m3
@@ -94,7 +91,7 @@ MODERATION_OLLAMA_MODEL=qwen3:0.6b
 KAPO_OLLAMA_KEEP_RESIDENT=1
 ```
 
-The resident-model option is intended for the dedicated Docker runner at `http://ollama:11434`. It keeps BGE-M3, the Moderation Qwen model and the search model loaded across idle periods. With `qwen3.5:9b` the three runners use roughly 9 GB on this host. The Search and Moderation workers check for unloaded models every 30 seconds and preload them separately from user requests. After an Ollama restart, check both models with `docker exec kapo-local-ollama ollama ps`. To restore idle expiry, set `KAPO_OLLAMA_KEEP_RESIDENT=0`, recreate the application services, and restart Ollama to clear the models already in memory.
+The resident-model option is intended for the dedicated Docker runner at `http://ollama:11434`. It keeps BGE-M3, the Moderation Qwen model and the search model loaded across idle periods. With `qwen3.5:9b` the three runners use roughly 9 GB on this host. The Search and Moderation workers check for unloaded models every 30 seconds and preload them separately from user requests. After an Ollama restart, check both models with `docker exec kapo-local-ollama-1 ollama ps`. To restore idle expiry, set `KAPO_OLLAMA_KEEP_RESIDENT=0`, recreate the application services, and restart Ollama to clear the models already in memory.
 
 ### Described needs
 

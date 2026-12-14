@@ -163,6 +163,10 @@ try {
                 }
             }
             $appCompose += @('-f','infrastructure/compose/supply.yml','-f','infrastructure/compose/orders.yml')
+            # The test stack shares the Alpha model runner's port and volume, so only the Alpha starts it.
+            if (-not $TestStack -and (Select-String -Quiet -LiteralPath $envPath -Pattern '^(AI_SEARCH|MODERATION)_OLLAMA_URL=http://ollama:')) {
+                $appCompose += @('--profile','ollama')
+            }
             $active.services += @([pscustomobject]@{name='moderation'}, [pscustomobject]@{name='ai-search'}, [pscustomobject]@{name='messaging'}, [pscustomobject]@{name='commerce'})
             foreach ($topic in @('kapo.supply.events', 'kapo.events.dlq')) {
                 & docker @appCompose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $topic --partitions 1 --replication-factor 1
