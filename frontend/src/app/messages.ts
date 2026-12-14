@@ -18,6 +18,7 @@ export const sk = {
   pickup: 'Osobný odber',
   used: 'Použité',
   sort: 'Zoradiť',
+  homeHeadline: 'Napíš, čo hľadáš, a nájdem ti inzeráty',
 };
 export const en: typeof sk = {
   categories: 'Categories',
@@ -39,5 +40,6 @@ export const en: typeof sk = {
   pickup: 'Local pickup',
   used: 'Used',
   sort: 'Sort',
+  homeHeadline: 'Tell me what you need and I’ll find listings',
 };
 export type Strings = typeof sk;
