@@ -23,6 +23,7 @@ Hlavná lokálna verzia (Alpha) beží na **http://localhost:8080**.
   - [Profil, obľúbené a nastavenia](#profil-obľúbené-a-nastavenia)
   - [Jazyky a témy](#jazyky-a-témy)
 - [Použitie AI](#použitie-ai)
+- [Problémové scenáre a ich riešenia](#problémové-scenáre-a-ich-riešenia)
 - [Spustenie lokálne](#spustenie-lokálne)
 - [Nasadenie zmien na localhost:8080](#nasadenie-zmien-na-localhost8080)
 - [Testy a kontroly](#testy-a-kontroly)
@@ -184,12 +185,13 @@ Kód: `backend/messaging/kapo/`, `frontend/src/features/messaging/`.
 
 - Objednávka jedného kusu z detailu inzerátu (`/checkout/:id`). Cena a doprava sa vždy prepočítajú na serveri.
 - Predávajúci objednávku prijme alebo odmietne; prijatie rezervuje kus v Marketplace.
-- Doprava: **Packeta** (výdajné miesto, Z-BOX, doručenie na adresu) a **GLS** (MyGLS API). Výber výdajného miesta, vytvorenie zásielky, štítok, odovzdanie a sledovanie.
+- Doprava: **Packeta** (výdajné miesto, Z-BOX, doručenie na adresu) a **GLS** (MyGLS API). Kupujúci vyberie výdajné miesto alebo box vyhľadaním podľa mesta či PSČ.
+- GLS: KAPO vytvorí zásielku cez API, vytlačí štítok a sleduje odovzdanie. Packeta: predávajúci vytvorí zásielku vo svojej aplikácii Packeta a v KAPO potvrdí jej číslo (pozri [scenár 2](#scenár-2-objednávanie-cez-packetu)).
 - Platby: iba označený **testovací poskytovateľ**, skutočné peniaze sa nepohybujú.
 - Ochrana kupujúceho: po potvrdení prevzatia beží 24-hodinová kontrola, počas nej sa dá otvoriť spor, ktorý rieši personál (`/operations/disputes`).
 - Nákupy a predaje na `/purchases`, detail na `/orders/:id`. Košík bol nahradený obľúbenými.
 
-Bez vyplnených prístupových údajov dopravcov sa doprava neponúka. Packeta nemá sandbox: so skutočnými údajmi vytvára skutočné zásielky (bez poplatku, kým zásielka nevstúpi do siete). Kód: `backend/commerce/kapo/orders.py`, `carriers/`, `inspection.py`.
+Bez vyplnených prístupových údajov dopravcov sa doprava neponúka. Kód: `backend/commerce/kapo/orders.py`, `carriers/`, `inspection.py`.
 
 ### Hodnotenia predávajúcich
 
@@ -249,6 +251,78 @@ docker exec kapo-local-ai-search-1 python -m django index_embeddings
 ```
 
 Na CPU trvá prvá odpoveď na opísanú potrebu približne 25–35 s a posúdenie modelom ďalších zhruba 60 s. Podrobnosti: [lokálna príručka](spec-kit/docs/local-development.md#run-local-semantic-search).
+
+## Problémové scenáre a ich riešenia
+
+Tri situácie, pri ktorých jednoduché riešenie nestačilo, a ako ich KAPO rieši.
+
+### Scenár 1: platba „neprišla"
+
+**Problém.** Kupujúci zaplatí, ale odpoveď platobnej brány sa stratí (timeout, výpadok siete, reštart kontajnera). KAPO nevie, či peniaze odišli. Obe jednoduché reakcie sú zlé:
+
+- zopakovať platbu → kupujúci môže zaplatiť dvakrát,
+- označiť ju ako neúspešnú → peniaze môžu byť strhnuté, ale objednávka nevznikne a tovar sa uvoľní ďalšiemu kupujúcemu.
+
+To isté platí medzi službami: ak sa Marketplace zmení, ale správa pre ostatné služby sa stratí, systém sa rozíde.
+
+**Riešenie: najprv trvalý záznam, potom sieť, a každý krok sa dá bezpečne zopakovať.**
+
+1. **Pokus o platbu je stavový automat** (`backend/commerce/kapo/checkout.py`, API `/api/v1/checkout/attempts`): `reserving → paying → paid`, alebo `failed`, alebo **`unknown`**. Pred volaním brány sa tovar zarezervuje v Marketplace, takže ho medzitým nikto iný nekúpi.
+2. **ID pokusu je kľúč platby (idempotency key).** `payments.charge()` najprv cez `lookup()` zistí, či platba s týmto kľúčom už existuje, a ak áno, vráti ju. Opakovanie preto nikdy nestrhne peniaze druhýkrát. Rovnako refundácie (`order:<id>`) a výplata predávajúcemu (kľúč = ID objednávky).
+3. **Stratená odpoveď = stav `unknown`, nie chyba.** Tovar zostáva rezervovaný, kým sa výsledok nezistí.
+4. **Worker dorovná výsledok.** `work_commerce` každých pár sekúnd spustí `checkout.reconcile()`: pri `unknown` sa opýta brány cez `lookup()`. Ak platba existuje, vytvorí objednávky; ak nie, uvoľní rezerváciu a pokus skončí ako `PAYMENT_NOT_TAKEN`. Rovnako dorovnáva prerušené pokusy v stave `paying`.
+5. **Žiadne sieťové volanie vo vnútri databázovej transakcie** a správy k objednávke sa zaradia do fronty v tej istej transakcii ako zmena, ktorú opisujú.
+6. **Peniaze predávajúcemu až po 24 h kontrole** (`inspection.py`): otvorený spor výplatu zablokuje a refundácia ide tou istou bezpečnou cestou.
+
+**Kafka a rovnaké pravidlá medzi službami.** Udalosti medzi Marketplace, Moderation, AI/Search a Notifications idú cez Kafka (téma `kapo.supply.events`) podľa vzoru transactional outbox / inbox (`packages/service-support/kapo_support/events.py`):
+
+- udalosť (napr. `listing.submitted`, `moderation.decided`, `saved_search.matched`) sa zapíše do tabuľky **outbox v tej istej transakcii** ako samotná zmena, takže sa nemôže stratiť ani vzniknúť bez zmeny,
+- `OutboxRelay` si riadok prenajme (lease), publikuje ho do Kafky **mimo transakcie** a až potom ho označí ako odoslaný; po páde sa odošle znova (at-least-once),
+- príjemca si ID udalosti zapíše do tabuľky **inbox** a duplicitu ignoruje; kontroluje aj poradie verzií,
+- offset v Kafke sa potvrdí **až po trvalom spracovaní**, chybné správy idú do `kapo.events.dlq`.
+
+Commerce používa ten istý princíp (trvalý záznam + idempotentný kľúč + worker, ktorý dorovná rozpracované kroky) nad vlastnou databázou. Platobná brána je v Alpha iba testovacia (`payments.py`); výpadok sa dá nasimulovať cez `SimulatedFault` (`payment_unknown`, `payment_declined`) a overiť, že sa nič nezaplatí dvakrát.
+
+### Scenár 2: objednávanie cez Packetu
+
+**Cieľ.** Kupujúci si má v KAPO objednať vec s doručením na výdajné miesto Packeta, do Z-BOXu alebo na adresu na Slovensku.
+
+**Problémy prvej verzie (plná API integrácia):**
+
+- Packeta **nemá sandbox**. S ostrými údajmi `createPacket` vytvára skutočné zásielky.
+- Packeta **nevie vyhľadať zásielku podľa čísla objednávky**. Ak volanie `createPacket` vyprší, nedá sa zistiť, či zásielka vznikla, a opakovanie môže vytvoriť druhú.
+- Rozmery, váhu a konečnú cenu si Packeta pýta pri podaní zásielky, KAPO ich vopred nepozná.
+
+**Riešenie (zjednodušený tok):**
+
+1. **Výber miesta.** Kupujúci hľadá výdajné miesto alebo Z-BOX podľa mesta či PSČ. Zoznam pochádza z oficiálneho feedu Packeta v5 (potrebný `PACKETA_API_KEY`, cache 6 h, `commerce/kapo/points.py`). Server si zvolené miesto pri odoslaní znova overí, takže názov a adresu neberie z prehliadača.
+2. **Údaje príjemcu podľa služby** (`rates.py`): výdajné miesto potrebuje meno a e-mail, Z-BOX telefón (kód SMS), adresa celú adresu. Cena dopravy sa vždy počíta na serveri.
+3. **Predávajúci objednávku prijme**, čím sa kus zarezervuje v Marketplace (druhé prijatie toho istého kusu zlyhá).
+4. **Predávajúci vytvorí zásielku vo svojej aplikácii Packeta** (tam zadá rozmery a váhu) a do KAPO zadá jej číslo. KAPO overí formát `Z` + 8–12 číslic a zásielku uloží.
+5. Kupujúci aj predávajúci dostanú kartu objednávky v chate, sledovanie je odkazom na verejnú stránku Packeta. Zrušenie nepodanej zásielky robí predávajúci v Packete.
+
+Tak nevznikajú duplicitné ani „siroty" zásielky a KAPO nepotrebuje ostré API heslo na vytváranie zásielok. Adaptér `carriers/packeta.py` (REST/XML) v kóde zostáva. GLS, ktorý má testovacie prostredie a vyhľadanie podľa `ClientReference`, ide plne cez API vrátane štítka a sledovania. Kód: `backend/commerce/kapo/orders.py`, `frontend/src/features/orders/OrderParts.tsx`.
+
+### Scenár 3: ako funguje AI
+
+**Problém.** Kupujúci často nenapíše názov produktu, ale potrebu („darček pre priateľku", „chcem začať s hudbou"), a to po slovensky, anglicky alebo ukrajinsky. Klasický fulltext tu nič nenájde. Model zasa na CPU odpovedá desiatky sekúnd, nesmie si vymýšľať inzeráty ani obchádzať filtre a nesmie posielať údaje do cloudu.
+
+**Riešenie: lokálne modely v Ollame a viac vrstiev, kde každá má zálohu.**
+
+```
+požiadavka ─► porozumenie (Qwen) ─► hybridné vyhľadávanie (fulltext + BGE-M3) ─► výsledok hneď
+                                                                    └─► posúdenie modelom ─► spresnený výsledok
+```
+
+1. **Porozumenie** (`understanding.py`). Qwen prečíta otázku aj predchádzajúce správy rozhovoru a vráti štruktúrovaný JSON: druhy vecí, rozpočet v EUR, stav, lokalitu, vylúčenia alebo jednu doplňujúcu otázku. Výstup sa validuje proti povoleným poliam (`search_schema.py`). Ak model zlyhá, použije sa offline SK/EN parser.
+2. **Hybridné vyhľadávanie** (`search.py`, `candidates.py`). Najprv tvrdé filtre (cena, kategória, stav, doprava, lokalita, vek inzerátu), potom PostgreSQL fulltext a vektory **BGE-M3** v pgvector. Vektor obsahuje názov, popis, kategóriu aj atribúty, takže sa inzerát nájde aj bez spoločného slova. Výsledky sa spoja podľa poradia.
+3. **Okamžitá odpoveď.** Stránka hneď ukáže výsledok z indexu. Krátke dopyty, ktoré index pozná („iphone 16 pro"), model vôbec nevolajú.
+4. **Posúdenie modelom** (`judging.py`). Pri opísanej potrebe model prečíta najlepších kandidátov a označí ich ako vhodné, možno vhodné (zobrazia sa ako podobné) alebo nesúvisiace, s krátkym dôvodom na karte. Model vyberá **iba z inzerátov, ktoré už prešli filtrami**, takže nemôže rozšíriť rozpočet ani ukázať niečo mimo katalógu. Ak je zaneprázdnený alebo pomalý, zostáva výsledok z indexu.
+5. **Obohatenie na pozadí** (`enrichment.py`). Keď dve minúty nikto nehľadá, model pripíše k inzerátom iné názvy, použitia a typických kupujúcich v EN/SK/UK. Pri prvom vyhľadávaní okamžite prestane.
+6. **Fotky** (`visual_search.py`). Až 3 fotky sa očistia a zmenšia, SmolVLM ich popíše a popis ide do toho istého vyhľadávania.
+7. **Moderovanie** (`moderation/kapo/`). Najprv pevné pravidlá zakázaného tovaru, potom Qwen3 0.6B. Rovnako sa kontrolujú správy v chate pred doručením.
+
+**Výkon na CPU.** Ollama znovu načíta model pri každej zmene počtu vlákien alebo kontextu, preto každé volanie posiela rovnaké `num_ctx` a `KAPO_OLLAMA_THREADS`. S `KAPO_OLLAMA_KEEP_RESIDENT=1` zostávajú BGE-M3, model moderovania a model vyhľadávania v pamäti (približne 9 GB). Na 8-jadrovom CPU dali 4 vlákna asi 3,4 tokenu/s oproti asi 1 pri 8 vláknach. Hostia majú limit 10 úspešných AI otázok denne.
 
 ## Spustenie lokálne
 
