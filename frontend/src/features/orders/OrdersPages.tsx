@@ -1,12 +1,15 @@
+import { PagePending } from '../../components/primitives';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { authPaths } from '../../app/authPaths';
 import { ListingPhoto, price } from '../../app/listingUi';
+import { Glyph } from '../../components/Glyph';
 import type { Locale } from '../../locales';
 import { listOrders, loadOrder, OrderError, type Order } from './api';
 import { errorMessage, serviceLabel, statusLabel } from './labels';
 import { deliveryText, OrderPanel } from './OrderParts';
 import { PurchaseReview } from './Reviews';
+import '../privacy/privacySettings.css';
 import './orders.css';
 
 function SignInPrompt({ lang, next }: { lang: Locale; next: string }) {
@@ -104,7 +107,7 @@ export function OrderPage({
           lang={lang}
         />
       ) : (
-        <p role="status">{sk ? 'Načítavam…' : 'Loading…'}</p>
+        <PagePending>{sk ? 'Načítavam…' : 'Loading…'}</PagePending>
       )}
       {created && (
         <p className="checkout-hint">
@@ -145,15 +148,8 @@ export function PurchasesPage({
   }, [signedIn, attempt]);
   if (!signedIn) return <SignInPrompt lang={lang} next="purchases" />;
   return (
-    <section className="checkout orders-list">
-      <header className="checkout-header">
-        <h1>{sk ? 'Moje nákupy' : 'My purchases'}</h1>
-        <p>
-          {sk
-            ? 'Žiadosti o kúpu, ktoré si poslal, a ich stav.'
-            : 'Purchase requests you sent and their status.'}
-        </p>
-      </header>
+    <section className="orders-list">
+      <h1 className="sr-only">{sk ? 'Moje nákupy' : 'My purchases'}</h1>
       {error ? (
         <p role="alert" className="failure">
           {errorMessage(lang, error)}{' '}
@@ -166,16 +162,19 @@ export function PurchasesPage({
           </button>
         </p>
       ) : !items ? (
-        <p role="status">{sk ? 'Načítavam…' : 'Loading…'}</p>
+        <PagePending>{sk ? 'Načítavam…' : 'Loading…'}</PagePending>
       ) : items.length === 0 ? (
-        <div className="empty-state">
-          <h2>{sk ? 'Zatiaľ žiadne nákupy' : 'No purchases yet'}</h2>
+        <div className="settings-card empty-state">
+          <h2>
+            <Glyph name="package" />
+            {sk ? 'Zatiaľ žiadne nákupy' : 'No purchases yet'}
+          </h2>
           <p>
             {sk
               ? 'Keď pošleš žiadosť o kúpu, nájdeš ju tu.'
               : 'Purchase requests you send appear here.'}
           </p>
-          <Link className="button" to="/">
+          <Link className="button settings-action" to="/">
             {sk ? 'Prehliadať ponuky' : 'Browse listings'}
           </Link>
         </div>

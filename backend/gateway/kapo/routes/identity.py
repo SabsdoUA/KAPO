@@ -153,7 +153,16 @@ def mount_identity(
             await search.dispatch(scope, receive, send, exchange, "notifications-web", 8000)
             return
         if search_key and search.route_for(path):
-            await search.dispatch(scope, receive, send, exchange, search_host, search_port)
+            await search.dispatch(
+                scope,
+                receive,
+                send,
+                exchange,
+                search_host,
+                search_port,
+                search_key=search_key,
+                messaging_key=messaging_key,
+            )
             return
         supply = marketplace_route(path) or order_route(path)
         if supply is not None:

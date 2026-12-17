@@ -2,12 +2,22 @@ import { useState } from 'react';
 import type { Lang } from './HomeChrome';
 import { Icon } from './HomeChrome';
 import type { Strings } from './messages';
-export const price = (cents: number, lang: Lang) =>
-  new Intl.NumberFormat(lang === 'sk' ? 'sk-SK' : 'en-IE', {
-    style: 'currency',
-    currency: 'EUR',
-    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
-  }).format(cents / 100);
+const euroFormats = new Map<string, Intl.NumberFormat>();
+export const price = (cents: number, lang: Lang) => {
+  const digits = cents % 100 === 0 ? 0 : 2;
+  const key = lang + digits;
+  let format = euroFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(lang === 'sk' ? 'sk-SK' : 'en-IE', {
+      style: 'currency',
+      currency: 'EUR',
+      minimumFractionDigits: digits,
+    });
+    euroFormats.set(key, format);
+  }
+  return format.format(cents / 100);
+};
+
 export function Failure({
   t,
   retry,
@@ -30,6 +40,7 @@ export type PageProps = {
   t: Strings;
   lang: Lang;
   accountId?: string | undefined;
+  sessionPending?: boolean;
   favoritesLoading?: boolean;
   favoritePending?: (id: string) => boolean;
   saved: ReadonlySet<string>;
@@ -53,6 +64,8 @@ export function ListingPhoto({
     <img
       src={src}
       alt={alt}
+      decoding="async"
+      fetchPriority={lazy ? 'low' : 'auto'}
       loading={lazy ? 'lazy' : undefined}
       data-cover={cover}
       onError={() => setFailedSrc(src)}

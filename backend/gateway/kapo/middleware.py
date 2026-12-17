@@ -144,6 +144,12 @@ class GatewayAuth:
             header = _header(headers, b"x-csrf-token")
             if resolution.state == SessionState.AUTHENTICATED:
                 allowed = valid_csrf(cookie, header, session, key=self.csrf_key)
+            elif (
+                route.guest_csrf and resolution.state == SessionState.INVALID and len(cookie) == 64
+            ):
+                # The browser can retain both cookies after server-side expiry or revocation.
+                # Verify their binding for guest commands only. No actor is restored.
+                allowed = valid_csrf(cookie, header, session, key=self.csrf_key)
             else:
                 allowed = (
                     route.guest_csrf

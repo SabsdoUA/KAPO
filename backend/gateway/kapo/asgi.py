@@ -82,6 +82,7 @@ def proxy_catalog(
 
 
 def static_response(path: str, method: str) -> tuple[int, list[tuple[bytes, bytes]], bytes]:
+    cache = b"no-store"
     status, content, mime = 404, b'{"code":"not_found"}', "application/json"
     if method not in ("GET", "HEAD"):
         status, content = 405, b'{"code":"method_not_allowed"}'
@@ -98,11 +99,18 @@ def static_response(path: str, method: str) -> tuple[int, list[tuple[bytes, byte
             if target.is_file():
                 status, content = 200, target.read_bytes()
                 mime = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+                # Only successful static files qualify. HTML and session/API responses
+                # must always come from the current deployment and account.
+                asset = target.relative_to(root).as_posix()
+                if re.fullmatch(r"assets/[\w.-]+-[\w-]{8,}\.(js|css)", asset):
+                    cache = b"public, max-age=31536000, immutable"
+                elif re.fullmatch(r"alpha/[\w.-]+\.(svg|woff2|webp|jpeg|png)", asset):
+                    cache = b"private, max-age=300"
     headers = [
         (b"content-type", mime.encode()),
         (b"content-length", str(len(content)).encode()),
         (b"x-content-type-options", b"nosniff"),
-        (b"cache-control", b"no-store"),
+        (b"cache-control", cache),
         (
             b"content-security-policy",
             b"default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; object-src 'none'",

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ListingById } from './ListingDetailPage';
+import { useCallback, useState } from 'react';
+import { ListingById } from './ListingRoute';
 import { listingCondition } from './listingCondition';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { ListingSummary, SearchResult } from './api/generated';
@@ -14,6 +14,7 @@ import {
 import { ListingComparison } from '../features/search/ListingComparison';
 import { LanguageLabel } from './presentation';
 import { Dialog } from '../components/Dialog';
+import './searchResults.css';
 
 function constraintLabel(reason: string, sk: boolean) {
   const field = reason.replace(/ \(unknown\)$/, '');
@@ -42,10 +43,38 @@ export function Card({
   reason?: string | undefined;
 } & PageProps) {
   const [open, setOpen] = useState(false);
+  // Native lazy loading can fetch several screens beyond the catalog scrollport.
+  const [nearby, setNearby] = useState(false);
+  const watchPhoto = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    if (!window.IntersectionObserver) {
+      setNearby(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          setNearby(true);
+        }
+      },
+      { rootMargin: '120px 0px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   return (
     <article className="card">
       <Link to={'/listings/' + item.id}>
-        <ListingPhoto src={item.image_url} alt="" lang={props.lang} lazy />
+        {nearby || !item.image_url ? (
+          <ListingPhoto src={item.image_url} alt="" lang={props.lang} lazy />
+        ) : (
+          <div
+            className="listing-photo-placeholder"
+            aria-hidden="true"
+            ref={watchPhoto}
+          />
+        )}
         <div className="listing-card-copy">
           <strong>{item.title}</strong>
           {(item.review_pending || !item.purchase_eligible) && (
@@ -103,9 +132,9 @@ export function Catalog(
   const category = params.get('category') || '';
   const sort = params.get('sort') || 'relevance';
   const q = (params.get('q') || '').trim();
-  const list = useCatalog(category, sort, q);
-  const cats = useCategories();
   const activeSearch = category || q ? undefined : props.discovery;
+  const list = useCatalog(category, sort, q, !activeSearch);
+  const cats = useCategories(Boolean(category));
   const previewAlternatives = activeSearch?.catalog_preview_alternatives ?? [];
   const similar = activeSearch?.similar_matches ?? [];
   const previewSimilar = activeSearch?.catalog_preview_similar ?? [];
@@ -114,7 +143,7 @@ export function Catalog(
     previewAlternatives.length ||
     previewSimilar.length
   );
-  const items = activeSearch?.exact_matches ?? list.data;
+  const items = activeSearch ? activeSearch.exact_matches : list.data;
   // The AI's short note on why a listing suits the buyer's request.
   const reasonFor = (id: string) => {
     const value = activeSearch?.reasons?.[id];
@@ -155,7 +184,7 @@ export function Catalog(
     ['views', isSk ? 'Populárne' : 'Popular'],
   ] as const;
   const isFiltered = Boolean(category || q);
-  const controls = (
+  const controls = !activeSearch && (
     <div className="hero-controls">
       <div className="segmented sort-tabs" role="group" aria-label={t.sort}>
         {sorts.map(([value, label]) => (
@@ -169,18 +198,21 @@ export function Catalog(
           </button>
         ))}
       </div>
-      {items && (
-        <span className="count" aria-live={activeSearch ? undefined : 'polite'}>
-          {count} {countLabel}
-        </span>
-      )}
+      <span
+        className="count"
+        aria-live="polite"
+        aria-hidden={!items || undefined}
+      >
+        {count} {countLabel}
+      </span>
     </div>
   );
   return (
-    <section className="catalog">
-      {activeSearch ? (
-        controls
-      ) : (
+    <section
+      className="catalog"
+      aria-busy={!activeSearch && list.isPlaceholderData}
+    >
+      {!activeSearch && (
         <header className="hero surface-dark">
           <h1>
             <LanguageLabel
@@ -203,13 +235,6 @@ export function Catalog(
           </h1>
           {controls}
         </header>
-      )}
-      {activeSearch && activeSearch.exact_matches.length >= 2 && (
-        <ListingComparison
-          key={activeSearch.session_id + ':' + activeSearch.version}
-          listings={activeSearch.exact_matches}
-          locale={lang}
-        />
       )}
       {isFiltered && (
         <div className="active-filters">
@@ -235,7 +260,30 @@ export function Catalog(
           )}
         </div>
       )}
-      <div>
+      <div className={activeSearch ? 'ai-results' : undefined}>
+        {activeSearch && (
+          <header className="ai-results-heading">
+            <h1>
+              {activeSearch.visual_search
+                ? isSk
+                  ? 'Presné zhody modelu'
+                  : 'Exact model matches'
+                : isSk
+                  ? 'Zodpovedajúce ponuky'
+                  : 'Matching listings'}
+            </h1>
+            <span className="count">
+              {count} {countLabel}
+            </span>
+          </header>
+        )}
+        {activeSearch && activeSearch.exact_matches.length >= 2 && (
+          <ListingComparison
+            key={activeSearch.session_id + ':' + activeSearch.version}
+            listings={activeSearch.exact_matches}
+            locale={lang}
+          />
+        )}
         {!activeSearch && list.isPending ? (
           <>
             <p role="status" className="sr-only">
@@ -256,25 +304,28 @@ export function Catalog(
         ) : !activeSearch && list.isError ? (
           <Failure t={t} retry={() => void list.refetch()} />
         ) : items?.length ? (
-          <>
-            {activeSearch?.visual_search && (
-              <h2>{isSk ? 'Presné zhody modelu' : 'Exact model matches'}</h2>
-            )}
-            <div className="grid">
-              {items.map((i) => (
-                <Card
-                  key={i.id}
-                  item={i}
-                  verifiedFacts={!!activeSearch}
-                  reason={reasonFor(i.id)}
-                  {...props}
-                />
-              ))}
-            </div>
-          </>
-        ) : similar.length ? null : (
+          <div className="grid">
+            {items.map((i) => (
+              <Card
+                key={i.id}
+                item={i}
+                verifiedFacts={!!activeSearch}
+                reason={reasonFor(i.id)}
+                {...props}
+              />
+            ))}
+          </div>
+        ) : similar.length ? (
+          <p className="ai-results-note">
+            {isSk
+              ? 'Nenašli sme presnú zhodu. Skús tieto podobné ponuky.'
+              : 'No exact matches found. Try these similar listings.'}
+          </p>
+        ) : (
           <p>
-            {!hasPreviews && `${t.empty} · `}
+            {!hasPreviews &&
+              !activeSearch?.alternatives.length &&
+              `${t.empty} · `}
             <Link to="/" onClick={props.resetDiscovery}>
               {t.clear}
             </Link>

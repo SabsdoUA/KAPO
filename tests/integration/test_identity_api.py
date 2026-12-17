@@ -135,7 +135,7 @@ from django.test import RequestFactory, override_settings
 from kapo import accounts
 from kapo.api import accounts as api
 from kapo.models import AccountMail, IdentityEvidence, ProfileVerification
-from kapo_support.auth import SESSION_COOKIE, sign_context
+from kapo_support.auth import CSRF_COOKIE, SESSION_COOKIE, sign_context
 
 key = "gateway-fixture-signing-key-for-identity"
 csrf_key = "gateway-fixture-browser-csrf-for-identity"
@@ -167,12 +167,19 @@ with override_settings(IDENTITY_CALLER_KEYS={"gateway": key}, IDENTITY_BROWSER_C
     assert verify.status_code == 200
     response = api.login(request("POST", {"email": address, "password": password}))
     assert response.status_code == 200
+    for name in (SESSION_COOKIE, CSRF_COOKIE):
+        cookie = response.cookies[name]
+        assert int(cookie["max-age"]) == 7 * 86400
+        assert cookie["secure"] and cookie["samesite"] == "Lax"
+    assert response.cookies[SESSION_COOKIE]["httponly"]
     token = response.cookies[SESSION_COOKIE].value
     resolution = accounts.resolve_session(token)
     actor = resolution.actor
     resolved = api.resolve(request("POST", {"session_token": token}))
     assert json.loads(resolved.content)["actor"] == str(actor)
-    assert api.account(request("GET", actor=actor)).status_code == 200
+    account = api.account(request("GET", actor=actor))
+    assert account.status_code == 200
+    assert json.loads(account.content)["preferences"]["theme"] == "dark"
     changed = api.preferences(request("PATCH", {"conversation_opt_in": True}, actor))
     assert changed.status_code == 428
     claim = {

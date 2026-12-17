@@ -45,7 +45,7 @@ export function SaveSearchButton({
       request<SavedSearch>(
         'saved-searches',
         'POST',
-        { criteria, explicit_confirmation: true },
+        { criteria, explicit_confirmation: true, channels: ['kapo'] },
         { 'Idempotency-Key': key },
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: ['saved-searches'] }),
@@ -88,34 +88,49 @@ export function SaveSearchButton({
     );
   }
   return (
-    <details>
+    <details className="watch-search">
       <summary>
-        {sk ? 'Sledovať toto vyhľadávanie' : 'Watch this search'}
+        <span>{sk ? 'Sledovať toto vyhľadávanie' : 'Watch this search'}</span>
       </summary>
-      <p>
-        {sk
-          ? 'Upozorníme ťa na nové zodpovedajúce ponuky.'
-          : 'You’ll get alerts for new matching listings.'}
-      </p>
-      <CriteriaSummary criteria={criteria} locale={locale} />
-      <button
-        className="button button-sm"
-        type="button"
-        onClick={() => save.mutate()}
-        disabled={save.isPending || save.isSuccess}
-      >
-        {sk ? 'Potvrdiť uloženie' : 'Confirm saved search'}
-      </button>
-      {save.isSuccess && (
-        <p role="status">{sk ? 'Vyhľadávanie uložené.' : 'Search saved.'}</p>
-      )}
-      {save.isError && (
-        <p role="status">
+      <div className="watch-search-body">
+        <p>
           {sk
-            ? 'Vyhľadávanie sa nepodarilo uložiť.'
-            : 'Could not save the search.'}
+            ? 'Upozorníme ťa na nové zodpovedajúce ponuky.'
+            : 'You’ll get alerts for new matching listings.'}
         </p>
-      )}
+        <CriteriaSummary criteria={criteria} locale={locale} />
+        <div className="watch-search-save">
+          {!save.isSuccess && (
+            <button
+              className="button button-sm"
+              type="button"
+              onClick={() => save.mutate()}
+              disabled={save.isPending}
+            >
+              {save.isPending
+                ? sk
+                  ? 'Ukladám…'
+                  : 'Saving…'
+                : sk
+                  ? 'Potvrdiť uloženie'
+                  : 'Confirm saved search'}
+            </button>
+          )}
+          <p role="status">
+            {save.isPending && (
+              <span className="sr-only">{sk ? 'Ukladám…' : 'Saving…'}</span>
+            )}
+            {save.isSuccess && (sk ? 'Vyhľadávanie uložené.' : 'Search saved.')}
+          </p>
+          {save.isError && (
+            <p role="alert">
+              {sk
+                ? 'Vyhľadávanie sa nepodarilo uložiť.'
+                : 'Could not save the search.'}
+            </p>
+          )}
+        </div>
+      </div>
     </details>
   );
 }

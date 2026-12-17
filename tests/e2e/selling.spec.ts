@@ -47,33 +47,35 @@ test("opens a new draft from the exact KAPO AI shortcut", async ({ page }) => {
   await page.getByLabel("Password", { exact: true }).fill(seller.password);
   const draftResponse = () => page.waitForResponse((reply) =>
     reply.url().endsWith("/api/v1/listing-drafts") && reply.request().method() === "POST");
-  const first = draftResponse();
+  let creations = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/v1/listing-drafts") && request.method() === "POST") creations++;
+  });
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  const created = await first;
-  expect(created.status()).toBe(201);
-  const draft = await created.json();
-  await expect(page.getByRole("textbox", { name: "Title" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("");
-
-  const repeat = draftResponse();
+  const title = page.getByRole("textbox", { name: "Title" });
+  async function save(expectedStatus: number, previous: number) {
+    await expect(title).toHaveValue("");
+    await title.fill("KAPO shortcut test");
+    expect(creations).toBe(previous);
+    const response = draftResponse();
+    await page.getByRole("button", { name: "Save draft" }).click();
+    const created = await response;
+    expect(created.status()).toBe(expectedStatus);
+    await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+    return (await created.json()).id;
+  }
+  const draftId = await save(201, 0);
   await page.reload();
-  const replay = await repeat;
-  expect(replay.status()).toBe(200);
-  expect((await replay.json()).id).toBe(draft.id);
-  await page.getByRole("button", { name: "All drafts" }).click();
+  expect(await save(200, 1)).toBe(draftId);
+  await page.getByRole("button", { name: "My listings", exact: true }).click();
   await expect(page).toHaveURL(/\/my-listings$/);
-  await expect(page.getByRole("heading", { name: "Saved drafts" })).toBeVisible();
-
-  const next = draftResponse();
+  const dashboard = page.getByRole("heading", { name: "My listings", exact: true });
+  await expect(dashboard).toBeVisible();
   await page.getByRole("button", { name: "Sell an item", exact: true }).click();
-  const nextDraft = await next;
-  expect(nextDraft.status()).toBe(201);
-  expect((await nextDraft.json()).id).not.toBe(draft.id);
-  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("");
-  await expect(page.getByRole("heading", { name: "Saved drafts" })).toHaveCount(0);
+  expect(await save(201, 2)).not.toBe(draftId);
   await page.getByRole("link", { name: "My listings", exact: true }).click();
   await expect(page).toHaveURL(/\/my-listings$/);
-  await expect(page.getByRole("heading", { name: "Saved drafts" })).toBeVisible();
+  await expect(dashboard).toBeVisible();
 
   await input.fill("search for a wooden desk");
   // The gateway allows up to 115 seconds for a text turn.
@@ -84,6 +86,50 @@ test("opens a new draft from the exact KAPO AI shortcut", async ({ page }) => {
   expect((await search).status()).toBe(200);
   await expect(page).toHaveURL(origin + "/");
 });
+
+async function prepareListing(page: Page, title: string, description: string, price: string) {
+  await page.goto(`${origin}/my-listings`);
+  await page.getByRole("button", { name: "Sell an item" }).click();
+  await page.getByRole("textbox", { name: "Title" }).fill(title);
+  await page
+    .getByRole("textbox", { name: "Description" })
+    .fill(description);
+  await page
+    .getByRole("combobox", { name: "Category" })
+    .selectOption({ label: "Home & household" });
+  await page
+    .getByRole("group", { name: "Condition" })
+    .getByRole("radio", { name: "Used" })
+    .check();
+  await page
+    .getByRole("textbox", { name: "Location" })
+    .fill("Bratislava");
+  await page.getByRole("textbox", { name: "Price" }).fill(price);
+  await page.getByRole("checkbox", { name: "Local pickup" }).check();
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 24;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#785635";
+    ctx.fillRect(0, 0, 24, 24);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.getByLabel("Add photos").setInputFiles({
+    name: "desk.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(image, "base64"),
+  });
+  // Local thumbnails use blob URLs until the draft has been saved and validated.
+  await page.getByRole("button", { name: "Save draft" }).click();
+  const preview = page.locator('.le-thumb[data-state="validated"] img');
+  await expect(preview).toBeVisible({ timeout: 25000 });
+  await expect
+    .poll(() =>
+      preview.evaluate((photo) => (photo as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  return preview;
+}
 
 test("seller submits a photo and a moderator approves only the selected revision", async ({
   browser,
@@ -105,48 +151,11 @@ test("seller submits a photo and a moderator approves only the selected revision
   await signIn(sellerPage, seller);
   await signIn(staffPage, moderator);
   const title = `Alpha browser desk ${Date.now()}`;
-  await sellerPage.goto(`${origin}/sell`);
-  await sellerPage.getByRole("button", { name: "New draft" }).click();
-  await sellerPage.getByRole("textbox", { name: "Title" }).fill(title);
-  await sellerPage
-    .getByRole("textbox", { name: "Description" })
-    .fill("Synthetic solid wood desk.");
-  await sellerPage
-    .getByRole("combobox", { name: "Category" })
-    .selectOption({ label: "Test furniture" });
-  await sellerPage
-    .getByRole("group", { name: "Condition" })
-    .getByRole("radio", { name: "Used" })
-    .check();
-  await sellerPage
-    .getByRole("textbox", { name: "Town or city" })
-    .fill("Bratislava");
-  await sellerPage.getByRole("textbox", { name: "Price (€)" }).fill("42.50");
-  await sellerPage.getByRole("checkbox", { name: "Local pickup" }).check();
-  const image = await sellerPage.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 24;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#785635";
-    ctx.fillRect(0, 0, 24, 24);
-    return canvas.toDataURL("image/png").split(",")[1];
-  });
-  await sellerPage.getByLabel("Add photos").setInputFiles({
-    name: "desk.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(image, "base64"),
-  });
-  const preview = sellerPage.locator(".sell-photos img");
-  await expect(preview).toBeVisible({ timeout: 25000 });
+  const preview = await prepareListing(sellerPage, title, "Synthetic solid wood desk.", "42.50");
   const previewPath = (await preview.getAttribute("src"))!;
   expect(
     (await staffPage.request.get(`${origin}${previewPath}`)).status(),
   ).toBe(404);
-  await expect
-    .poll(() =>
-      preview.evaluate((photo) => (photo as HTMLImageElement).naturalWidth),
-    )
-    .toBeGreaterThan(0);
   await expect(sellerPage.getByText("Listing assistance", { exact: true })).toHaveCount(0);
 
   async function submit() {
@@ -155,7 +164,7 @@ test("seller submits a photo and a moderator approves only the selected revision
         /\/api\/v1\/listing-drafts\/[^/]+\/submit$/.test(reply.url()) &&
         reply.request().method() === "POST",
     );
-    await sellerPage.getByRole("button", { name: "Publish listing" }).click();
+    await sellerPage.getByRole("button", { name: /^Publish(?: changes)?$/ }).click();
     const result = await response;
     expect(result.status()).toBe(202);
     const listingId = new URL(result.url()).pathname.split("/").at(-2);
@@ -205,7 +214,7 @@ test("seller submits a photo and a moderator approves only the selected revision
     })
     .toBe(200);
   await expect(
-    sellerPage.getByRole("link", { name: "Open public listing" }),
+    sellerPage.getByRole("link", { name: "View listing" }),
   ).toBeVisible({ timeout: 15000 });
   const original = await (await sellerPage.request.get(listingUrl)).json();
   expect(original.title).toBe(title);
@@ -292,50 +301,13 @@ test.describe("Local AI moderation", () => {
       test.setTimeout(100000);
       await page.context().addCookies(cookies);
       await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
-      await page.goto(`${origin}/sell`);
-      await page.getByRole("button", { name: "New draft" }).click();
-      await page.getByRole("textbox", { name: "Title" }).fill(title);
-      await page
-        .getByRole("textbox", { name: "Description" })
-        .fill(description);
-      await page
-        .getByRole("combobox", { name: "Category" })
-        .selectOption({ label: "Test furniture" });
-      await page
-        .getByRole("group", { name: "Condition" })
-        .getByRole("radio", { name: "Used" })
-        .check();
-      await page
-        .getByRole("textbox", { name: "Town or city" })
-        .fill("Bratislava");
-      await page.getByRole("textbox", { name: "Price (€)" }).fill("40");
-      await page.getByRole("checkbox", { name: "Local pickup" }).check();
-      const image = await page.evaluate(() => {
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 24;
-        const context = canvas.getContext("2d")!;
-        context.fillStyle = "#785635";
-        context.fillRect(0, 0, 24, 24);
-        return canvas.toDataURL("image/png").split(",")[1];
-      });
-      await page.getByLabel("Add photos").setInputFiles({
-        name: "moderation.png",
-        mimeType: "image/png",
-        buffer: Buffer.from(image, "base64"),
-      });
-      const preview = page.locator(".sell-photos img");
-      await expect(preview).toBeVisible({ timeout: 25000 });
-      await expect
-        .poll(() =>
-          preview.evaluate((photo) => (photo as HTMLImageElement).naturalWidth),
-        )
-        .toBeGreaterThan(0);
+      const preview = await prepareListing(page, title, description, "40");
       const submitting = page.waitForResponse(
         (reply) =>
           reply.url().endsWith("/submit") &&
           reply.request().method() === "POST",
       );
-      await page.getByRole("button", { name: "Publish listing" }).click();
+      await page.getByRole("button", { name: "Publish", exact: true }).click();
       const response = await submitting;
       expect(response.status()).toBe(202);
       const result = await response.json();
@@ -364,26 +336,24 @@ test.describe("Local AI moderation", () => {
       expect(moderation.reason).toBeTruthy();
       if (expected === "approved") {
         await expect(
-          page.getByRole("link", { name: "Open public listing" }),
+          page.getByRole("link", { name: "View listing" }),
         ).toBeVisible({ timeout: 12000 });
         const published = await page.request.get(publicUrl);
         expect(published.status()).toBe(200);
         expect((await published.json()).title).toBe(title);
       } else if (expected === "unavailable") {
-        await expect(page.getByRole("alert")).toContainText(
-          "Your draft and photos are saved.",
-        );
+        await expect(page.getByRole("heading", { name: /Your draft is saved/ })).toBeVisible();
         await expect(preview).toBeVisible();
         await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue(
           title,
         );
         await expect(
-          page.getByRole("button", { name: "Publish listing" }),
+          page.getByRole("button", { name: "Publish again" }),
         ).toBeEnabled();
         expect((await page.request.get(publicUrl)).status()).toBe(404);
       } else {
         const statusText =
-          expected === "rejected" ? "Rejected" : "Needs review";
+          expected === "rejected" ? "Your listing needs changes" : "Checking your listing";
         await expect(page.getByText(statusText, { exact: true })).toBeVisible({
           timeout: 12000,
         });

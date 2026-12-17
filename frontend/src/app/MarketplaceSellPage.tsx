@@ -1,13 +1,17 @@
+import { PagePending } from '../components/primitives';
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type CSSProperties,
   type ReactNode,
 } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { startNewListing } from './newListingShortcut';
 import { useQuery } from '@tanstack/react-query';
+import { price as formatPrice } from './listingUi';
 import { useCategories } from './api/catalog';
 import type {
   ListingFields,
@@ -132,10 +136,6 @@ const copy = {
     publishChanges: 'Publish changes',
     submitting: 'Publishing…',
     more: 'Create another listing',
-    myListings: 'My listings',
-    drafts: 'Saved drafts',
-    start: 'New draft',
-    untitled: 'Untitled draft',
     loading: 'Loading your listing…',
     openFailed: 'Could not open the listing. Try again.',
     editMissing: 'This listing is no longer available.',
@@ -251,10 +251,6 @@ const copy = {
     publishChanges: 'Zverejniť zmeny',
     submitting: 'Zverejňuje sa…',
     more: 'Vytvoriť ďalší inzerát',
-    myListings: 'Moje inzeráty',
-    drafts: 'Uložené koncepty',
-    start: 'Nový koncept',
-    untitled: 'Koncept bez názvu',
     loading: 'Načítava sa inzerát…',
     openFailed: 'Inzerát sa nepodarilo otvoriť. Skús to znova.',
     editMissing: 'Tento inzerát už nie je dostupný.',
@@ -476,14 +472,6 @@ function attributeRules(value: Record<string, unknown> | undefined) {
   );
 }
 
-function formatPrice(cents: number, lang: Lang) {
-  return new Intl.NumberFormat(lang === 'sk' ? 'sk-SK' : 'en-IE', {
-    style: 'currency',
-    currency: 'EUR',
-    minimumFractionDigits: cents % 100 ? 2 : 0,
-  }).format(cents / 100);
-}
-
 function priceText(cents: number, lang: Lang) {
   const text = (cents / 100).toFixed(cents % 100 ? 2 : 0);
   return lang === 'sk' ? text.replace('.', ',') : text;
@@ -542,7 +530,7 @@ export function EditListingPage({
         <>
           <h1>{t.editHeading}</h1>
           {draft.isPending ? (
-            <p role="status">{t.loading}</p>
+            <PagePending>{t.loading}</PagePending>
           ) : (
             <>
               <p role="alert">
@@ -622,7 +610,7 @@ function DraftEditor({
       : '',
   );
   const [operation, setOperation] = useState<'save' | 'submit' | 'refresh'>();
-  const busy = operation !== undefined;
+  const saving = operation !== undefined;
   const [upload, setUpload] = useState<{ current: number; total: number }>();
   const [photoError, setPhotoError] = useState('');
   const [dragging, setDragging] = useState(false);
@@ -639,31 +627,33 @@ function DraftEditor({
   const [assist, setAssist] = useState<AssistState>();
   const [assisting, setAssisting] = useState(false);
   const [assistError, setAssistError] = useState('');
-  const saving = busy;
   const busyRef = useRef(false);
   const submitKey = useRef(crypto.randomUUID());
   const selected = categories.data?.find(
     (category) => category.id === fields.category_id,
   );
-  const rules = attributeRules(selected?.attributes);
+  const rules = useMemo(
+    () => attributeRules(selected?.attributes),
+    [selected?.attributes],
+  );
   const free = fields.category_id === FREE_CATEGORY_ID;
-  const taxonomy = taxonomyCategories(categories.data, lang);
+  const taxonomy = useMemo(
+    () => taxonomyCategories(categories.data, lang),
+    [categories.data, lang],
+  );
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
+  const originalFingerprint = useMemo(
+    () => fieldFingerprint(draft.proposed_fields),
+    [draft.proposed_fields],
+  );
   const dirty =
-    fieldFingerprint(draftFields(fields)) !==
-      fieldFingerprint(draft.proposed_fields) ||
+    fieldFingerprint(draftFields(fields)) !== originalFingerprint ||
     localPhotos.length > 0 ||
     removedPhotos.length > 0;
   const invalidPrice =
     (price !== '' || fields.price !== undefined) && !pricePattern.test(price);
-  const clearedField = textFields.find(
-    (field) => draft.proposed_fields[field] && !fields[field]?.trim(),
-  );
-  const invalidAttribute = rules.find(
-    ([name, rule]) => !validAttribute(fields.attributes?.[name], rule),
-  )?.[0];
   const pendingPhotos = photos.some((photo) => photo.state === 'pending');
   const review = useQuery({
     queryKey: ['listing-review', draft.moderation?.revision_id],
@@ -861,6 +851,12 @@ function DraftEditor({
       showFieldErrors({ price: t.priceError });
       return true;
     }
+    const clearedField = textFields.find(
+      (field) => draft.proposed_fields[field] && !fields[field]?.trim(),
+    );
+    const invalidAttribute = rules.find(
+      ([name, rule]) => !validAttribute(fields.attributes?.[name], rule),
+    )?.[0];
     if (clearedField) {
       showFieldErrors({ [clearedField]: t.clearError });
       return true;
@@ -1139,11 +1135,63 @@ function DraftEditor({
     );
   }
 
+  function renderAttribute([name, rule]: [string, Rule], index: number) {
+    const field = `attributes.${name}`;
+    const id = `listing-${field}`;
+    const error = fieldErrors.attributes && index === 0 ? 'attributes' : field;
+    const control = {
+      id,
+      ...validation(error),
+      required: rule.required,
+      value: String(fields.attributes?.[name] ?? ''),
+      onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+        const raw = event.target.value;
+        if (!raw) return setAttribute(name, undefined);
+        if (rule.type === 'boolean') return setAttribute(name, raw === 'true');
+        setAttribute(name, rule.type === 'string' ? raw : Number(raw));
+      },
+    };
+    return (
+      <div className="le-field" key={name}>
+        <label htmlFor={id}>
+          {attributeLabel(name, lang)}
+          {rule.required ? (
+            mark()
+          ) : (
+            <span className="le-optional"> · {t.optional}</span>
+          )}
+        </label>
+        {rule.type === 'boolean' ? (
+          <select {...control}>
+            <option value="">{t.pickAttribute}</option>
+            <option value="true">{t.yes}</option>
+            <option value="false">{t.no}</option>
+          </select>
+        ) : (
+          <input
+            {...control}
+            type={rule.type === 'string' ? 'text' : 'number'}
+            inputMode={
+              rule.type === 'integer'
+                ? 'numeric'
+                : rule.type === 'string'
+                  ? undefined
+                  : 'decimal'
+            }
+            maxLength={rule.type === 'string' ? 180 : undefined}
+            step={rule.type === 'integer' ? '1' : 'any'}
+          />
+        )}
+        {fieldError(error)}
+      </div>
+    );
+  }
+
   function navigateFromEditor(destination: () => void) {
     if (!busyRef.current) destination();
   }
 
-  const missingCount = Object.keys(requiredErrors()).length;
+  const missingCount = attempted ? Object.keys(requiredErrors()).length : 0;
   const selectedCategory = taxonomy.some(
     (item) => item.category && item.category.id === fields.category_id,
   );
@@ -1344,7 +1392,7 @@ function DraftEditor({
 
       {moderationCard}
 
-      <fieldset className="le-fieldset" disabled={busy}>
+      <fieldset className="le-fieldset" disabled={saving}>
         <div className="le-form">
           <section
             className="le-col le-media"
@@ -1647,76 +1695,7 @@ function DraftEditor({
               )}
               {rules.length > 0 && (
                 <>
-                  {rules.map(([name, rule], index) => {
-                    const field = `attributes.${name}`;
-                    const id = `listing-${field}`;
-                    const error =
-                      fieldErrors.attributes && index === 0
-                        ? 'attributes'
-                        : field;
-                    const value = String(fields.attributes?.[name] ?? '');
-                    return (
-                      <div className="le-field" key={name}>
-                        <label htmlFor={id}>
-                          {attributeLabel(name, lang)}
-                          {rule.required ? (
-                            mark()
-                          ) : (
-                            <span className="le-optional"> · {t.optional}</span>
-                          )}
-                        </label>
-                        {rule.type === 'boolean' ? (
-                          <select
-                            id={id}
-                            {...validation(error)}
-                            required={rule.required}
-                            value={value}
-                            onChange={(e) =>
-                              setAttribute(
-                                name,
-                                e.target.value
-                                  ? e.target.value === 'true'
-                                  : undefined,
-                              )
-                            }
-                          >
-                            <option value="">{t.pickAttribute}</option>
-                            <option value="true">{t.yes}</option>
-                            <option value="false">{t.no}</option>
-                          </select>
-                        ) : (
-                          <input
-                            id={id}
-                            {...validation(error)}
-                            required={rule.required}
-                            type={rule.type === 'string' ? 'text' : 'number'}
-                            inputMode={
-                              rule.type === 'integer'
-                                ? 'numeric'
-                                : rule.type === 'string'
-                                  ? undefined
-                                  : 'decimal'
-                            }
-                            maxLength={rule.type === 'string' ? 180 : undefined}
-                            step={rule.type === 'integer' ? '1' : 'any'}
-                            value={value}
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              setAttribute(
-                                name,
-                                !raw
-                                  ? undefined
-                                  : rule.type === 'string'
-                                    ? raw
-                                    : Number(raw),
-                              );
-                            }}
-                          />
-                        )}
-                        {fieldError(error)}
-                      </div>
-                    );
-                  })}
+                  {rules.map(renderAttribute)}
                   {attributeSuggestions.length > 0 && (
                     <div className="le-suggest" aria-live="polite">
                       {attributeSuggestions.map((suggestion) => {
@@ -1915,10 +1894,10 @@ function DraftEditor({
         <div className="le-footer-row">
           <p
             className="le-footer-status"
-            data-error={(attempted && missingCount > 0) || undefined}
+            data-error={missingCount > 0 || undefined}
             role="status"
           >
-            {attempted && missingCount > 0 && !saving
+            {missingCount > 0 && !saving
               ? t.missingCount(missingCount)
               : saveState}
           </p>
@@ -1927,7 +1906,7 @@ function DraftEditor({
               <button
                 className="button button-lg"
                 type="button"
-                disabled={busy}
+                disabled={saving}
                 onClick={() =>
                   void action(
                     'refresh',

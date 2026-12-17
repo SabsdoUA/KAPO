@@ -9,7 +9,8 @@ const sk = {
   retry: 'Skúsiť znova',
   empty: 'Zatiaľ tu nie sú žiadne rozhovory. Otvor inzerát a napíš predajcovi.',
   noMatches: 'Nič sa nenašlo.',
-  choose: 'Vyber rozhovor zo zoznamu.',
+  choose: 'Vyber si rozhovor',
+  chooseHint: 'Otvor chat zo zoznamu a pokračuj tam, kde ste skončili.',
   back: 'Späť na rozhovory',
   pinned: 'Pripnuté',
   muted: 'Upozornenia stlmené',
@@ -90,7 +91,8 @@ const en: typeof sk = {
   retry: 'Try again',
   empty: 'No conversations yet. Open a listing and message the seller.',
   noMatches: 'Nothing found.',
-  choose: 'Choose a conversation from the list.',
+  choose: 'Choose a conversation',
+  chooseHint: 'Open a chat from the list and pick up where you left off.',
   back: 'Back to conversations',
   pinned: 'Pinned',
   muted: 'Notifications muted',
@@ -257,6 +259,16 @@ export const stickerLabel = (lang: Locale, code: string | null) => {
   const label = STICKERS.find(([name]) => name === code)?.[2];
   return label ? label[lang === 'sk' ? 0 : 1] : '';
 };
+
+export function initials(name: string) {
+  const parts = name
+    .trim()
+    .split(/[\s._-]+/)
+    .filter(Boolean);
+  return (
+    (parts[0]?.[0] ?? '?') + (parts.length > 1 ? (parts[1]?.[0] ?? '') : '')
+  ).toUpperCase();
+}
 
 export function fileSize(lang: Locale, bytes: number) {
   const format = new Intl.NumberFormat(lang === 'sk' ? 'sk-SK' : 'en-IE', {

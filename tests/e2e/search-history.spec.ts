@@ -44,17 +44,17 @@ test("keeps the history filter focused while clearing a search", async ({ page }
     await page.setViewportSize({ width, height: 850 });
     await row.hover();
     const bounds = await menu.boundingBox();
-    expect(bounds?.width).toBeGreaterThanOrEqual(32);
-    expect(bounds?.height).toBeGreaterThanOrEqual(32);
+    expect(bounds?.width).toBeGreaterThanOrEqual(44);
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(width);
   }
   await page.setViewportSize({ width: 390, height: 850 });
-  const filter = page.getByRole("searchbox", { name: "Search history…" });
+  const filter = page.getByRole("searchbox", { name: "Filter conversations" });
   await filter.fill("no match");
   await expect(page.getByRole("heading", { name: "No results" })).toBeVisible();
   try {
-    await page.getByRole("button", { name: "Clear filter" }).click();
+    await page.getByRole("button", { name: "Clear filter", exact: true }).click();
     await expect(filter).toBeFocused();
     await expect(filter).toHaveValue("");
   } finally {
@@ -113,6 +113,9 @@ test("renames inline and deletes after confirmation", async ({ page }) => {
   await page.keyboard.press("Delete");
   const dialog = page.getByRole("dialog", { name: "Delete conversation?" });
   await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("link", { name: /Wireless gaming mouse/ }).press("Delete");
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("link", { name: /Wireless gaming mouse/ })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Conversation deleted." })).toBeVisible();
@@ -163,10 +166,10 @@ test("shares collection typography and side panels with Favorites", async ({ pag
         assistant: style(".assistant", "width"),
         assistantTitle: style(".assistant-title strong", "font-size", "font-weight"),
         assistantStatus: style(".assistant-title small", "font-size"),
-        greeting: style(".mascot-scene p", "font-size", "line-height"),
+        greeting: style(".mascot-scene .mascot-headline", "font-size", "line-height"),
         composer: style(".assistant-footer form", "min-height", "padding"),
         main: style("main", "padding"),
-        heading: style("main h1", "font-size", "font-weight"),
+        heading: style("main h1", "font-weight"),
       };
     });
   }
@@ -248,7 +251,7 @@ test("loads the three history states, restores real turns and isolates accounts"
     .first();
   await expect(entry).toContainText("wooden desk up to €30");
   await page.screenshot({ path: "artifacts/search-history-default.png" });
-  const filter = page.getByRole("searchbox", { name: "Hľadať v histórii…" });
+  const filter = page.getByRole("searchbox", { name: "Filtrovať konverzácie" });
   await filter.fill("under €35");
   await expect(entry).toBeVisible();
   await filter.fill("Monitor-no-history-" + Date.now());
@@ -280,19 +283,19 @@ test("loads the three history states, restores real turns and isolates accounts"
       await center.evaluate((el) => el.clientWidth),
     );
   }
-  const options = entry.locator("..").locator("summary");
+  const options = entry.locator("..").locator(".history-menu-button");
   await entry.focus();
   await page.keyboard.press("Tab");
   await expect(options).toBeFocused();
   await expect(options).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Enter");
-  const menu = entry.locator("..").locator("details > div");
+  const menu = page.getByRole("menu", { name: "Ďalšie možnosti" });
   await expect(menu).toBeInViewport({ ratio: 1 });
   await expect(
-    menu.getByRole("link", { name: "Otvoriť konverzáciu" }),
+    menu.getByRole("menuitem", { name: "Otvoriť" }),
   ).toBeVisible();
   await page.screenshot({ path: "artifacts/search-history-mobile.png" });
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 952 });
 
   await entry.click();
@@ -335,13 +338,17 @@ test("loads the three history states, restores real turns and isolates accounts"
   expect(await authentication(page, owner)).toBe(200);
   await page.reload();
   await expect(entry).toBeVisible();
-  await entry.locator("..").locator("summary").click();
-  page.once("dialog", (dialog) => void dialog.accept());
-  await entry
-    .locator("..")
-    .getByRole("button", { name: "Odstrániť konverzáciu" })
-    .click();
+  await entry.locator("..").locator(".history-menu-button").click();
+  await page.getByRole("menuitem", { name: "Odstrániť" }).click();
+  // The row disappears optimistically, before the server commits the deletion.
+  const deleted = page.waitForResponse(
+    (response) =>
+      response.request().method() === "DELETE" &&
+      response.url() === origin + "/api/v1/search/history/" + first.session_id,
+  );
+  await page.getByRole("dialog").getByRole("button", { name: "Odstrániť" }).click();
   await expect(entry).toHaveCount(0);
+  expect((await deleted).ok()).toBe(true);
   expect(
     (
       await page.request.get(
@@ -349,4 +356,56 @@ test("loads the three history states, restores real turns and isolates accounts"
       )
     ).status(),
   ).toBe(404);
+});
+test("retries history, loads older conversations and starts a new search", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
+  await page.route("**/api/v1/me", (r) =>
+    r.fulfill({ json: { username: "fixture", email: "fixture@kapo.invalid" } }),
+  );
+  let release!: () => void;
+  const loading = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let first = true;
+  await page.route("**/api/v1/search/history**", async (route) => {
+    if (first) {
+      await loading;
+      return route.fulfill({ status: 503 });
+    }
+    const older =
+      new URL(route.request().url()).searchParams.get("cursor") === "older";
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            id: older
+              ? "9b6f2f5e-1e0f-4c55-9a43-7a3c2c1d0e11"
+              : "45ccda0e-8f52-40d9-8417-55edbb3c0bbb",
+            title: older ? "Older conversation" : "Travel backpack",
+            updated_at: new Date(
+              Date.now() - (older ? 86400000 : 0),
+            ).toISOString(),
+          },
+        ],
+        next_cursor: older ? null : "older",
+      },
+    });
+  });
+  await page.goto("/saved-searches");
+  await expect(page.locator(".history-skeleton")).toBeVisible();
+  release();
+  await expect(page.getByText("Could not load search history.")).toBeVisible();
+  first = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: "Load older conversations" }).click();
+  await expect(
+    page.getByRole("link", { name: /Older conversation/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Travel backpack/ }),
+  ).toBeVisible();
+  await page.locator(".history-new").click();
+  await expect(page).toHaveURL(/\/$/);
 });

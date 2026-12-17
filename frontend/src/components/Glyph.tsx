@@ -3,6 +3,21 @@ import type { ReactNode } from 'react';
 /* Line icons drawn with currentColor, so they follow both themes. Most use a
    24-unit grid; the conversation-history icons were drawn on 16 units. */
 const grid24: Record<string, ReactNode> = {
+  person: (
+    <>
+      <circle cx="12" cy="7.5" r="4" />
+      <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z" />
+    </>
+  ),
+  location: (
+    <>
+      <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+      <circle cx="12" cy="10" r="3" />
+    </>
+  ),
+  star: (
+    <path d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1Z" />
+  ),
   camera: (
     <>
       <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.1l1.3-2h6.2l1.3 2h2.1A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" />
@@ -40,6 +55,9 @@ const grid24: Record<string, ReactNode> = {
   'bell-off': (
     <path d="M6.5 16.5V11a5.5 5.5 0 0 1 9.1-4.2M17.5 10.5v6l1.5 1.5H5M10 20.5h4M4 4l16 16" />
   ),
+  package: (
+    <path d="M7.5 5.5 3 8v9l9 5 9-5V8l-9-5ZM21 8l-9 5L3 8M12 22v-9M7.5 5.5l9 5V15" />
+  ),
   block: (
     <>
       <circle cx="12" cy="12" r="7.5" />
@@ -63,6 +81,9 @@ const grid16: Record<string, ReactNode> = {
 };
 
 export type GlyphName =
+  | 'person'
+  | 'location'
+  | 'star'
   | 'camera'
   | 'check'
   | 'close'
@@ -76,6 +97,7 @@ export type GlyphName =
   | 'bell'
   | 'bell-off'
   | 'block'
+  | 'package'
   | 'open'
   | 'rename'
   | 'remove'

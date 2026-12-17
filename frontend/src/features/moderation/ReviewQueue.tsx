@@ -1,3 +1,4 @@
+import { PagePending } from '../../components/primitives';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -99,7 +100,7 @@ export function ReviewQueue({
   return (
     <article className="sell-page">
       <h1>{t.heading}</h1>
-      {queue.isPending && <p role="status">{t.loading}</p>}
+      {queue.isPending && <PagePending>{t.loading}</PagePending>}
       {queue.isError && (
         <>
           <p role="alert">{t.failure}</p>
@@ -225,7 +226,7 @@ function ReviewDetail({
       <button className="button button-sm" type="button" onClick={onBack}>
         {t.back}
       </button>
-      {review.isPending && <p role="status">{t.loading}</p>}
+      {review.isPending && <PagePending>{t.loading}</PagePending>}
       {review.isError && <p role="alert">{t.failure}</p>}
       {row && fields && (
         <>

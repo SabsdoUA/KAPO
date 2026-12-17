@@ -79,7 +79,7 @@ const copy = {
 };
 
 const assets = {
-  art: '/auth/imgKapaZrkadlenaIlustracia.webp',
+  art: '/auth/auth-mascot.jpeg',
   google: '/auth/imgOficialneLogoGoogle.png',
   dark: '/auth/imgFrame.svg',
   light: '/auth/imgFrame1.svg',
@@ -88,12 +88,16 @@ const assets = {
 
 export function AuthPage({
   mode,
+  authMode,
+  retryAuth,
   lang,
   light,
   setLang,
   setLight,
 }: {
   mode: keyof typeof authPaths;
+  authMode: 'loading' | 'ready' | 'error';
+  retryAuth: () => void;
   lang: Lang;
   light: boolean;
   setLang: (value: Lang) => void;
@@ -119,10 +123,6 @@ export function AuthPage({
   // A verification or reset link that was used up, or the action it completed.
   const [outcome, setOutcome] = useState<'' | 'invalid' | 'done'>('');
   const recoveryMail = mode === 'recovery' || mode === 'reset';
-  const [authMode, setAuthMode] = useState<'loading' | 'ready' | 'error'>(
-    'loading',
-  );
-  const [authAttempt, setAuthAttempt] = useState(0);
   const checkingAuth = authMode === 'loading';
   const authReady = authMode === 'ready';
   const [token] = useState(
@@ -172,25 +172,6 @@ export function AuthPage({
       document.title = previous;
     };
   }, [mode, titles[mode]]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const options: RequestInit = {
-      cache: 'no-store',
-      signal: controller.signal,
-    };
-    async function checkAuth() {
-      try {
-        const identity = await fetch('/api/v1/me', options);
-        if (controller.signal.aborted) return;
-        setAuthMode(identity.ok || identity.status === 401 ? 'ready' : 'error');
-      } catch {
-        if (!controller.signal.aborted) setAuthMode('error');
-      }
-    }
-    void checkAuth();
-    return () => controller.abort();
-  }, [authAttempt]);
 
   function unavailable(label: string) {
     setNotice(label + '. ' + t.unavailable);
@@ -421,6 +402,7 @@ export function AuthPage({
               <button
                 type="button"
                 aria-pressed={!light}
+                disabled={!authReady}
                 onClick={(event) => setLight(false, event.currentTarget)}
               >
                 <img src={assets.dark} alt="" /> {t.dark}
@@ -428,6 +410,7 @@ export function AuthPage({
               <button
                 type="button"
                 aria-pressed={light}
+                disabled={!authReady}
                 onClick={(event) => setLight(true, event.currentTarget)}
               >
                 <img src={assets.light} alt="" /> {t.light}
@@ -708,13 +691,7 @@ export function AuthPage({
               (authError && errorMessage)}
           </p>
           {authMode === 'error' && (
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('loading');
-                setAuthAttempt((attempt) => attempt + 1);
-              }}
-            >
+            <button type="button" onClick={retryAuth}>
               {sk ? 'Skúsiť znova' : 'Retry'}
             </button>
           )}

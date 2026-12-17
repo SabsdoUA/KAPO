@@ -1,60 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ChatError, startChat } from '../features/messaging/api';
 import { chatError } from '../features/messaging/text';
 import { SellerReputation } from '../features/orders/Reviews';
 import type { ListingDetail } from './api/generated';
-import { useListing } from './api/catalog';
 import { authPaths } from './authPaths';
 import { recordListingView } from './api/seller';
 import { listingCondition } from './listingCondition';
-import { price, Failure, ListingPhoto, type PageProps } from './listingUi';
-export function Detail(props: PageProps) {
-  const { id = '' } = useParams();
-  return <ListingById id={id} {...props} />;
-}
+import { price, ListingPhoto, type PageProps } from './listingUi';
 
-export function ListingById({ id, ...props }: PageProps & { id: string }) {
-  const item = useListing(id);
-  const { t } = props;
-  if (item.isPending)
-    return (
-      <article className="detail">
-        <p className="sr-only" role="status">
-          {t.loading}
-        </p>
-        <div className="detail-layout" aria-hidden="true">
-          <div className="detail-gallery">
-            <div className="detail-photo skeleton" />
-          </div>
-          <div className="detail-info">
-            <div className="detail-card detail-summary">
-              <div className="skeleton placeholder-title" />
-              <div className="skeleton placeholder-line" />
-            </div>
-            <div className="detail-card detail-buy">
-              <div className="skeleton placeholder-action" />
-            </div>
-          </div>
-        </div>
-      </article>
-    );
-  if (item.isError)
-    return item.error.message === '404' ? (
-      <p>
-        {t.listingMissing} <Link to="/">{t.back}</Link>
-      </p>
-    ) : (
-      <Failure
-        t={t}
-        message={t.listingFailed}
-        retry={() => void item.refetch()}
-      />
-    );
-  return <ListingDetails key={id} item={item.data} {...props} />;
-}
-
-function ListingDetails({
+export function ListingDetails({
   item,
   ...props
 }: { item: ListingDetail } & PageProps) {
@@ -81,7 +36,9 @@ function ListingDetails({
     'idle',
   );
   const canMessage =
-    !isOwner && (item.purchase_eligible || item.review_pending);
+    !props.sessionPending &&
+    !isOwner &&
+    (item.purchase_eligible || item.review_pending);
   function messageSeller() {
     if (!props.accountId) {
       navigate(`${authPaths.login}?next=listing&listing=${item.id}`);
@@ -103,8 +60,8 @@ function ListingDetails({
       layoutRef.current?.closest('main')?.scrollIntoView({ block: 'start' });
   }, [item.id]);
   useEffect(() => {
-    if (!isOwner) recordListingView(item.id);
-  }, [isOwner, item.id]);
+    if (!props.sessionPending && !isOwner) recordListingView(item.id);
+  }, [props.sessionPending, isOwner, item.id]);
   const seller = item.seller.display_name;
   const initials = seller
     .split(/\s+/)
@@ -248,7 +205,9 @@ function ListingDetails({
             className="detail-card detail-buy"
             aria-label={slovak ? 'Akcie' : 'Actions'}
           >
-            {isOwner ? (
+            {props.sessionPending ? (
+              <div className="skeleton placeholder-action" aria-hidden="true" />
+            ) : isOwner ? (
               <Link
                 className="button button-primary detail-contact"
                 to="/my-listings"
@@ -270,13 +229,16 @@ function ListingDetails({
                 </Link>
               )
             )}
-            {!isOwner && item.purchase_eligible && !item.shipping_available && (
-              <p className="detail-note">
-                {slovak
-                  ? 'Predajca ponúka iba osobný odber. Dohodni sa s ním v správach.'
-                  : 'The seller offers in-person pickup only. Arrange it in messages.'}
-              </p>
-            )}
+            {!props.sessionPending &&
+              !isOwner &&
+              item.purchase_eligible &&
+              !item.shipping_available && (
+                <p className="detail-note">
+                  {slovak
+                    ? 'Predajca ponúka iba osobný odber. Dohodni sa s ním v správach.'
+                    : 'The seller offers in-person pickup only. Arrange it in messages.'}
+                </p>
+              )}
             {canMessage && (
               <button
                 type="button"

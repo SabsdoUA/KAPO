@@ -1,32 +1,44 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { Locale } from '../locales';
 
 export function AppShell({
   sidebar,
   assistant,
-  routeKey,
+  pathname,
   locale,
   notice,
   children,
 }: {
   sidebar: ReactNode;
   assistant: ReactNode;
-  routeKey: string;
+  pathname: string;
   locale: Locale;
   notice: ReactNode;
   children: ReactNode;
 }) {
-  const isHome = routeKey === '/';
-  const isSeller = routeKey === '/sell' || routeKey.startsWith('/my-listings');
-  const isChat = routeKey === '/messages' || routeKey.startsWith('/messages/');
+  // The scrollport survives navigation. Query-only changes keep its position.
+  const content = useRef<HTMLElement>(null);
+  const previousPath = useRef(pathname);
+  useLayoutEffect(() => {
+    // Let the browser restore scroll on reload without forcing initial layout.
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    content.current?.scrollTo(0, 0);
+  }, [pathname]);
+  const isHome = pathname === '/';
+  const isSeller = pathname === '/sell' || pathname.startsWith('/my-listings');
+  const isChat = pathname === '/messages' || pathname.startsWith('/messages/');
   const assistantPane = <Fragment key="assistant">{assistant}</Fragment>;
   const main = (
-    <main key={routeKey} id="main-content" tabIndex={0}>
+    <main ref={content} key="main" id="main-content" tabIndex={0}>
       {children}
     </main>
   );
   return (
     <div
+      data-form-route={
+        pathname === '/profile' || pathname === '/sell' || undefined
+      }
       className={
         isHome
           ? 'shell shell-home'

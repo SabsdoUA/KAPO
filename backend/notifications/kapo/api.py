@@ -1,9 +1,12 @@
 """Private saved-search notification inbox and versioned email preference."""
 
+import re
+from datetime import time
 from uuid import UUID
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -11,7 +14,38 @@ from kapo_support.http import ApiProblem, CursorCodec, page_limit, require_versi
 from kapo_support.private_api import caller, json_body
 
 from .mailpit import COPY
-from .models import Kind, Locale, Notification, NotificationPreferences
+from .matches import reschedule
+from .models import (
+    Kind,
+    Locale,
+    MatchFrequency,
+    Notification,
+    NotificationPreferences,
+    State,
+)
+
+SWITCHES = {"saved_search_email_enabled", "in_app_enabled"}
+SCHEDULE = {"match_frequency", "match_interval_minutes", "match_time"}
+INTERVAL_MINUTES = (5, 24 * 60)
+
+
+def _preference_changes(request):
+    data = json_body(request, required=set(), optional=SWITCHES | SCHEDULE)
+    minutes = data.get("match_interval_minutes", INTERVAL_MINUTES[0])
+    clock = data.get("match_time", "08:00")
+    if (
+        not data
+        or any(type(data[name]) is not bool for name in SWITCHES & data.keys())
+        or data.get("match_frequency", MatchFrequency.INSTANT) not in MatchFrequency.values
+        or type(minutes) is not int
+        or not INTERVAL_MINUTES[0] <= minutes <= INTERVAL_MINUTES[1]
+        or not isinstance(clock, str)
+        or not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", clock)
+    ):
+        raise ApiProblem(422, "INVALID_FIELDS", "Choose valid notification preferences.")
+    if "match_time" in data:
+        data["match_time"] = time.fromisoformat(clock)
+    return data
 
 
 def _notice(row, locale):
@@ -29,18 +63,23 @@ def _preferences(request, actor):
     row, _ = NotificationPreferences.objects.get_or_create(user_id=actor)
     if request.method == "PATCH":
         row = NotificationPreferences.objects.select_for_update().get(pk=actor)
-        data = json_body(request, required={"saved_search_email_enabled"})
-        if type(data["saved_search_email_enabled"]) is not bool:
-            raise ApiProblem(422, "INVALID_FIELDS", "Choose an email preference.")
+        data = _preference_changes(request)
         require_version(request.headers.get("If-Match"), row.version)
-        row.saved_search_email_enabled = data["saved_search_email_enabled"]
+        for name, value in data.items():
+            setattr(row, name, value)
         row.version += 1
-        row.save(update_fields=["saved_search_email_enabled", "version"])
+        row.save(update_fields=[*data, "version"])
+        if SCHEDULE & data.keys():
+            reschedule(row)
     elif request.method != "GET":
         raise ApiProblem(405, "METHOD_NOT_ALLOWED", "Use GET or PATCH.")
     return JsonResponse(
         {
             "saved_search_email_enabled": row.saved_search_email_enabled,
+            "match_frequency": row.match_frequency,
+            "match_interval_minutes": row.match_interval_minutes,
+            "match_time": row.match_time.strftime("%H:%M"),
+            "in_app_enabled": row.in_app_enabled,
             "version": row.version,
         }
     )
@@ -48,7 +87,14 @@ def _preferences(request, actor):
 
 def _inbox(request, actor, notice_id):
     locale = Locale.EN if request.headers.get("Accept-Language", "").startswith("en") else Locale.SK
-    rows = Notification.objects.filter(user_id=actor, kind=Kind.SAVED_MATCH)
+    rows = Notification.objects.filter(
+        user_id=actor, kind=Kind.SAVED_MATCH, chatdelivery__isnull=False
+    ).exclude(
+        # Matches held for the interval or daily delivery are not due yet.
+        chatdelivery__state=State.QUEUED,
+        chatdelivery__attempts=0,
+        chatdelivery__available_at__gt=timezone.now(),
+    )
     if notice_id is not None:
         if request.method != "PUT":
             raise ApiProblem(405, "METHOD_NOT_ALLOWED", "Use a PUT request.")
@@ -64,8 +110,13 @@ def _inbox(request, actor, notice_id):
     cursor = CursorCodec(settings.SECRET_KEY, f"notifications:{actor}")
     position = cursor.decode(request.GET.get("cursor"))
     if position:
-        rows = rows.filter(pk__lt=UUID(position))
-    batch = list(rows.order_by("-pk")[: limit + 1])
+        anchor = rows.filter(pk=UUID(position)).first()
+        if anchor:
+            rows = rows.filter(
+                Q(created_at__lt=anchor.created_at)
+                | Q(created_at=anchor.created_at, pk__lt=anchor.pk)
+            )
+    batch = list(rows.order_by("-created_at", "-pk")[: limit + 1])
     return JsonResponse(
         {
             "items": [_notice(row, locale) for row in batch[:limit]],

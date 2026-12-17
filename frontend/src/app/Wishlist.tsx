@@ -1,3 +1,4 @@
+import { PagePending } from '../components/primitives';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Account } from './account';
@@ -97,9 +98,7 @@ export function Wishlist({
         )}
       </header>
       {loading ? (
-        <p role="status" className="wishlist-status">
-          {props.t.loading}
-        </p>
+        <PagePending>{props.t.loading}</PagePending>
       ) : failed ? (
         <Failure
           t={props.t}

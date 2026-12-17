@@ -24,6 +24,40 @@ const preferences = {
   conversation_opt_in: false,
 };
 
+test("reload keeps the shell visible and waits for identity before opening a private profile", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let reads = 0;
+  let sessions = 0;
+  await page.route("**/api/v1/me", async (route) => {
+    sessions++;
+    await pending;
+    await route.fulfill({ json: { ...profile, preferences } });
+  });
+  await page.route("**/api/v1/me/profile", (route) => {
+    reads++;
+    return route.fulfill({ json: profile });
+  });
+  await page.goto("/profile?from=reload", { waitUntil: "domcontentloaded" });
+  try {
+    await expect(page.locator("main [aria-busy=true]")).toBeVisible();
+    await expect(page.locator(".sidebar")).toBeVisible();
+    await expect(page.locator("#root > p, .sidebar .sign-in")).toHaveCount(0);
+    expect(reads).toBe(0);
+  } finally {
+    release();
+  }
+  await expect(page.locator(".profile-editor")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".profile-editor")).toBeVisible();
+  await expect(page).toHaveURL(/\/profile\?from=reload$/);
+  expect(sessions).toBe(2);
+});
+
 for (const width of [1440, 1280, 1024, 768, 390]) {
   for (const locale of ["sk", "en"]) {
     for (const theme of ["dark", "light"]) {
@@ -335,7 +369,154 @@ test("private profile waits for session resolution before accepting an avatar", 
     buffer: Buffer.from("synthetic upload"),
   });
   await expect(
-    page.getByRole("button", { name: "Remove", exact: true }),
+    page.getByRole("button", { name: "Remove picture", exact: true }),
   ).toBeVisible();
   expect(profileReads).toBe(readsBeforeUpload);
+});
+
+for (const width of [390, 1440]) {
+  for (const theme of ["light", "dark"]) {
+    test(`routes render without animating or replacing main at ${width}px in ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.addInitScript((theme) => {
+        localStorage.setItem("kapo.lang", "en");
+        localStorage.setItem("kapo.theme", theme);
+        document.addEventListener("animationstart", (event) => {
+          if ((event.target as Element).matches("main, main > :last-child, .auth-content")) {
+            document.documentElement.dataset.routeAnimation = event.animationName;
+          }
+        });
+      }, theme);
+      await page.route("**/api/v1/**", (route) =>
+        route.fulfill({ json: { items: [], next_cursor: null } }),
+      );
+      await page.route("**/api/v1/me", (route) =>
+        route.fulfill({ json: { ...profile, preferences: { ...preferences, theme } } }),
+      );
+      await page.route("**/api/v1/me/profile", (route) => route.fulfill({ json: profile }));
+      const main = page.locator("#main-content");
+      const entered = async (path: string) => {
+        await page.waitForURL(url=>url.pathname===path);
+        const content = main.locator(":scope > :last-child");
+        await expect(content).toBeVisible();
+        await expect(main.locator("[data-page-pending]")).toHaveCount(0);
+        await expect(main).toHaveAttribute("data-original", "yes");
+        await expect(main).toHaveCSS("animation-name", "none");
+        await expect(content).toHaveCSS("animation-name", "none");
+        await expect(content).toHaveCSS("opacity", "1");
+        await expect(page.locator("html")).not.toHaveAttribute("data-route-animation", /.+/);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      };
+      const navigate = async (path: string) => {
+        if (width === 390) await page.locator(".mobile-menu-toggle").click();
+        await page.locator(`#primary-navigation a[href="${path}"]`).press("Enter");
+        await entered(path);
+      };
+      await page.goto("/");
+      await main.evaluate(node=>node.setAttribute("data-original","yes"));
+      await entered("/");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await navigate("/profile");
+      const first = page.getByLabel("First name", { exact: true });
+      await first.fill("Unsaved");
+      await page.evaluate(() => {
+        history.pushState(history.state, "", "?sort=newest");
+        dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+      });
+      await expect(first).toHaveValue("Unsaved");
+      await expect(first).toBeFocused();
+      await entered("/profile");
+      await page.locator(".sidebar .sell").click();
+      await entered("/sell");
+      await expect(page.locator("#listing-title")).toBeEditable();
+      await navigate("/account/settings");
+      await navigate("/saved-searches");
+      await page.locator('main a[href="/saved-searches/alerts"]').click();
+      await entered("/saved-searches/alerts");
+      await page.goBack();
+      await entered("/saved-searches");
+      await page.goForward();
+      await entered("/saved-searches/alerts");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goBack();
+      await expect(page.locator(".history-skeleton")).toHaveCount(0);
+      await expect(page.locator('main a[href="/saved-searches/alerts"]')).toBeVisible();
+      await entered("/saved-searches");
+      await page.reload();
+      await expect(page.locator('main a[href="/saved-searches/alerts"]')).toBeVisible();
+      await expect(page.locator("html")).not.toHaveAttribute("data-route-animation", /.+/);
+    });
+  }
+}
+
+test("sidebar focus warms only the page code and keeps loading text off screen", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
+  const moduleGate = Promise.withResolvers<void>();
+  const dataGate = Promise.withResolvers<void>();
+  const moduleUrl = /\/src\/app\/ProfilePage\.tsx(?:\?|$)/;
+  let reads = 0;
+  await page.route("**/api/v1/**", (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  );
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({ json: { ...profile, preferences } }),
+  );
+  await page.route(moduleUrl, async (route) => {
+    await moduleGate.promise;
+    await route.continue();
+  });
+  await page.route("**/api/v1/me/profile", async (route) => {
+    reads++;
+    await dataGate.promise;
+    await route.fulfill({ json: profile });
+  });
+  await page.goto("/");
+  const link = page.locator('#primary-navigation a[href="/profile"]');
+  const pending = page.locator("main [data-page-pending]");
+  try {
+    const request = page.waitForRequest(moduleUrl);
+    await link.focus();
+    await request;
+    expect(reads).toBe(0);
+    await link.press("Enter");
+    await expect(pending.getByText("Loading…")).toHaveCSS("clip-path", "inset(50%)");
+    await expect(pending.locator(".pending-lines")).toHaveCSS("opacity", "1");
+    moduleGate.resolve();
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    await expect(pending.getByText("Loading…")).toHaveCSS("clip-path", "inset(50%)");
+    await expect(pending.locator(".placeholder-title")).toBeVisible();
+  } finally {
+    moduleGate.resolve();
+    dataGate.resolve();
+  }
+  await expect(page.getByLabel("First name")).toHaveValue(profile.first_name);
+  await expect(pending).toHaveCount(0);
+});
+
+test("rapid navigation ignores a late profile response", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.route("**/api/v1/**", (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  );
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({ json: { ...profile, preferences } }),
+  );
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/v1/me/profile", async (route) => {
+    await delayed;
+    await route.fulfill({ json: profile });
+  });
+  await page.goto("/");
+  const request = page.waitForRequest("**/api/v1/me/profile");
+  await page.locator('#primary-navigation a[href="/profile"]').click();
+  await request;
+  await expect(page.locator("main [data-page-pending]")).toBeVisible();
+  await page.locator(".sidebar .sell").click();
+  release();
+  const title = page.locator("#listing-title");
+  await title.fill("Desk");
+  await expect(title).toHaveValue("Desk");
+  await expect(page).toHaveURL(/\/sell/);
 });

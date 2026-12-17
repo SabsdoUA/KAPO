@@ -1,3 +1,4 @@
+import { PagePending } from '../../components/primitives';
 import {
   useCallback,
   useEffect,
@@ -36,10 +37,12 @@ import {
   type ChatSummary,
   type DeliveryState,
 } from './api';
+import { ChatArt } from './ChatArt';
 import { ProfilePopover } from './ProfilePopover';
 import { UNREAD_EVENT } from './unread';
 import {
   chatError,
+  initials,
   chatText,
   fileSize,
   STICKERS,
@@ -120,16 +123,6 @@ function listTime(lang: Locale, value: string | null) {
     day: 'numeric',
     month: 'numeric',
   });
-}
-
-function initials(name: string) {
-  const parts = name
-    .trim()
-    .split(/[\s._-]+/)
-    .filter(Boolean);
-  return (
-    (parts[0]?.[0] ?? '?') + (parts.length > 1 ? (parts[1]?.[0] ?? '') : '')
-  ).toUpperCase();
 }
 
 function outcomeText(lang: Locale, message: ChatMessage) {
@@ -313,7 +306,7 @@ export function MessagesPage({
     <section className="chat" data-thread-open={id ? true : undefined}>
       <aside className="chat-list" aria-label={t.title}>
         <header className="chat-list-header">
-          <h1>{t.title}</h1>
+          <h1 className="sr-only">{t.title}</h1>
           <label className="chat-search">
             <span className="sr-only">{t.search}</span>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -340,9 +333,7 @@ export function MessagesPage({
             </button>
           </p>
         ) : !list ? (
-          <p role="status" className="chat-list-state">
-            {t.loading}
-          </p>
+          <PagePending>{t.loading}</PagePending>
         ) : (
           <ul className="chat-rows">
             {showSystem && (
@@ -387,10 +378,9 @@ export function MessagesPage({
           />
         ) : (
           <div className="chat-placeholder">
-            <span className="chat-placeholder-mark" aria-hidden="true">
-              k.
-            </span>
-            <p>{t.choose}</p>
+            <ChatArt />
+            <h2>{t.choose}</h2>
+            <p>{t.chooseHint}</p>
           </div>
         )}
       </div>
@@ -814,9 +804,7 @@ function Thread({
         }}
       >
         {!loaded ? (
-          <p role="status" className="chat-thread-note">
-            {t.loading}
-          </p>
+          <PagePending>{t.loading}</PagePending>
         ) : (
           <>
             {loaded.hasMore && (
@@ -1209,7 +1197,7 @@ function MatchPreview({
   t: ChatText;
 }) {
   const listing = useListing(listingId);
-  if (listing.isPending) return <p className="chat-thread-note">{t.loading}</p>;
+  if (listing.isPending) return <PagePending>{t.loading}</PagePending>;
   if (!listing.data) return <p className="chat-match-gone">{t.matchGone}</p>;
   const item = listing.data;
   return (

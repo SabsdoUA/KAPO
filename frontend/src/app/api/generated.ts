@@ -257,13 +257,24 @@ export type SavedSearch = {
   criteria: SearchCriteria;
   state: 'active' | 'paused' | 'deleted';
   version: number;
+  channels?: Array<'kapo' | 'email'>;
+  reference_image?: string;
+  image_term?: string;
+  has_matches?: boolean;
 };
 export type Conversation = {
+  recent_greeting?: boolean;
+  recent_messages?: Array<{ mine: boolean; text: string }>;
   id: Id;
   listing_id: Id;
   buyer_id: Id;
   seller_id: Id;
   created_at: string;
+};
+export type MessageReceipt = {
+  id: Id;
+  status: 'sent' | 'delivered' | 'read' | 'rejected';
+  text: string;
 };
 export type Message = {
   id: Id;
@@ -442,6 +453,10 @@ export type Inspection = {
 };
 export type NotificationPreferences = {
   saved_search_email_enabled: boolean;
+  match_frequency: 'instant' | 'interval' | 'daily';
+  match_interval_minutes: number;
+  match_time: string;
+  in_app_enabled: boolean;
   version: number;
 };
 export type ReviewDispute = { id: Id; review_id: Id; status: string };
@@ -1507,7 +1522,12 @@ export interface ApiOperations {
   createSavedSearch: {
     method: 'POST';
     path: '/saved-searches';
-    body: { criteria: SearchCriteria; explicit_confirmation: true };
+    body: {
+      criteria: SearchCriteria;
+      explicit_confirmation: true;
+      channels?: Array<'kapo' | 'email'>;
+      reference_image?: string;
+    };
     pathParameters: never;
     headerParameters: { 'Idempotency-Key': string };
     queryParameters: never;
@@ -1547,7 +1567,12 @@ export interface ApiOperations {
   updateSavedSearch: {
     method: 'PATCH';
     path: '/saved-searches/{id}';
-    body: { criteria?: SearchCriteria; state?: 'active' | 'paused' };
+    body: {
+      criteria?: SearchCriteria;
+      state?: 'active' | 'paused';
+      channels?: Array<'kapo' | 'email'>;
+      reference_image?: string | null;
+    };
     pathParameters: { id: Id };
     headerParameters: { 'If-Match': string };
     queryParameters: never;
@@ -1611,7 +1636,7 @@ export interface ApiOperations {
     body: never;
     pathParameters: never;
     headerParameters: never;
-    queryParameters: { cursor?: string; limit?: number };
+    queryParameters: { listing_id?: Id; cursor?: string; limit?: number };
     responses: {
       '200': ConversationPage;
       '400': Error;
@@ -1650,13 +1675,20 @@ export interface ApiOperations {
   sendMessage: {
     method: 'POST';
     path: '/conversations/{id}/messages';
-    body: { client_message_id: Id; text: string; explicit_confirmation: true };
+    body: {
+      buyer_id: Id;
+      listing_id: Id;
+      client_id: Id;
+      text: string;
+      automatic_greeting?: boolean;
+      explicit_confirmation: true;
+    };
     pathParameters: { id: Id };
     headerParameters: { 'Idempotency-Key': string };
     queryParameters: never;
     responses: {
-      '200': Message;
-      '201': Message;
+      '200': MessageReceipt;
+      '201': MessageReceipt;
       '202': Operation;
       '400': Error;
       '401': Error;
@@ -1673,6 +1705,8 @@ export interface ApiOperations {
     path: '/conversations/{id}/assist';
     body: {
       draft: string;
+      previous_draft?: string;
+      recent_messages?: Array<{ mine: boolean; text: string }>;
       purpose: 'write' | 'translate';
       target_language?: 'sk' | 'en';
       consent: true;
@@ -2199,7 +2233,13 @@ export interface ApiOperations {
   updateNotificationPreferences: {
     method: 'PATCH';
     path: '/me/notification-preferences';
-    body: { saved_search_email_enabled: boolean };
+    body: {
+      saved_search_email_enabled?: boolean;
+      match_frequency?: 'instant' | 'interval' | 'daily';
+      match_interval_minutes?: number;
+      match_time?: string;
+      in_app_enabled?: boolean;
+    };
     pathParameters: never;
     headerParameters: { 'If-Match': string };
     queryParameters: never;

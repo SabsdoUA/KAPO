@@ -30,8 +30,8 @@ const copy = {
     collection: 'Moja kolekcia',
     title: 'Moje vyhľadávania',
     newSearch: 'Nové vyhľadávanie',
-    filter: 'Hľadať v histórii…',
-    clearSearch: 'Vymazať hľadanie',
+    filter: 'Filtrovať konverzácie',
+    clearSearch: 'Vyčistiť pole filtra',
     first: 'Čo chceš nájsť ako prvé?',
     description:
       'Opíš, čo hľadáš, a KAPO ti nájde ponuky. Tvoje konverzácie sa uložia sem.',
@@ -55,14 +55,14 @@ const copy = {
     cancel: 'Zrušiť',
     deleted: 'Konverzácia bola odstránená.',
     deleteFailed: 'Konverzáciu sa nepodarilo odstrániť.',
-    older: 'Načítať staršie',
+    older: 'Načítať staršie konverzácie',
   },
   en: {
     collection: 'My collection',
     title: 'My searches',
     newSearch: 'New search',
-    filter: 'Search history…',
-    clearSearch: 'Clear search',
+    filter: 'Filter conversations',
+    clearSearch: 'Clear filter input',
     first: 'What would you like to find first?',
     description:
       'Describe what you’re looking for and KAPO will find offers. Your conversations are saved here.',
@@ -86,7 +86,7 @@ const copy = {
     cancel: 'Cancel',
     deleted: 'Conversation deleted.',
     deleteFailed: 'Could not delete the conversation.',
-    older: 'Load older',
+    older: 'Load older conversations',
   },
 };
 type Copy = (typeof copy)[Locale];
@@ -226,12 +226,24 @@ export function SearchHistoryPage({
             <p aria-live="polite">{conversationCount(items.length, locale)}</p>
           )}
         </div>
-        <button className="button history-new" type="button" onClick={startNew}>
-          <Glyph name="plus" />
-          <span>{t.newSearch}</span>
-        </button>
+        <div className="history-tools">
+          <button
+            className="button button-primary history-new"
+            type="button"
+            onClick={startNew}
+          >
+            <Glyph name="plus" />
+            <span>{t.newSearch}</span>
+          </button>
+          <Link className="button" to="/saved-searches/alerts">
+            <Glyph name="bell" />
+            {locale === 'sk' ? 'Uložené vyhľadávania' : 'Saved searches'}
+          </Link>
+        </div>
+      </header>
+      <div className="history-panel">
         {showFilter && (
-          <label className="input input-shell history-filter">
+          <div className="input input-shell history-filter">
             <Glyph name="search" />
             <input
               ref={filterInput}
@@ -262,93 +274,91 @@ export function SearchHistoryPage({
             ) : (
               <kbd aria-hidden="true">Ctrl K</kbd>
             )}
-          </label>
+          </div>
         )}
-      </header>
-
-      {notice && (
-        <p
-          className="inline-notice"
-          data-tone={notice === t.deleted ? undefined : 'error'}
-          role={notice === t.deleted ? 'status' : 'alert'}
-        >
-          {notice}
-        </p>
-      )}
-
-      {owner && history.isPending ? (
-        <ul className="history-skeleton" aria-label={t.loading} role="status">
-          {Array.from({ length: 6 }, (_, index) => (
-            <li key={index} className="skeleton" />
-          ))}
-        </ul>
-      ) : history.isError && !items.length ? (
-        <div className="empty-state">
-          <p role="alert">{t.failure}</p>
-          <button
-            className="button button-primary"
-            type="button"
-            onClick={() => void history.refetch()}
+        {notice && (
+          <p
+            className="inline-notice"
+            data-tone={notice === t.deleted ? undefined : 'error'}
+            role={notice === t.deleted ? 'status' : 'alert'}
           >
-            {t.retry}
-          </button>
-        </div>
-      ) : items.length ? (
-        <div className="history-groups">
-          {groupHistory(items, locale).map((group) => (
-            <section key={group.key} aria-labelledby={'history-' + group.key}>
-              <h2 id={'history-' + group.key}>{group.label}</h2>
-              <ul>
-                {group.rows.map((entry) => (
-                  <HistoryRow
-                    key={entry.id}
-                    entry={entry}
-                    term={term}
-                    locale={locale}
-                    t={t}
-                    editing={editing === entry.id}
-                    onEdit={() => setEditing(entry.id)}
-                    onRename={(title) => {
-                      setEditing(null);
-                      if (title && title !== entry.title)
-                        rename.mutate({ id: entry.id, title });
-                    }}
-                    onCancel={() => setEditing(null)}
-                    onDelete={() => setPendingDelete(entry)}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-          {history.isFetchNextPageError && <p role="alert">{t.failure}</p>}
-          {history.hasNextPage && (
+            {notice}
+          </p>
+        )}
+
+        {owner && history.isPending ? (
+          <ul className="history-skeleton" aria-label={t.loading} role="status">
+            {Array.from({ length: 6 }, (_, index) => (
+              <li key={index} className="skeleton" />
+            ))}
+          </ul>
+        ) : history.isError && !items.length ? (
+          <div className="empty-state">
+            <p role="alert">{t.failure}</p>
             <button
-              className="button button-sm history-more"
+              className="button button-primary"
               type="button"
-              disabled={history.isFetchingNextPage}
-              onClick={() => void history.fetchNextPage()}
+              onClick={() => void history.refetch()}
             >
-              {t.older}
+              {t.retry}
             </button>
-          )}
-        </div>
-      ) : (
-        <div className="empty-state">
-          <span className="empty-state-icon" aria-hidden="true">
-            <Glyph name={term ? 'search' : 'chat'} />
-          </span>
-          <h2>{term ? t.none : t.first}</h2>
-          <p>{term ? t.unmatched(term) : t.description}</p>
-          <button
-            className="button button-primary"
-            type="button"
-            onClick={term ? clearFilter : onStart}
-          >
-            {term ? t.clear : t.start}
-          </button>
-        </div>
-      )}
-
+          </div>
+        ) : items.length ? (
+          <div className="history-groups">
+            {groupHistory(items, locale).map((group) => (
+              <section key={group.key} aria-labelledby={'history-' + group.key}>
+                <h2 id={'history-' + group.key}>{group.label}</h2>
+                <ul>
+                  {group.rows.map((entry) => (
+                    <HistoryRow
+                      key={entry.id}
+                      entry={entry}
+                      term={term}
+                      locale={locale}
+                      t={t}
+                      editing={editing === entry.id}
+                      onEdit={() => setEditing(entry.id)}
+                      onRename={(title) => {
+                        setEditing(null);
+                        if (title && title !== entry.title)
+                          rename.mutate({ id: entry.id, title });
+                      }}
+                      onCancel={() => setEditing(null)}
+                      onDelete={() => setPendingDelete(entry)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
+            {history.isFetchNextPageError && <p role="alert">{t.failure}</p>}
+            {history.hasNextPage && (
+              <button
+                className="button history-more"
+                type="button"
+                disabled={history.isFetchingNextPage}
+                onClick={() => void history.fetchNextPage()}
+              >
+                {t.older}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <span className="empty-state-icon" aria-hidden="true">
+              <Glyph name={term ? 'search' : 'chat'} />
+            </span>
+            <h2>{term ? t.none : t.first}</h2>
+            <p>{term ? t.unmatched(term) : t.description}</p>
+            <button
+              className="button button-primary"
+              type="button"
+              onClick={term ? clearFilter : onStart}
+            >
+              {term ? t.clear : t.start}
+            </button>
+          </div>
+        )}
+      </div>
       {pendingDelete && (
         <ConfirmDelete
           entry={pendingDelete}

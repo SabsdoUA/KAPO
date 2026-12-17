@@ -270,6 +270,11 @@ none = ask("kayak paddle")
 assert none.exact_listing_ids == () and none.alternatives == () and not none.clarification
 # "Not more expensive than" is a budget, not a reason to ask.
 assert ask("desk lamp, nie drahšia ako 25 eur", locale="sk").criteria.price_max_cents == 2500
+# A multi-sentence example keeps both the buyer's spelling and the extracted budget.
+example = ask("Chcem začať behať. Napríklad bežecké topánky do 55 eur.", locale="sk")
+assert example.query == "bežecké topánky", example.query
+assert example.criteria.price_max_cents == 5500
+assert ask("Find the same brass desk lamp").exact_listing_ids[0] == brass
 
 # A request only the model can read, while the model is down, is asked about again; the
 # catalog fallback must not answer it with every listing.

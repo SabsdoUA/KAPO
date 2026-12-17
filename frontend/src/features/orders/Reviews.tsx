@@ -1,3 +1,4 @@
+import { PagePending } from '../../components/primitives';
 import {
   useInfiniteQuery,
   useQuery,
@@ -25,6 +26,7 @@ import './reviews.css';
 function useReviews(userId: string) {
   return useInfiniteQuery({
     queryKey: ['seller-reviews', userId],
+    staleTime: 5_000,
     queryFn: ({ pageParam, signal }) => loadReviews(userId, pageParam, signal),
     initialPageParam: '',
     getNextPageParam: (page) => page.next_cursor ?? undefined,
@@ -92,9 +94,11 @@ export function Stars({ value, lang }: { value: number; lang: Locale }) {
 }
 
 function ReputationLine({
+  showSales = true,
   reputation,
   lang,
 }: {
+  showSales?: boolean;
   reputation: Reputation;
   lang: Locale;
 }) {
@@ -109,7 +113,7 @@ function ReputationLine({
           <span>· {ratings(lang, reputation.review_count)}</span>
         </>
       )}
-      <span>· {sales(lang, reputation.completed_sales)}</span>
+      {showSales && <span>· {sales(lang, reputation.completed_sales)}</span>}
     </span>
   );
 }
@@ -125,17 +129,7 @@ export function SellerRating({
   const reputation = useReviews(userId).data?.pages[0]?.reputation;
   if (!reputation) return <span className="reputation-line">{'\u00a0'}</span>;
   return (
-    <span className="reputation-line">
-      {reputation.average_rating === null ? (
-        <span>{lang === 'sk' ? 'Zatiaľ bez recenzií' : 'No reviews yet'}</span>
-      ) : (
-        <>
-          <Stars value={reputation.average_rating} lang={lang} />
-          <strong>{average(lang, reputation.average_rating)}</strong>
-          <span>· {ratings(lang, reputation.review_count)}</span>
-        </>
-      )}
-    </span>
+    <ReputationLine lang={lang} reputation={reputation} showSales={false} />
   );
 }
 
@@ -192,9 +186,12 @@ function ReviewItem({ review, lang }: { review: Review; lang: Locale }) {
 export function SellerReviews({
   userId,
   lang,
+  own,
 }: {
   userId: string;
   lang: Locale;
+  /** The signed-in user's own reviews: the empty state addresses them. */
+  own?: boolean;
 }) {
   const sk = lang === 'sk';
   const query = useReviews(userId);
@@ -215,9 +212,28 @@ export function SellerReviews({
       </p>
     );
   const pages = query.data?.pages;
-  if (!pages) return <p role="status">{sk ? 'Načítavam…' : 'Loading…'}</p>;
+  if (!pages)
+    return <PagePending>{sk ? 'Načítavam…' : 'Loading…'}</PagePending>;
   const reputation = pages[0]!.reputation;
   const items = pages.flatMap((page) => page.items);
+  if (own && reputation.review_count === 0)
+    return (
+      <div className="empty-state">
+        <h3>
+          {sk
+            ? 'Zatiaľ nemáš žiadne recenzie'
+            : 'You haven’t received any reviews yet'}
+        </h3>
+        <p>
+          {sk
+            ? 'Keď ťa kupujúci ohodnotia, ich recenzie sa zobrazia tu.'
+            : 'Reviews from buyers will appear here.'}
+        </p>
+        {reputation.completed_sales > 0 && (
+          <p>{sales(lang, reputation.completed_sales)}</p>
+        )}
+      </div>
+    );
   return (
     <div className="seller-reviews">
       <div className="seller-reviews-summary">

@@ -12,19 +12,9 @@ import { Glyph } from '../../components/Glyph';
 import type { Locale } from '../../locales';
 import { SellerRating, SellerReviewAction } from '../orders/Reviews';
 import { ChatError, updateChatPreferences, type ChatSummary } from './api';
-import { chatError, type ChatText } from './text';
+import { chatError, initials, type ChatText } from './text';
 
 const GAP = 8;
-
-function initials(name: string) {
-  const parts = name
-    .trim()
-    .split(/[\s._-]+/)
-    .filter(Boolean);
-  return (
-    (parts[0]?.[0] ?? '?') + (parts.length > 1 ? (parts[1]?.[0] ?? '') : '')
-  ).toUpperCase();
-}
 
 /* A modal dialog opened from the card (review form, block confirmation) owns
    Escape and outside presses until it closes. */

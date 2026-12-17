@@ -191,6 +191,14 @@ def folded(text):
     )
 
 
+def restore_spelling(text, original):
+    """Keep the buyer's spelling after matching filters on folded text."""
+    spelling = {}
+    for word in re.findall(r"[\w-]+", original.lower()):
+        spelling.setdefault(folded(word), word)
+    return re.sub(r"[\w-]+", lambda match: spelling.get(match[0], match[0]), text)
+
+
 def budget_patch(text):
     """Parse unqualified price language before accepting a model's proposal."""
     patch = {}
@@ -448,11 +456,7 @@ class OfflineSearch:
         text = STOP.sub(" ", COMPARISON_WORD.sub(" ", parts[-1]))
         if len(parts) == 2 and not re.search(r"\w", text):
             text = STOP.sub(" ", COMPARISON_WORD.sub(" ", parts[0]))
-        # Match filters in folded text, then keep the original spelling for semantic retrieval.
-        spelling = {}
-        for word in re.findall(r"[\w-]+", message.lower()):
-            spelling.setdefault(folded(word), word)
-        query = " ".join(spelling.get(word, word) for word in re.findall(r"[\w-]+", text))
+        query = restore_spelling(" ".join(re.findall(r"[\w-]+", text)), message)
         product_words = set(query.split())
         if len(product_words) == 1 and product_words <= PRODUCTS.keys():
             query = next(iter(product_words))
@@ -460,10 +464,10 @@ class OfflineSearch:
         if not query and "category" not in patch and not same_item and not prior_query:
             # A request that names a purpose or a recipient but no product ("a gift for my
             # girlfriend") is still a search: keep the buyer's words for retrieval.
-            query = " ".join(
-                spelling.get(word, word) for word in re.findall(r"[\w-]+", STOP.sub(" ", text_all))
-            )
-        if same_item or (not query and "category" not in patch):
+            terms = re.findall(r"[\w-]+", STOP.sub(" ", text_all))
+            query = restore_spelling(" ".join(terms), message)
+        # "The same mouse" names a product. Only bare references need the prior query.
+        if not query and "category" not in patch:
             query = prior_query
         previous_category = prior_criteria.get("category")
         clarify = ambiguous or not (query or patch or previous_category)

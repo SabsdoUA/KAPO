@@ -170,6 +170,7 @@ def main():
     assert len(provider.messages) == submissions
     verify_saved_match_delivery(provider)
     verify_chat_delivery()
+    verify_delivery_preferences()
     verify_account_email()
     print("notification delivery passed")
 
@@ -192,6 +193,8 @@ def verify_saved_match_delivery(provider):
     NotificationPreferences.objects.create(user_id=actor, saved_search_email_enabled=True)
     consumer = saved_matches(lambda *_: None)
 
+    delivery = {"eligible": True, "email": False, "legacy": True, "kapo_sources": [str(uuid4())]}
+
     def queue():
         event_id, listing = uuid4(), uuid4()
         event = {
@@ -210,7 +213,7 @@ def verify_saved_match_delivery(provider):
         }
         commits = []
         with (
-            patch("kapo.matches._eligible", return_value=True),
+            patch("kapo.matches._eligible", return_value=delivery),
             patch(
                 "kapo.matches._recipient",
                 return_value=initial_address,
@@ -235,7 +238,7 @@ def verify_saved_match_delivery(provider):
     ):
         job = queue()
         with (
-            patch("kapo.matches._eligible", return_value=True),
+            patch("kapo.matches._eligible", return_value=delivery),
             patch(
                 "kapo.matches._recipient",
                 return_value=recipient,
@@ -248,7 +251,7 @@ def verify_saved_match_delivery(provider):
 
     job = queue()
     with (
-        patch("kapo.matches._eligible", return_value=True),
+        patch("kapo.matches._eligible", return_value=delivery),
         patch(
             "kapo.matches._recipient",
             side_effect=ApiProblem(503, "IDENTITY_UNAVAILABLE", "Try again later."),
@@ -261,7 +264,7 @@ def verify_saved_match_delivery(provider):
     assert len(provider.messages) == submissions
     EmailDelivery.objects.filter(pk=job.pk).update(available_at=timezone.now())
     with (
-        patch("kapo.matches._eligible", return_value=True),
+        patch("kapo.matches._eligible", return_value=delivery),
         patch(
             "kapo.matches._recipient",
             return_value=initial_address,
@@ -283,7 +286,7 @@ def verify_saved_match_delivery(provider):
         return initial_address
 
     with (
-        patch("kapo.matches._eligible", return_value=True),
+        patch("kapo.matches._eligible", return_value=delivery),
         patch(
             "kapo.matches._recipient",
             side_effect=opt_out,
@@ -293,6 +296,19 @@ def verify_saved_match_delivery(provider):
     job.refresh_from_db()
     assert job.state == State.SUPPRESSED
     assert len(provider.messages) == submissions + 1
+
+    # An explicit email-only search does not inherit the legacy account switch.
+    delivery = {"eligible": True, "email": True, "legacy": False, "kapo_sources": []}
+    job = queue()
+    assert not hasattr(job.notification, "chatdelivery")
+    with (
+        patch("kapo.matches._eligible", return_value=delivery),
+        patch("kapo.matches._recipient", return_value=initial_address),
+    ):
+        process()
+    job.refresh_from_db()
+    assert job.state == State.ACCEPTED
+    assert len(provider.messages) == submissions + 2
 
 
 @override_settings(
@@ -315,6 +331,13 @@ def verify_chat_delivery():
 
     first_search, second_search = sorted(str(uuid4()) for _ in range(2))
 
+    delivery = {
+        "eligible": True,
+        "email": False,
+        "legacy": True,
+        "kapo_sources": [first_search, second_search],
+    }
+
     def match(listing, version=1):
         event_id = uuid4()
         event = {
@@ -335,7 +358,7 @@ def verify_chat_delivery():
                 ],
             },
         }
-        with patch("kapo.matches._eligible", return_value=True):
+        with patch("kapo.matches._eligible", return_value=delivery):
             consumer.handle(json.dumps(event).encode(), source=("chat", 0, 1), commit=lambda: None)
 
     listing = uuid4()
@@ -344,7 +367,7 @@ def verify_chat_delivery():
     assert ChatDelivery.objects.filter(notification__subject_ref=listing).count() == 1
     posted = []
     with (
-        patch("kapo.matches._eligible", return_value=True),
+        patch("kapo.matches._eligible", return_value=delivery),
         patch("kapo.matches._post_chat", side_effect=lambda body: posted.append(body) or {}),
     ):
         assert deliver_chat_one()
@@ -361,7 +384,7 @@ def verify_chat_delivery():
     paused = uuid4()
     match(paused)
     with (
-        patch("kapo.matches._eligible", return_value=False),
+        patch("kapo.matches._eligible", return_value={**delivery, "eligible": False}),
         patch("kapo.matches._post_chat", side_effect=AssertionError),
     ):
         assert deliver_chat_one()
@@ -371,7 +394,7 @@ def verify_chat_delivery():
     later = uuid4()
     match(later)
     with (
-        patch("kapo.matches._eligible", return_value=True),
+        patch("kapo.matches._eligible", return_value=delivery),
         patch(
             "kapo.matches._post_chat",
             side_effect=ApiProblem(503, "MESSAGING_UNAVAILABLE", "Try again later."),
@@ -383,12 +406,149 @@ def verify_chat_delivery():
     assert job.available_at > timezone.now()
     ChatDelivery.objects.filter(pk=job.pk).update(available_at=timezone.now())
     with (
-        patch("kapo.matches._eligible", return_value=True),
+        patch("kapo.matches._eligible", return_value=delivery),
         patch("kapo.matches._post_chat", return_value={}),
     ):
         assert deliver_chat_one()
     job.refresh_from_db()
     assert job.state == State.DELIVERED and job.attempts == 2
+
+
+@override_settings(
+    AI_SEARCH_NOTIFICATIONS_KEY="fixture-notifications-to-search-key",
+    IDENTITY_NOTIFICATIONS_KEY="fixture-notifications-to-identity-key",
+    MESSAGING_NOTIFICATIONS_KEY="fixture-notifications-to-messaging-key",
+    NOTIFICATIONS_GATEWAY_KEY="fixture-gateway-to-notifications-key",
+    SECRET_KEY="isolated-notification-cursor-signing-key",
+)
+def verify_delivery_preferences():
+    """Frequency holds both channels; the in-app switch stops the inbox and KAPO chat."""
+    import json
+    from datetime import UTC, datetime, time
+    from types import SimpleNamespace
+
+    from django.test import RequestFactory
+    from kapo.api import notification_api
+    from kapo.matches import deliver_chat_one, delivery_time, saved_matches
+    from kapo.models import ChatDelivery, EmailDelivery, Notification, NotificationPreferences
+
+    def due(frequency, *at, **schedule):
+        row = NotificationPreferences(match_frequency=frequency, **schedule)
+        return delivery_time(row, datetime(*at, tzinfo=UTC))
+
+    assert due("instant", 2026, 12, 15, 6, 30) == datetime(2026, 12, 15, 6, 30, tzinfo=UTC)
+    assert due("interval", 2026, 12, 15, 23, 30) == datetime(2026, 12, 16, 0, 0, tzinfo=UTC)
+    quarter = {"match_interval_minutes": 15}
+    assert due("interval", 2026, 12, 15, 6, 1, **quarter) == datetime(
+        2026, 12, 15, 6, 15, tzinfo=UTC
+    )
+    assert due("interval", 2026, 12, 15, 6, 15, **quarter) == datetime(
+        2026, 12, 15, 6, 30, tzinfo=UTC
+    )
+    evening = {"match_time": time(18, 30)}
+    assert due("daily", 2026, 12, 15, 6, 0, **evening) == datetime(2026, 12, 15, 17, 30, tzinfo=UTC)
+    # 8:00 in Bratislava is 7:00 UTC in winter and 6:00 UTC in summer.
+    assert due("daily", 2026, 12, 15, 6, 59) == datetime(2026, 12, 15, 7, 0, tzinfo=UTC)
+    assert due("daily", 2026, 12, 15, 7, 0) == datetime(2026, 12, 16, 7, 0, tzinfo=UTC)
+    assert due("daily", 2026, 7, 1, 5, 0) == datetime(2026, 7, 1, 6, 0, tzinfo=UTC)
+    assert due("daily", 2026, 3, 28, 12, 0) == datetime(2026, 3, 29, 6, 0, tzinfo=UTC)
+
+    actor = uuid4()
+    consumer = saved_matches(lambda *_: None)
+    eligible = {"eligible": True, "email": True, "legacy": False, "kapo_sources": [str(uuid4())]}
+    address = {"recipient": "frequency@kapo.invalid", "locale": "en"}
+
+    def call(method="GET", data=None, version=None, preferences=True):
+        headers = {} if version is None else {"If-Match": str(version)}
+        request = RequestFactory().generic(
+            method, "/", json.dumps(data or {}), content_type="application/json", headers=headers
+        )
+        with patch("kapo.api.caller", return_value=SimpleNamespace(actor=actor)):
+            reply = notification_api(request, preferences=preferences)
+        return reply.status_code, json.loads(reply.content)
+
+    def match():
+        event_id, listing = uuid4(), uuid4()
+        event = {
+            "event_id": str(event_id),
+            "type": "saved_search.matched",
+            "producer": "AI/Search",
+            "schema_version": 1,
+            "aggregate_id": str(event_id),
+            "aggregate_version": 1,
+            "data": {
+                "user_id": str(actor),
+                "listing_id": str(listing),
+                "listing_version": 1,
+                "match_id": str(event_id),
+            },
+        }
+        with (
+            patch("kapo.matches._eligible", return_value=eligible),
+            patch("kapo.matches._recipient", return_value=address),
+        ):
+            consumer.handle(json.dumps(event).encode(), source=("pref", 0, 1), commit=lambda: None)
+        return Notification.objects.get(subject_ref=listing)
+
+    def inbox():
+        return len(call(preferences=False)[1]["items"])
+
+    defaults = {
+        "saved_search_email_enabled": False,
+        "match_frequency": "instant",
+        "match_interval_minutes": 60,
+        "match_time": "08:00",
+        "in_app_enabled": True,
+        "version": 0,
+    }
+    assert call() == (200, defaults)
+    for invalid in (
+        {},
+        {"match_frequency": "hourly"},
+        {"match_interval_minutes": 4},
+        {"match_interval_minutes": 1441},
+        {"match_interval_minutes": True},
+        {"match_interval_minutes": 7.5},
+        {"match_time": "24:00"},
+        {"match_time": "8:00"},
+        {"match_time": None},
+        {"in_app_enabled": 1},
+        {"version": 3},
+    ):
+        assert call("PATCH", invalid, 0)[0] == 422
+    assert call("PATCH", {"match_frequency": "daily"}, 5)[0] == 412
+    assert call("PATCH", {"match_frequency": "daily"}, 0) == (
+        200,
+        {**defaults, "match_frequency": "daily", "version": 1},
+    )
+
+    held = match()
+    assert held.chatdelivery.available_at > timezone.now()
+    assert EmailDelivery.objects.get(notification=held).available_at > timezone.now()
+    assert inbox() == 0 and not deliver_chat_one()
+
+    # A custom time also moves what is already waiting.
+    assert call("PATCH", {"match_frequency": "interval", "match_interval_minutes": 5}, 1) == (
+        200,
+        {**defaults, "match_frequency": "interval", "match_interval_minutes": 5, "version": 2},
+    )
+    held.chatdelivery.refresh_from_db()
+    assert held.chatdelivery.available_at <= timezone.now() + timedelta(minutes=5)
+    assert call("PATCH", {"match_time": "18:30"}, 2)[1]["match_time"] == "18:30"
+
+    # A faster choice releases what was waiting.
+    assert call("PATCH", {"match_frequency": "instant"}, 3)[0] == 200
+    assert EmailDelivery.objects.get(notification=held).available_at <= timezone.now()
+    assert inbox() == 1
+
+    # Turned off before delivery: nothing reaches the chat or inbox, email still does.
+    assert call("PATCH", {"in_app_enabled": False}, 4)[0] == 200
+    with patch("kapo.matches._post_chat", side_effect=AssertionError):
+        assert deliver_chat_one()
+    assert inbox() == 0
+    quiet = match()
+    assert not ChatDelivery.objects.filter(notification__in=[held, quiet]).exists()
+    assert EmailDelivery.objects.filter(notification=quiet).exists()
 
 
 def verify_account_email():

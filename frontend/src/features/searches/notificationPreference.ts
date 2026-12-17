@@ -9,6 +9,8 @@ async function readPreference(response: Response) {
   return (await response.json()) as NotificationPreferences;
 }
 
+type NotificationChange = Partial<Omit<NotificationPreferences, 'version'>>;
+
 export function useNotificationPreference(owner: string | undefined) {
   const client = useQueryClient();
   const key = ['match-preference', owner];
@@ -19,17 +21,20 @@ export function useNotificationPreference(owner: string | undefined) {
       readPreference(await fetch(endpoint, { cache: 'no-store', signal })),
   });
   const update = useMutation({
-    mutationFn: async (enabled: boolean) => {
-      if (!preference.data) throw new Error('Missing notification preferences');
+    // One save at a time, each with the version the previous one returned.
+    scope: { id: 'match-preference' },
+    mutationFn: async (change: NotificationChange) => {
+      const current = client.getQueryData<NotificationPreferences>(key);
+      if (!current) throw new Error('Missing notification preferences');
       return readPreference(
         await fetch(endpoint, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
-            'If-Match': String(preference.data.version),
+            'If-Match': String(current.version),
             'X-CSRF-Token': accountCsrf(),
           },
-          body: JSON.stringify({ saved_search_email_enabled: enabled }),
+          body: JSON.stringify(change),
         }),
       );
     },

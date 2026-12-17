@@ -36,6 +36,7 @@ from .models.usage import AccountUsage, GuestUsage, SignalSource
 from .providers.offline import OfflineSearch
 from .providers.ollama import PROMPT_VERSION, Ollama
 from .recommendations import recommend, record_signal
+from .seller_question import seller_question
 from .site_assistant import answer_question, direct_answer, wants_answer
 from .visual_search import analyze_photos, photo_fields
 
@@ -546,7 +547,31 @@ def search_api(request, action, session_id=None):
             raise ApiProblem(405, "METHOD_NOT_ALLOWED", "Use a POST request.")
         if action not in ("turn", "review"):
             charge_session_request(ctx.client_scope, settings.SECRET_KEY, _policy())
-        if action == "session":
+        if action == "seller_question":
+            if ctx.actor is None:
+                raise ApiProblem(401, "AUTHENTICATION_REQUIRED", "Sign in to draft a message.")
+            data = json_body(
+                request,
+                required={"draft", "purpose", "consent"},
+                optional={"target_language", "previous_draft", "recent_messages"},
+            )
+            if (
+                data["consent"] is not True
+                or data["purpose"] not in ("write", "translate")
+                or data.get("target_language", "sk") not in ("sk", "en")
+            ):
+                raise ApiProblem(422, "INVALID_FIELDS", "Confirm Slovak translation.")
+            response = JsonResponse(
+                {
+                    "suggestion": seller_question(
+                        data["draft"],
+                        previous=data.get("previous_draft", ""),
+                        recent=data.get("recent_messages", []),
+                        language=data.get("target_language", "sk"),
+                    )
+                }
+            )
+        elif action == "session":
             response = _session(request, ctx)
         elif action == "turn":
             response = _turn(request, ctx, session_id)

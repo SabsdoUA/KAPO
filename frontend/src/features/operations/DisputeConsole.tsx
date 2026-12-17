@@ -1,3 +1,4 @@
+import { PagePending } from '../../components/primitives';
 import { useEffect, useState } from 'react';
 import { price } from '../../app/listingUi';
 import type { Locale } from '../../locales';
@@ -56,7 +57,9 @@ export function DisputeConsole({ lang }: { lang: Locale }) {
           {errorMessage(lang, error)}
         </p>
       )}
-      {!items && !error && <p role="status">{t('Načítavam…', 'Loading…')}</p>}
+      {!items && !error && (
+        <PagePending>{t('Načítavam…', 'Loading…')}</PagePending>
+      )}
       {items?.length === 0 && (
         <p>{t('Žiadne otvorené reklamácie.', 'No open disputes.')}</p>
       )}

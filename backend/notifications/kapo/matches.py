@@ -1,7 +1,8 @@
 """Deliver saved-search events through the notification owner."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import transaction
@@ -16,11 +17,39 @@ from .models import (
     EmailDelivery,
     Kind,
     Locale,
+    MatchFrequency,
     Notification,
     NotificationPreferences,
     SavedMatchOrigin,
     State,
 )
+
+MARKET_ZONE = ZoneInfo("Europe/Bratislava")
+
+
+def delivery_time(preferences, now):
+    """When a match found now is due: at once, at the next interval step or daily local time."""
+    if preferences.match_frequency == MatchFrequency.INTERVAL:
+        # Steps are counted from the epoch, so matches found in one interval share a due time.
+        step = preferences.match_interval_minutes * 60
+        return datetime.fromtimestamp((int(now.timestamp()) // step + 1) * step, UTC)
+    if preferences.match_frequency == MatchFrequency.DAILY:
+        local = now.astimezone(MARKET_ZONE)
+        due = datetime.combine(local, preferences.match_time, MARKET_ZONE)
+        return due if due > local else due + timedelta(days=1)
+    return now
+
+
+def reschedule(preferences):
+    """Move matches still waiting for their first delivery to the newly chosen time."""
+    due = delivery_time(preferences, timezone.now())
+    for jobs in (ChatDelivery, EmailDelivery):
+        jobs.objects.filter(
+            notification__user_id=preferences.user_id,
+            notification__kind=Kind.SAVED_MATCH,
+            state=State.QUEUED,
+            attempts=0,
+        ).update(available_at=due)
 
 
 def _eligible(actor, listing, version):
@@ -34,9 +63,20 @@ def _eligible(actor, listing, version):
         payload={"listing_id": str(listing), "listing_version": version},
         unavailable_code="SEARCH_UNAVAILABLE",
     )
-    if type(reply.get("eligible")) is not bool:
+    if any(
+        type(reply.get(key)) is not bool for key in ("eligible", "email", "legacy")
+    ) or not isinstance(reply.get("kapo_sources"), list):
         raise ContextUnavailable("AI/Search returned an unknown match state.")
-    return reply["eligible"]
+    return reply
+
+
+def _wants_email(actor, delivery):
+    return delivery["email"] or (
+        delivery["legacy"]
+        and NotificationPreferences.objects.filter(
+            user_id=actor, saved_search_email_enabled=True
+        ).exists()
+    )
 
 
 def _recipient(actor):
@@ -79,7 +119,8 @@ def saved_matches(publish):
         data = event["data"]
         user, listing = UUID(data["user_id"]), UUID(data["listing_id"])
         version = data["listing_version"]
-        if not _eligible(user, listing, version):
+        delivery = _eligible(user, listing, version)
+        if not delivery["eligible"]:
             return
         notice, created = Notification.objects.get_or_create(
             dedup_key=f"{Kind.SAVED_MATCH}:{user}:{listing}",
@@ -87,14 +128,17 @@ def saved_matches(publish):
         )
         if not created:
             return
-        sources = sorted({str(UUID(source["id"])) for source in data.get("source_searches", [])})
+        sources = sorted(delivery["kapo_sources"])
         SavedMatchOrigin.objects.create(
             notification=notice, listing_version=version, source_searches=sources
         )
-        ChatDelivery.objects.create(notification=notice)
-        if NotificationPreferences.objects.filter(
-            user_id=user, saved_search_email_enabled=True
-        ).exists():
+        preferences = NotificationPreferences.objects.filter(
+            user_id=user
+        ).first() or NotificationPreferences(user_id=user)
+        due = delivery_time(preferences, timezone.now())
+        if sources and preferences.in_app_enabled:
+            ChatDelivery.objects.create(notification=notice, available_at=due)
+        if _wants_email(user, delivery):
             address = _recipient(user)
             if address.get("recipient") and address.get("locale") in Locale.values:
                 EmailDelivery.objects.create(
@@ -102,6 +146,7 @@ def saved_matches(publish):
                     recipient=address["recipient"],
                     locale=address["locale"],
                     stable_message_id=f"<{uuid4()}@notifications.kapo.invalid>",
+                    available_at=due,
                 )
 
     return EventConsumer("notifications.saved-matches", validate, apply, publish)
@@ -112,7 +157,7 @@ def delivery_context(notice):
         eligible = _eligible(
             notice.user_id, notice.subject_ref, notice.savedmatchorigin.listing_version
         )
-        if not eligible:
+        if not eligible["eligible"] or not _wants_email(notice.user_id, eligible):
             return None
         recipient = _recipient(notice.user_id).get("recipient")
     except ApiProblem as error:
@@ -122,9 +167,7 @@ def delivery_context(notice):
         or not EmailDelivery.objects.filter(notification=notice, recipient=recipient).exists()
     ):
         return None
-    if not NotificationPreferences.objects.filter(
-        user_id=notice.user_id, saved_search_email_enabled=True
-    ).exists():
+    if not _wants_email(notice.user_id, eligible):
         return None
     return {"link": f"{settings.KAPO_PUBLIC_ORIGIN}/listings/{notice.subject_ref}"}
 
@@ -162,10 +205,24 @@ def deliver_chat_one() -> bool:
         if job is None:
             return False
         notice = job.notification
+        if NotificationPreferences.objects.filter(
+            user_id=notice.user_id, in_app_enabled=False
+        ).exists():
+            # Turned off while the match was waiting: it must not reach the inbox either.
+            job.delete()
+            return True
         job.attempts += 1
         try:
             version = notice.savedmatchorigin.listing_version
-            if not _eligible(notice.user_id, notice.subject_ref, version):
+            delivery = _eligible(notice.user_id, notice.subject_ref, version)
+            sources = sorted(
+                set(notice.savedmatchorigin.source_searches) & set(delivery["kapo_sources"])
+            )
+            if (
+                not delivery["eligible"]
+                or (notice.savedmatchorigin.source_searches and not sources)
+                or not delivery["kapo_sources"]
+            ):
                 job.state = State.SUPPRESSED
                 job.save(update_fields=["state", "attempts"])
                 return True
@@ -178,7 +235,7 @@ def deliver_chat_one() -> bool:
                         "listing_id": str(notice.subject_ref),
                         "listing_version": version,
                         "notification_id": str(notice.pk),
-                        "saved_search_ids": notice.savedmatchorigin.source_searches,
+                        "saved_search_ids": sources,
                     },
                 }
             )

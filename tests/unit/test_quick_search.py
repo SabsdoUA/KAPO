@@ -94,6 +94,9 @@ def test_model_with_recognized_filters_skips_inference(offline, message, locale,
     ("message", "prior", "query", "patch"),
     [
         ("game console without disc drive", "", "game console without disc drive", {}),
+        ("Find the same mouse", "", "mouse", {}),
+        ("Find the same mouse", "desk", "mouse", {}),
+        ("Nájdi rovnakú hernú myš", "mouse", "hernú myš", {}),
         ("rozkladací gauč v Bratislave", "", "rozkladací gauč bratislave", {}),
         (
             "only listings added this week",
@@ -117,3 +120,15 @@ def test_free_text_and_followups_are_interpreted_without_the_model(
     value = search.interpret_search(message, context, "en").value
     assert (value["query"], value["patch"], value["clarify"]) == (query, patch, False)
     primary.interpret_search.assert_not_called()
+
+
+def test_same_model_without_a_product_needs_clarification(offline):
+    result = offline.OfflineSearch().interpret_search("Find the same model", {}, "en")
+    assert result.value["clarify"] is True
+
+
+def test_slovak_example_keeps_spelling_after_clause_cleanup(offline):
+    original = "Chcem začať behať. Napríklad bežecké topánky do 55 eur."
+    cleaned = offline.restore_spelling("chcem zacat behat napriklad bezecke topanky", original)
+    result = offline.OfflineSearch().interpret_search(cleaned, {}, "sk")
+    assert result.value["query"] == "bežecké topánky"

@@ -42,6 +42,7 @@ function Preview({
 
 export function SearchComposer({
   locale,
+  sellerMode = false,
   input,
   term,
   setTerm,
@@ -51,6 +52,7 @@ export function SearchComposer({
   send,
 }: {
   locale: Locale;
+  sellerMode?: boolean;
   input: RefObject<HTMLTextAreaElement | null>;
   term: string;
   setTerm: (value: string) => void;
@@ -79,6 +81,7 @@ export function SearchComposer({
   }, [input, term]);
 
   function add(files: FileList | File[]) {
+    if (sellerMode) return;
     const next = [...photos];
     const errors = new Set<string>();
     for (const file of files) {
@@ -167,6 +170,7 @@ export function SearchComposer({
         <button
           type="button"
           className="attach"
+          disabled={sellerMode}
           aria-label={sk ? 'Pripojiť obrázok' : 'Attach image'}
           onClick={() => picker.current?.click()}
         >
@@ -186,8 +190,16 @@ export function SearchComposer({
         <textarea
           ref={input}
           rows={1}
-          maxLength={500}
-          aria-label={sk ? 'Hľadať v katalógu' : 'Search catalog'}
+          maxLength={sellerMode ? 1508 : 500}
+          aria-label={
+            sellerMode
+              ? sk
+                ? 'Otázka pre predajcu'
+                : 'Question for seller'
+              : sk
+                ? 'Hľadať v katalógu'
+                : 'Search catalog'
+          }
           placeholder={sk ? 'Čo hľadáš?' : 'What should I find?'}
           value={term}
           onChange={(event) => setTerm(event.target.value)}
@@ -219,7 +231,15 @@ export function SearchComposer({
           type="submit"
           className="send"
           disabled={!canSend}
-          aria-label={sk ? 'Hľadať' : 'Search'}
+          aria-label={
+            sellerMode
+              ? sk
+                ? 'Pripraviť správu'
+                : 'Draft message'
+              : sk
+                ? 'Hľadať'
+                : 'Search'
+          }
         >
           <img src="/alpha/c6834.svg" alt="" />
         </button>

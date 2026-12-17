@@ -73,6 +73,7 @@ def process_one(
         notice = job.notification
         if (
             notice.kind == Kind.SAVED_MATCH
+            and not hasattr(notice, "savedmatchorigin")
             and not NotificationPreferences.objects.filter(
                 user_id=notice.user_id, saved_search_email_enabled=True
             ).exists()

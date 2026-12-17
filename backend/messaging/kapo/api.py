@@ -269,12 +269,67 @@ def _mark_delivered(conversation, actor, cursor=None):
     return cursor
 
 
+GREETING = re.compile(
+    r"^(?:hello|hi|hey|greetings|good (?:morning|afternoon|evening)|dobr[yý] (?:de[nň]|ve[cč]er)"
+    r"|dobr[eé] r[aá]no|ahoj(?:te)?|zdrav[ií]m|čau|привіт|добрий день|здравствуйте|привет)\b",
+    re.IGNORECASE,
+)
+
+
+def _recent_greeting(conversation, now):
+    # Include manual greetings and messages sent before the assistant existed.
+    texts = (
+        conversation.messages.filter(
+            sender_id=conversation.buyer_id,
+            audience=Audience.BOTH,
+            kind=MessageKind.TEXT,
+            created_at__gt=now - timedelta(hours=24),
+        )
+        .order_by("-created_at")
+        .values_list("text", flat=True)
+    )
+    return any(GREETING.match(text.lstrip()) for text in texts.iterator())
+
+
+def _listing_context(actor, value):
+    try:
+        listing = UUID(value)
+    except ValueError:
+        raise ApiProblem(422, "INVALID_FIELDS", "Choose a listing.") from None
+    items = []
+    for chat in Conversation.objects.filter(buyer_id=actor, listing_id=listing):
+        if _blocked(actor, chat.seller_id):
+            raise ApiProblem(403, "USER_BLOCKED", "Messages between these accounts are blocked.")
+        recent = (
+            chat.messages.filter(audience=Audience.BOTH, kind=MessageKind.TEXT)
+            .exclude(text="")
+            .order_by("-sequence")
+            .values_list("sender_id", "text")[:6]
+        )
+        items.append(
+            {
+                "id": str(chat.pk),
+                "listing_id": str(listing),
+                "buyer_id": str(actor),
+                "seller_id": str(chat.seller_id),
+                "created_at": chat.created_at,
+                "recent_greeting": _recent_greeting(chat, timezone.now()),
+                "recent_messages": [
+                    {"mine": sender == actor, "text": text} for sender, text in recent
+                ],
+            }
+        )
+    return JsonResponse({"items": items, "next_cursor": None})
+
+
 @_handle
 def conversations(request):
     actor = _actor(request)
     _method(request, "GET", "POST")
     if request.method == "POST":
         return _start(request, actor)
+    if "listing_id" in request.GET:
+        return _listing_context(actor, request.GET["listing_id"])
     # Pinned chats first (most recently pinned on top), then the latest activity.
     pinned_at = ChatPreference.objects.filter(conversation=OuterRef("pk"), user_id=actor)
     rows = list(
@@ -380,6 +435,16 @@ def _slice(queryset, request):
 
 
 @_handle
+def check_assistance(request, conversation_id):
+    actor = _actor(request)
+    _method(request, "POST")
+    conversation = _participant(conversation_id, actor)
+    if _blocked(actor, _counterpart(conversation, actor)):
+        raise ApiProblem(403, "USER_BLOCKED", "Messages between these accounts are blocked.")
+    return JsonResponse({})
+
+
+@_handle
 def messages(request, conversation_id):
     actor = _actor(request)
     _method(request, "GET", "POST")
@@ -406,8 +471,28 @@ def messages(request, conversation_id):
 
 def _send(request, actor, conversation_id):
     body = json_body(
-        request, required={"client_id"}, optional={"text", "sticker", "attachment_ids"}
+        request,
+        required={"client_id"},
+        optional={
+            "text",
+            "sticker",
+            "attachment_ids",
+            "listing_id",
+            "buyer_id",
+            "explicit_confirmation",
+            "automatic_greeting",
+        },
     )
+    assisted = bool(
+        {"listing_id", "buyer_id", "explicit_confirmation", "automatic_greeting"} & body.keys()
+    )
+    if assisted and (
+        body.get("explicit_confirmation") is not True
+        or not isinstance(body.get("automatic_greeting", False), bool)
+        or set(body) - {"automatic_greeting"}
+        != {"listing_id", "buyer_id", "client_id", "text", "explicit_confirmation"}
+    ):
+        raise ApiProblem(422, "INVALID_FIELDS", "Confirm the listing message.")
     client_id = body["client_id"]
     if not isinstance(client_id, str) or not CLIENT_ID.fullmatch(client_id):
         raise ApiProblem(422, "INVALID_FIELDS", "Provide a message key.")
@@ -439,6 +524,17 @@ def _send(request, actor, conversation_id):
         raise ApiProblem(403, "USER_BLOCKED", "Messages between these accounts are blocked.")
     verdict = {"outcome": "allowed"}
     stored = Message.objects.filter(dedup_key=dedup_key).exists()
+    if assisted:
+        if str(actor) != body["buyer_id"]:
+            raise ApiProblem(403, "AUTHENTICATION_REQUIRED", "Check the signed-in account.")
+        if role != Audience.BUYER or str(conversation.listing_id) != body["listing_id"]:
+            raise ApiProblem(403, "CONVERSATION_NOT_FOUND", "Check the listing conversation.")
+        if not stored:
+            snapshot = clients.listing_snapshot(conversation.listing_id)
+            if snapshot.get("availability") != "available" or snapshot.get("seller_id") != str(
+                conversation.seller_id
+            ):
+                raise ApiProblem(409, "LISTING_UNAVAILABLE", "This listing is unavailable.")
     recent = Message.objects.filter(
         sender_id=actor, created_at__gte=timezone.now() - timedelta(minutes=1)
     ).count()
@@ -451,15 +547,23 @@ def _send(request, actor, conversation_id):
         # failure raises MODERATION_UNAVAILABLE and nothing is stored or delivered.
         verdict = clients.moderate_message(text)
     rejected = verdict["outcome"] == "rejected"
-    now = timezone.now()
     with transaction.atomic():
         conversation = _participant(conversation_id, actor, lock=True)
         existing = Message.objects.filter(dedup_key=dedup_key).first()
         if existing is not None:
-            if existing.conversation_id != conversation.pk:
+            if existing.conversation_id != conversation.pk or (assisted and existing.text != text):
                 raise ApiProblem(409, "IDEMPOTENCY_CONFLICT", "This key belongs elsewhere.")
             row = _with_files(Message.objects.filter(pk=existing.pk)).get()
             return JsonResponse(_message(row, actor, None), status=200)
+        # A second tab may have sent a greeting since this draft was reviewed.
+        # Never silently change text the buyer confirmed.
+        now = timezone.now()
+        if (
+            body.get("automatic_greeting")
+            and GREETING.match(text)
+            and _recent_greeting(conversation, now)
+        ):
+            raise ApiProblem(409, "GREETING_ALREADY_SENT", "Review the updated message.")
         pending = {
             row.pk: row
             for row in Attachment.objects.select_for_update()

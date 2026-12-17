@@ -1,7 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useQuery,
+  type QueryClient,
+} from '@tanstack/react-query';
 import type { Category, ListingDetail, ListingSummary } from './generated';
 
-async function read<T>(url: URL, signal: AbortSignal): Promise<T> {
+async function read<T>(url: URL, signal: AbortSignal | null): Promise<T> {
   const response = await fetch(url, {
     signal,
     headers: { Accept: 'application/json' },
@@ -10,7 +14,7 @@ async function read<T>(url: URL, signal: AbortSignal): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-async function pages<T>(url: URL, signal: AbortSignal) {
+async function pages<T>(url: URL, signal: AbortSignal | null) {
   const items: T[] = [];
   let cursor: string | null = null;
   do {
@@ -25,35 +29,87 @@ async function pages<T>(url: URL, signal: AbortSignal) {
   return items;
 }
 
-export function useCatalog(category: string, sort: string, query = '') {
-  return useQuery({
+// Reuse fresh public responses across startup and immediate Back/Forward visits.
+const publicFreshness = 5_000;
+function catalogOptions(
+  category: string,
+  sort: string,
+  query: string,
+  prefetch = false,
+) {
+  return queryOptions({
     queryKey: ['catalog', category, sort, query],
-    queryFn: ({ signal }) => {
+    staleTime: publicFreshness,
+    queryFn: (context) => {
       const url = new URL('/api/v1/listings', location.origin);
       if (category) url.searchParams.set('category', category);
       if (query) url.searchParams.set('q', query);
       url.searchParams.set('sort', sort);
-      return pages<ListingSummary>(url, signal);
+      // The document owns its initial request across mount/unmount cycles.
+      // Later searches still cancel when their last observer leaves.
+      return pages<ListingSummary>(url, prefetch ? null : context.signal);
     },
   });
 }
 
-export function useCategories() {
+export function useCatalog(
+  category: string,
+  sort: string,
+  query: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    enabled,
+    ...catalogOptions(category, sort, query),
+    // Only a sort change keeps the same result set.
+    placeholderData: (previous, previousQuery) => {
+      const key = previousQuery?.queryKey;
+      return key?.[1] === category && key[3] === query ? previous : undefined;
+    },
+  });
+}
+
+export function useCategories(enabled = true) {
   return useQuery({
     queryKey: ['categories'],
+    enabled,
+    staleTime: 5 * 60_000,
     queryFn: ({ signal }) =>
       pages<Category>(new URL('/api/v1/categories', location.origin), signal),
   });
 }
 
-export function useListing(id: string) {
-  return useQuery({
+function listingOptions(id: string, prefetch = false) {
+  return queryOptions({
+    staleTime: publicFreshness,
     queryKey: ['listing', id],
     retry: false,
-    queryFn: ({ signal }) =>
+    queryFn: (context) =>
       read<ListingDetail>(
         new URL('/api/v1/listings/' + encodeURIComponent(id), location.origin),
-        signal,
+        prefetch ? null : context.signal,
       ),
   });
+}
+
+export function useListing(id: string) {
+  return useQuery(listingOptions(id));
+}
+
+// Public requests can overlap session resolution. Never prefetch private account data.
+export function prefetchPublicRoute(client: QueryClient, location: Location) {
+  const params = new URLSearchParams(location.search);
+  if (location.pathname === '/' && !params.has('conversation')) {
+    void client.prefetchQuery(
+      catalogOptions(
+        params.get('category') || '',
+        params.get('sort') || 'relevance',
+        (params.get('q') || '').trim(),
+        true,
+      ),
+    );
+  } else {
+    const id = /^\/listings\/([a-f0-9-]{36})\/?$/i.exec(location.pathname)?.[1];
+    if (id) void client.prefetchQuery(listingOptions(id, true));
+  }
 }

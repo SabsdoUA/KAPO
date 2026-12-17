@@ -28,6 +28,7 @@ from .providers.offline import (
     budget_patch,
     folded,
     quick_search,
+    restore_spelling,
 )
 from .refinement import refinement_hint
 from .search import (
@@ -315,7 +316,7 @@ def _interpret(
             terms.append(clean.strip(" ,.!?"))
             details += required
         if details or len(clauses) > 1:
-            message = " ".join(term for term in terms if term)
+            message = restore_spelling(" ".join(term for term in terms if term), original_message)
     response = None
     if photo_context:
         # Clear refinements can reuse the recognized product without letting a text

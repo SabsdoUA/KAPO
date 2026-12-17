@@ -1,0 +1,257 @@
+.assistant[data-seller-chat='review'] :is(.mascot-scene, .assistant-reset) {
+  display: none;
+}
+.assistant .seller-stage {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 0.8rem 1rem 1rem;
+}
+.seller-suggestions {
+  flex: none;
+}
+.seller-prompt,
+.seller-contact header {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+}
+.seller-welcome h2 {
+  margin: 0 0 1rem;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+.seller-prompt .seller-label,
+.seller-hint {
+  grid-column: 1/-1;
+}
+.seller-prompt .seller-label strong {
+  font-size: var(--text-lg);
+}
+.seller-prompt code {
+  justify-self: end;
+}
+.seller-prompt {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding: 1.15rem;
+  background: linear-gradient(115deg, var(--accent-soft), var(--card) 85%);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: var(--radius-lg);
+  min-height: 7.5rem;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.seller-prompt:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.seller-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  color: var(--accent-text);
+  background: var(--panel);
+}
+.seller-icon .glyph {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.seller-label {
+  display: grid;
+  gap: 0.22rem;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.seller-label span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.seller-prompt code {
+  color: var(--accent-text);
+  background: var(--panel);
+  padding: 0.32rem 0.4rem;
+  border-radius: 0.5rem;
+  font: 600 0.8rem monospace;
+}
+.seller-hint,
+.seller-reply small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  margin: 0;
+}
+.seller-contact {
+  outline: none;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.seller-contact header {
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+.seller-contact .seller-icon {
+  background: var(--accent-soft);
+}
+.seller-close {
+  display: grid;
+  place-items: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.seller-close:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.seller-request {
+  margin: 1rem 0 1.25rem auto;
+  width: fit-content;
+  max-width: 89%;
+  padding: 0.7rem 1rem;
+  border-radius: 1.1rem 1.1rem 0.25rem 1.1rem;
+  background: var(--accent-soft);
+  white-space: pre-wrap;
+}
+.seller-reply {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.seller-reply p,
+.seller-reply small {
+  margin: 0;
+}
+.seller-reply small {
+  text-align: center;
+}
+.seller-byline,
+.seller-reply a {
+  color: var(--accent-text);
+}
+.seller-reply label > span,
+.seller-reply [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.seller-reply textarea,
+.seller-sent {
+  display: block;
+  width: 100%;
+  margin-top: 0.5rem;
+  white-space: pre-wrap;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem 1rem 1rem;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+  field-sizing: content;
+  min-height: 8rem;
+  max-height: 38dvh;
+}
+.seller-sent {
+  overflow: auto;
+}
+.seller-reply textarea:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--focus-halo);
+}
+.seller-reply .button {
+  width: 100%;
+  min-height: 2.85rem;
+}
+.assistant[data-seller-chat] .attach:disabled {
+  display: none;
+}
+@media (max-width: 1050px) {
+  .seller-prompt {
+    min-height: 5rem;
+  }
+  .assistant .seller-stage {
+    padding: 0.6rem 0.75rem 1rem;
+  }
+}
+@media (max-width: 380px) {
+  .seller-prompt {
+    gap: 0.5rem;
+    padding: 0.7rem;
+  }
+  .seller-prompt .seller-icon {
+    width: 2rem;
+    height: 2rem;
+  }
+}
+
+@media (max-width: 1050px), (max-height: 700px) {
+  .seller-welcome h2 {
+    display: none;
+  }
+  .seller-prompt {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding: 0.85rem;
+  }
+  .seller-prompt code {
+    order: 1;
+  }
+  .seller-hint {
+    order: 2;
+    width: 100%;
+  }
+}
+.seller-stage > * {
+  flex-shrink: 0;
+}
+.seller-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.seller-history li {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 1rem;
+}
+.seller-history-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.seller-history-label span {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.seller-history-text {
+  margin: 0.45rem 0 0;
+  white-space: pre-wrap;
+}
+@media (max-width: 1050px) {
+  .assistant[data-seller-chat='review'] .seller-stage {
+    max-height: min(60dvh, 32rem);
+  }
+}

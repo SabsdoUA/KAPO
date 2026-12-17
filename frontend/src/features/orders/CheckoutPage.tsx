@@ -1,3 +1,4 @@
+import { PagePending } from '../../components/primitives';
 import {
   useEffect,
   useId,
@@ -162,7 +163,7 @@ export function CheckoutPage({
       </section>
     );
   }
-  if (!options) return <p role="status">{t('Načítavam…', 'Loading…')}</p>;
+  if (!options) return <PagePending>{t('Načítavam…', 'Loading…')}</PagePending>;
   return (
     <CheckoutForm
       key={options.listing.revision_id}

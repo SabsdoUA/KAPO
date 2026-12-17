@@ -1,10 +1,9 @@
+import { PagePending } from '../components/primitives';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCategories } from './api/catalog';
 import { taxonomyCategories } from './categoryTaxonomy';
 import { Dialog } from '../components/Dialog';
-import { en, sk } from './messages';
-import { LanguageLabel } from './presentation';
 import { Failure, type PageProps } from './listingUi';
 
 export function Categories({ t, lang }: Pick<PageProps, 't' | 'lang'>) {
@@ -14,15 +13,11 @@ export function Categories({ t, lang }: Pick<PageProps, 't' | 'lang'>) {
 
   return (
     <section className="categories-page" aria-labelledby="categories-title">
-      <header className="page-bar">
-        <div className="page-title">
-          <h1 id="categories-title">
-            <LanguageLabel lang={lang} sk={sk.categories} en={en.categories} />
-          </h1>
-        </div>
-      </header>
+      <h1 id="categories-title" className="sr-only">
+        {t.categories}
+      </h1>
       {cats.isPending ? (
-        <p role="status">{t.loading}</p>
+        <PagePending>{t.loading}</PagePending>
       ) : cats.isError ? (
         <Failure t={t} retry={() => void cats.refetch()} />
       ) : (

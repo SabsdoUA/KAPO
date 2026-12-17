@@ -89,4 +89,4 @@ assert.match(page('/profile'), /value="Saved"/);
 assert.match(page('/profile'), /value="Example 4"/);
 assert.match(page('/profile'), /Upload picture/);
 assert.match(page('/profile'), /Save changes/);
-assert.match(page('/profile'), /href="\/account\/settings"/);
+assert.doesNotMatch(page('/profile'), /href="\/account\/settings"/);

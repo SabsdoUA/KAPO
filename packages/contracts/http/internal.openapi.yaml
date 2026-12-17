@@ -748,7 +748,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "suppress unless at least one current source qualifies; require signed actor context when acting on behalf of a user.",
+        "description": "Signed Notifications actor. Mounted at /internal/v1/ai/match-eligibility. Only active matching sources contribute to each delivery channel.",
         "requestBody": {
           "required": true,
           "content": {
@@ -756,29 +756,24 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "source_searches": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/SourceVersion"
-                    }
-                  },
                   "listing_id": {
                     "$ref": "#/components/schemas/Id"
                   },
-                  "user_id": {
-                    "$ref": "#/components/schemas/Id"
+                  "listing_version": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 },
                 "required": [
-                  "source_searches",
                   "listing_id",
-                  "user_id"
+                  "listing_version"
                 ],
                 "additionalProperties": false
               }
             }
           }
-        }
+        },
+        "x-runtime-path": "/internal/v1/ai/match-eligibility"
       }
     },
     "/moderation/decisions/apply": {
@@ -916,11 +911,26 @@
             "items": {
               "$ref": "#/components/schemas/Id"
             }
+          },
+          "kapo_sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          "email": {
+            "type": "boolean"
+          },
+          "legacy": {
+            "type": "boolean"
           }
         },
         "required": [
           "eligible",
-          "active_source_ids"
+          "active_source_ids",
+          "kapo_sources",
+          "email",
+          "legacy"
         ]
       },
       "Eligibility": {

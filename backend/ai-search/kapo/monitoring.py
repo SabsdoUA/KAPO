@@ -86,21 +86,27 @@ def owned_monitor(actor, pk, *, lock=False):
 
 
 @transaction.atomic
-def create_monitor(actor, criteria, *, key, confirmed):
+def create_monitor(actor, criteria, *, key, confirmed, options=None):
     if confirmed is not True:
         raise ApiProblem(422, "CONFIRMATION_REQUIRED", "Confirm that this search should be saved.")
+    # The receipt identifies owner input, independent of model output.
+    payload = {"criteria": criteria, **options} if options else criteria
+    if options and options.get("reference"):
+        payload["reference"] = options["reference"]["thumbnail"]
     try:
         receipt, created = IdempotencyRecord.claim(
             actor=actor,
             route="saved-searches:create",
             key=key,
-            body=criteria,
+            body=payload,
         )
     except IdempotencyConflict as error:
         raise idempotency_conflict() from error
     if not created:
         return SavedSearch.objects.get(pk=receipt.result_ref, user_id=actor), False
-    monitor = SavedSearch.objects.create(user_id=actor, criteria_snapshot=criteria)
+    monitor = SavedSearch.objects.create(
+        user_id=actor, criteria_snapshot=criteria, **(options or {})
+    )
     receipt.result_ref = monitor.pk
     receipt.state = "succeeded"
     receipt.save(update_fields=["result_ref", "state"])
@@ -108,15 +114,20 @@ def create_monitor(actor, criteria, *, key, confirmed):
 
 
 @transaction.atomic
-def update_monitor(actor, pk, *, if_match=None, criteria=None, state=None):
+def update_monitor(actor, pk, *, if_match=None, criteria=None, state=None, options=None):
     row = owned_monitor(actor, pk, lock=True)
     if state != MonitorState.DELETED:
         require_version(if_match, row.version)
+    if options:
+        row.channels = options.get("channels", row.channels)
+        row.reference = options.get("reference", row.reference)
     if criteria is not None:
         row.criteria_snapshot = criteria
     if state is not None:
         row.state = state
     if row.state == MonitorState.DELETED:
+        row.reference = None
+        row.channels = None
         row.criteria_snapshot = {
             "condition": [],
             "fulfillment": [],
@@ -126,7 +137,16 @@ def update_monitor(actor, pk, *, if_match=None, criteria=None, state=None):
     if row.state == MonitorState.ACTIVE:
         row.active_since = timezone.now()
     row.version += 1
-    row.save(update_fields=["criteria_snapshot", "state", "active_since", "version"])
+    row.save(
+        update_fields=[
+            "criteria_snapshot",
+            "state",
+            "active_since",
+            "version",
+            "channels",
+            "reference",
+        ]
+    )
     MatchCandidate.objects.filter(saved_search=row, state="eligible").update(state="superseded")
     return row
 
@@ -167,13 +187,18 @@ def match_publication(event):
     )
     for row in active.iterator(chunk_size=64):
         snapshot = row.criteria_snapshot
-        snapshot_key = json.dumps(snapshot, sort_keys=True)
+        term = (row.reference or {}).get("term", "")
+        snapshot_key = (json.dumps(snapshot, sort_keys=True), term)
         if snapshot_key not in matches_by_snapshot:
-            matches_by_snapshot[snapshot_key] = exact_listings(
-                _criteria(snapshot),
-                listing_ids=[listing_id],
-                text=snapshot.get("query", ""),
-            ).exists()
+            # A reference refines the description. Never relax the budget or text.
+            filters = _criteria(snapshot)
+            queries = [snapshot.get("query", "")]
+            if term:
+                queries.append(term)
+            matches_by_snapshot[snapshot_key] = all(
+                exact_listings(filters, listing_ids=[listing_id], text=query).exists()
+                for query in dict.fromkeys(queries)
+            )
         if not matches_by_snapshot[snapshot_key]:
             continue
         candidate, created = MatchCandidate.objects.get_or_create(
@@ -218,7 +243,11 @@ def match_publication(event):
 
 
 def eligible_match(actor, listing_id, listing_version):
-    """Any current active source can justify delivery of the same listing for this user."""
+    return bool(delivery_options(actor, listing_id, listing_version)["eligible"])
+
+
+def delivery_options(actor, listing_id, listing_version):
+    """Combine only current, eligible sources for this recipient and publication."""
     candidates = MatchCandidate.objects.filter(
         saved_search__user_id=actor,
         saved_search__state=MonitorState.ACTIVE,
@@ -228,6 +257,16 @@ def eligible_match(actor, listing_id, listing_version):
         state="eligible",
     )
     listing = summaries([listing_id]).get(listing_id)
-    if listing is None or not listing["purchase_eligible"] or listing["version"] != listing_version:
-        return False
-    return candidates.exists()
+    sources = {}
+    if listing and listing["purchase_eligible"] and listing["version"] == listing_version:
+        sources = {
+            str(pk): channels
+            for pk, channels in candidates.values_list("saved_search_id", "saved_search__channels")
+        }
+    return {
+        "eligible": bool(sources),
+        "active_source_ids": list(sources),
+        "kapo_sources": [pk for pk, modes in sources.items() if modes is None or "kapo" in modes],
+        "email": any("email" in (modes or []) for modes in sources.values()),
+        "legacy": None in sources.values(),
+    }

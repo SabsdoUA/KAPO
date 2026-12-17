@@ -1,3 +1,37 @@
+/* Keep focused controls below the sticky page bar. */
+.shell > main:has(> .my-listings) {
+  scroll-padding-top: 5rem;
+}
+
+@media (max-width: 1050px) {
+  /* The editor uses document scrolling. The dashboard fills one screen. */
+  .shell:has(> main > .my-listings) {
+    height: 100vh;
+    height: 100dvh;
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .shell > main:has(> .my-listings) {
+    flex: 1 1 0;
+    overflow: auto;
+    scroll-padding-top: 8rem;
+  }
+
+  /* Reserve the remaining space for listings when the assistant expands. */
+  .shell:has(> main > .my-listings) > .assistant {
+    max-height: 40dvh;
+    flex-shrink: 0;
+  }
+  .shell:has(> main > .my-listings) .assistant-stage {
+    flex-shrink: 0;
+  }
+  .shell:has(> main > .my-listings)
+    .assistant:not([data-expanded])
+    .assistant-stage {
+    display: none;
+  }
+}
 /* Seller dashboard ---------------------------------------------------- */
 /* The page header, buttons, chips, fields, menu, dialog and empty state come
    from components.css; this file lays out the overview band and the rows. */
@@ -6,6 +40,18 @@
   flex-direction: column;
   gap: 0.875rem;
   container-type: inline-size;
+  /* Containing block for the rows' .sr-only stat labels (position: absolute).
+     Without it they resolve against the viewport, escape main's overflow clip
+     and stretch the document: the page scrolls and the dark body shows below. */
+  position: relative;
+}
+/* Only without listings: the page fills the panel so the card sits centred. */
+.shell > main:has(> .my-listings > .empty-state) {
+  display: flex;
+  flex-direction: column;
+}
+.my-listings:has(> .empty-state) {
+  flex: 1 0 auto;
 }
 .ml-muted {
   color: var(--muted);
@@ -37,6 +83,7 @@
   text-overflow: ellipsis;
 }
 .ml-overview dd {
+  min-width: 0;
   display: flex;
   align-items: flex-end;
   gap: 0.75rem;

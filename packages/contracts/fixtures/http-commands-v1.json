@@ -109,7 +109,9 @@
     "listing_id": "30000000-0000-4000-8000-000000000001"
   },
   "sendMessage": {
-    "client_message_id": "30000000-0000-4000-8000-000000000001",
+    "buyer_id": "30000000-0000-4000-8000-000000000003",
+    "listing_id": "30000000-0000-4000-8000-000000000002",
+    "client_id": "30000000-0000-4000-8000-000000000001",
     "text": "fixture",
     "explicit_confirmation": true
   },
@@ -176,7 +178,11 @@
     "reason": "fixture"
   },
   "updateNotificationPreferences": {
-    "saved_search_email_enabled": true
+    "saved_search_email_enabled": true,
+    "match_frequency": "daily",
+    "match_interval_minutes": 90,
+    "match_time": "18:30",
+    "in_app_enabled": false
   },
   "appealModeration": {
     "grounds": "fixture"
@@ -275,14 +281,8 @@
     "author_id": "30000000-0000-4000-8000-000000000001"
   },
   "checkDeliveryEligibility": {
-    "source_searches": [
-      {
-        "id": "30000000-0000-4000-8000-000000000001",
-        "version": 1
-      }
-    ],
     "listing_id": "30000000-0000-4000-8000-000000000001",
-    "user_id": "30000000-0000-4000-8000-000000000001"
+    "listing_version": 1
   },
   "updatePrivateProfile": {
     "username": "alpha_buyer",

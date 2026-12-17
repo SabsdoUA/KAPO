@@ -86,14 +86,14 @@ test("deployed account supports registration, recovery, profile and favorites", 
     mimeType: "image/png",
     buffer: Buffer.from(image, "base64"),
   });
-  await expect(page.getByRole("button", { name: "Remove", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove picture", exact: true })).toBeVisible();
   const avatar = await page.evaluate(async () => {
     const response = await fetch("/api/v1/me/profile/avatar");
     return { status: response.status, type: response.headers.get("content-type") };
   });
   expect(avatar).toEqual({ status: 200, type: "image/jpeg" });
-  await page.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove picture", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Remove picture", exact: true })).toHaveCount(0);
   expect(await page.evaluate(async () => (await fetch("/api/v1/me/profile/avatar")).status))
     .toBe(404);
 
@@ -216,11 +216,15 @@ test("privacy changes send distinct consent and preference commands", async ({
       json: { assistant: "qwen3.5:9b", catalog: null, vision: null },
     }),
   );
-  let emailPreference = { saved_search_email_enabled: false, version: 0 };
+  let emailPreference = {
+    saved_search_email_enabled: false, match_frequency: "instant", match_interval_minutes: 60,
+    match_time: "08:00", in_app_enabled: true, version: 0,
+  };
   await page.route("**/api/v1/me/notification-preferences", (route) => {
     if (route.request().method() === "PATCH") {
       expect(route.request().headers()["if-match"]).toBe(String(emailPreference.version));
       emailPreference = {
+        ...emailPreference,
         ...route.request().postDataJSON(),
         version: emailPreference.version + 1,
       };
@@ -230,10 +234,11 @@ test("privacy changes send distinct consent and preference commands", async ({
   await page.goto("/account/settings");
   const settings = page.getByRole("main");
   await expect(settings.getByRole("link", { name: "My profile" })).toHaveCount(0);
-  await expect(settings.getByRole("combobox")).toHaveCount(0);
+  // Models are read-only: the only choice is when matches arrive.
+  await expect(settings.getByRole("radio")).toHaveCount(3);
   await expect(settings.getByText("qwen3.5:9b", { exact: true })).toBeVisible();
   await expect(settings.getByText("Local processing", { exact: true })).toBeVisible();
-  const emailMatches = settings.getByRole("checkbox", { name: "Email me new matches" });
+  const emailMatches = settings.getByRole("checkbox", { name: "Email for older searches" });
   await emailMatches.click();
   await expect(emailMatches).toBeChecked();
   expect(emailPreference.saved_search_email_enabled).toBe(true);

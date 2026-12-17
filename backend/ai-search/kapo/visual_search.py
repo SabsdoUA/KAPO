@@ -154,15 +154,19 @@ def _structured(client, images, categories):
     return facts
 
 
-def _caption(client, images):
+def _caption(client, images, *, monitor=False):
     description = _observe(
         client,
         images,
-        "What is in this image? Answer in one short sentence.",
+        "Name the main product in the image. Answer with only one common noun in English."
+        if monitor
+        else "What is in this image? Answer in one short sentence.",
         limit=36,
     )
     subject = CAPTION_INTRO.sub("", description.strip())
     focus = CAPTION_BACKGROUND.split(subject, maxsplit=1)[0]
+    if monitor:
+        focus = re.split(r"\b(?:which|that|made of|made from)\b", focus, maxsplit=1, flags=re.I)[0]
     terms = _tokens(STOP.sub(" ", focus.lower()))
     product = terms[-1] if terms and terms[-1] not in GENERIC_SUBJECTS else ""
     # Free-form captions are useful for similarity. They cannot establish a
@@ -174,7 +178,7 @@ def _caption(client, images):
     }
 
 
-def analyze_photos(photos, categories):
+def analyze_photos(photos, categories, *, monitor=False):
     images = _images(photos)
     try:
         caption = settings.AI_SEARCH_VISION_MODE == "caption"
@@ -183,7 +187,11 @@ def analyze_photos(photos, categories):
             settings.AI_SEARCH_VISION_MODEL,
             timeout=60 if caption else 90,
         )
-        facts = _caption(client, images) if caption else _structured(client, images, categories)
+        facts = (
+            _caption(client, images, monitor=monitor)
+            if caption
+            else _structured(client, images, categories)
+        )
     except (OSError, HTTPException, ValueError, AttributeError, KeyError, TypeError):
         raise ApiProblem(
             503, "VISUAL_SEARCH_UNAVAILABLE", "Image analysis is unavailable.", retryable=True

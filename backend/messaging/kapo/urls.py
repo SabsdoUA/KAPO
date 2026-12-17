@@ -5,6 +5,7 @@ from . import api
 
 urlpatterns = [
     path("health/ready", readiness),
+    path("api/v1/conversations/<uuid:conversation_id>/assist", api.check_assistance),
     path("api/v1/conversations", api.conversations),
     path("api/v1/conversations/system/messages", api.system_messages),
     path("api/v1/conversations/system/read", api.system_read),

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { SearchHistoryTurn } from '../../app/api/generated';
 import type { Locale } from '../../locales';
@@ -60,12 +60,21 @@ export function SearchTranscript({
   const sk = locale === 'sk';
   const submittedId = submitted?.id;
   const scroll = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [turns.length, submittedId]);
+  const followLatest = useRef(true);
+  useLayoutEffect(() => {
+    if (submittedId) followLatest.current = true;
+    if (scroll.current && followLatest.current)
+      scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [turns, submittedId]);
   return (
     <div
       ref={scroll}
+      tabIndex={0}
+      role="region"
+      onScroll={({ currentTarget: node }) => {
+        followLatest.current =
+          node.scrollHeight - node.clientHeight - node.scrollTop < 24;
+      }}
       className="history-thread"
       aria-label={sk ? 'Konverzácia' : 'Conversation'}
     >

@@ -1,3 +1,4 @@
+from datetime import time
 from uuid import uuid4
 
 from django.db import models
@@ -26,12 +27,19 @@ class State(models.TextChoices):
     SUPPRESSED = "suppressed", "Suppressed"
 
 
+class MatchFrequency(models.TextChoices):
+    INSTANT = "instant", "Instant"
+    INTERVAL = "interval", "Custom interval"
+    DAILY = "daily", "Once a day"
+
+
 class Notification(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     user_id = models.UUIDField(db_index=True)
     kind = models.CharField(max_length=20, choices=Kind.choices)
     subject_ref = models.UUIDField()
     dedup_key = models.CharField(max_length=200, unique=True)
+    created_at = models.DateTimeField(default=timezone.now)
     read_at = models.DateTimeField(null=True, blank=True)
 
     @property
@@ -42,6 +50,12 @@ class Notification(models.Model):
 class NotificationPreferences(models.Model):
     user_id = models.UUIDField(primary_key=True)
     saved_search_email_enabled = models.BooleanField(default=False)
+    match_frequency = models.CharField(
+        max_length=8, choices=MatchFrequency.choices, default=MatchFrequency.INSTANT
+    )
+    match_interval_minutes = models.PositiveSmallIntegerField(default=60)
+    match_time = models.TimeField(default=time(8))
+    in_app_enabled = models.BooleanField(default=True)
     locale = models.CharField(max_length=2, choices=Locale.choices, default=Locale.SK)
     version = models.PositiveBigIntegerField(default=0)
 

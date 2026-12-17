@@ -4,6 +4,13 @@ import {
   type Page,
 } from "../../frontend/node_modules/@playwright/test/index.mjs";
 
+test.use({
+  launchOptions: {
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+    args: ["--disable-features=OverlayScrollbar,FluentOverlayScrollbar"],
+  },
+});
+
 const sessionId = "a160a582-457e-49d5-8860-cc10bda8d8bc";
 const listing = {
   id: "5f0c3a1e-9a51-4c34-8c55-1a0a7f9f3b21",
@@ -66,14 +73,14 @@ test("search reports slow, empty, failed and timed-out requests and retries in t
   const status = page.locator(".search-feedback").getByRole("status");
   await input.fill("Find a desk");
   await input.press("Enter");
-  await expect(status).toHaveText("Hľadáme inzeráty…");
+  await expect(status).toHaveText("Hľadáme produkty…");
   const pendingY = (await input.boundingBox())!.y;
   await page.clock.runFor(4_000);
-  await expect(status).toHaveText("Stále hľadáme inzeráty…");
+  await expect(status).toHaveText("Hľadáme produkty…");
 
   await page.locator(".mobile-menu-toggle").click();
   await page.getByRole("button", { name: "English", exact: true }).click();
-  await expect(status).toHaveText("Still searching for listings…");
+  await expect(status).toHaveText("Searching for products…");
   await page.locator(".mobile-menu-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   slow.open();
@@ -115,9 +122,9 @@ test("a late model review cannot overwrite the next search", async ({ page }) =>
   await expect(status).toContainText("AI ešte overuje");
   await input.fill("Second request");
   await input.press("Enter");
-  await expect(status).toHaveText("Hľadáme inzeráty…");
+  await expect(status).toHaveText("Hľadáme produkty…");
   review.open();
-  await expect(status).toHaveText("Hľadáme inzeráty…");
+  await expect(status).toHaveText("Hľadáme produkty…");
   next.open();
   await expect(status).toHaveText("New reply");
   await expect(page.locator(".history-thread").getByText("Old review")).toHaveCount(0);
@@ -139,6 +146,7 @@ for (const mobile of [false, true]) {
     const themes = page.locator(".theme-preference button");
 
     async function switchBoth() {
+      await themes.first().waitFor({ state: "attached" });
       if (mobile && await menu.count() && await menu.getAttribute("aria-expanded") === "false") await menu.click();
       await expect(sk).toHaveText("SK");
       await expect(en).toHaveText("EN");
@@ -269,8 +277,10 @@ test("catalog and listing keep loading geometry and confirm a saved favorite", a
   await card.click();
   const detailPhoto = page.locator(".detail-photo.skeleton");
   await expect(detailPhoto).toBeVisible();
+  await expect(page.locator("main > .detail")).toHaveCSS("animation-name","none");
   const detailHeight = (await detailPhoto.boundingBox())!.height;
   detail.open();
+  await expect(page.locator("main > .detail")).toHaveCSS("animation-name","none");
   await expect(page.getByRole("heading", { name: listing.title })).toBeVisible();
   expect(Math.abs((await page.locator(".detail-photo").boundingBox())!.height - detailHeight)).toBeLessThan(2);
 });
@@ -315,4 +325,171 @@ test("seller form keeps a draft through preferences and reports a failed photo u
   await expect(page.getByRole("progressbar", { name: "Uploading" })).toHaveCount(0);
   await expect(page.locator(".listing-editor").getByRole("alert").first()).toBeVisible();
   await expect(title).toHaveValue("Unsaved desk");
+});
+
+test.describe("assistant sidebar", () => {
+  test("suggestions do not acquire a scrollbar during rapid fades", async ({ page }) => {
+    await routes(page);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("/");
+    const input = page.locator(".search-composer textarea");
+    const panel = page.locator(".assistant-welcome-body");
+    await expect(panel).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await panel.evaluate((element) => {
+      const samples: number[][] = [];
+      const sample = () => {
+        const input = document.querySelector(".search-composer textarea")!;
+        samples.push([element.offsetWidth - element.clientWidth, input.clientWidth, input.getBoundingClientRect().top]);
+        if (samples.length < 90) requestAnimationFrame(sample);
+      };
+      Object.assign(element, { samples });
+      sample();
+    });
+    for (const text of ["x", "", "x", "", "x", ""]) {
+      await input.fill(text);
+      await page.waitForTimeout(70);
+    }
+    await expect(panel).toBeVisible();
+    await expect(input).toBeFocused();
+    const samples = await panel.evaluate((element) =>
+      (element as HTMLElement & { samples: number[][] }).samples,
+    );
+    expect(samples.length).toBeGreaterThan(3);
+    expect(new Set(samples.map((s) => s.join(","))).size).toBe(1);
+    expect(samples[0][0]).toBe(0);
+    // Force genuine overflow and reach the last suggestion with the keyboard.
+    await page.addStyleTag({ content: ".quick-actions > * { min-height: 340px !important; }" });
+    await expect.poll(() => panel.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await panel.locator(".quick-actions > *").first().focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+    await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  });
+
+  test("reset cancels the pending indicator and late replies cannot replace a fresh turn", async ({ page }) => {
+    await routes(page);
+    await page.addInitScript(() => localStorage.setItem("kapo.lang", "en"));
+    const first = gate();
+    const started = gate();
+    let count = 0;
+    await page.route("**/sessions/*/turns", async (route) => {
+      if (++count === 1) {
+        started.open();
+        await first.wait;
+        return route.fulfill({ json: { ...result, answer: "Stale reply" } }).catch(() => {});
+      }
+      return route.fulfill({ json: { ...result, answer: "Fresh reply" } });
+    });
+    await page.goto("/");
+    const input = page.locator(".search-composer textarea");
+    const indicator = page.locator(".product-search-icon");
+    await input.fill("old desk");
+    await input.press("Enter");
+    await started.wait;
+    await expect(indicator).toBeVisible();
+    await expect(page.locator(".search-feedback [role=status]")).toHaveText("Searching for products…");
+    await expect(input).toBeEditable();
+    await page.locator(".assistant-reset").click();
+    await expect(indicator).toHaveCount(0);
+    await expect(input).toBeFocused();
+    await input.fill("new desk");
+    await input.press("Enter");
+    await expect(page.locator(".history-thread")).toContainText("Fresh reply");
+    first.open();
+    await expect(indicator).toHaveCount(0);
+    await expect(page.locator(".history-thread")).not.toContainText("Stale reply");
+  });
+
+  test("mobile search survives rapid close and reopen with reduced motion", async ({ page }) => {
+    await routes(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => localStorage.setItem("kapo.theme", "light"));
+    const pending = gate();
+    await page.route("**/sessions/*/turns", async (route) => {
+      await pending.wait;
+      await route.fulfill({ json: { ...result, answer: "Long reply ".repeat(120) } });
+    });
+    await page.goto("/");
+    const input = page.locator(".search-composer textarea");
+    await input.fill("stôl");
+    await input.press("Enter");
+    const dots = page.locator(".search-activity i").first();
+    await expect(dots).toHaveCSS("animation-name", "none");
+    const toggle = page.locator(".assistant-toggle");
+    const thread = page.locator(".history-thread");
+    await toggle.focus();
+    await toggle.press("Enter");
+    await expect(thread).toBeHidden();
+    await expect(input).toBeEditable();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    for (let i = 0; i < 3; i++) await toggle.press("Enter");
+    await expect(toggle).toBeFocused();
+    await expect(thread).toBeVisible();
+    await expect(dots).toHaveCSS("animation-name", "search-dot");
+    pending.open();
+    await expect(dots).toHaveCount(0);
+    await expect(thread).toContainText("Long reply");
+    await thread.focus();
+    await thread.press("Home");
+    await expect.poll(() => thread.evaluate((e) => e.scrollTop)).toBe(0);
+    await thread.press("End");
+    await expect.poll(() => thread.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  });
+});
+
+test("mobile catalog reserves the count and keeps cards and focus during sorting", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await routes(page);
+  const initial = gate();
+  const sorting = gate();
+  await page.route(/\/api\/v1\/listings\?/, async (route) => {
+    const newest = route.request().url().includes("sort=newest");
+    await (newest ? sorting : initial).wait;
+    return route.fulfill({ json: { items: [listing], next_cursor: null } });
+  });
+  await page.goto("/");
+  const grid = page.locator(".catalog .grid");
+  await expect(grid).toBeVisible();
+  const y = (await grid.boundingBox())!.y;
+  initial.open();
+  const card = page.getByRole("link", { name: /Test desk/ });
+  await expect(card).toBeVisible();
+  expect(Math.abs((await grid.boundingBox())!.y - y)).toBeLessThan(2);
+  const main = await page.locator("main").elementHandle();
+  const sort = page.locator(".sort-tabs button").nth(1);
+  await sort.press("Enter");
+  await expect(page.locator(".catalog")).toHaveAttribute("aria-busy", "true");
+  await expect(card).toBeVisible();
+  await expect(sort).toBeFocused();
+  sorting.open();
+  await expect(page.locator(".catalog")).toHaveAttribute("aria-busy", "false");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goForward();
+  await expect(page).toHaveURL(/sort=newest/);
+  expect(await main.evaluate((node) => node.isConnected)).toBe(true);
+});
+
+test("hidden profile art waits for desktop and the form reserves mobile space", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const profile = { username: "buyer", email: "buyer@example.test", first_name: "Test" };
+  const ready = gate();
+  const images: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("profile-mascot")) images.push(request.url());
+  });
+  await page.route("**/api/v1/me", (route) => route.fulfill({ json: profile }));
+  await page.route("**/api/v1/me/profile", async (route) => {
+    await ready.wait;
+    return route.fulfill({ json: profile });
+  });
+  await page.goto("/profile");
+  await expect(page.locator(".profile-page [data-page-pending]")).toBeVisible();
+  await expect(page.locator(".assistant")).not.toBeInViewport();
+  ready.open();
+  await expect(page.locator(".profile-page input").first()).toBeVisible();
+  expect(images).toHaveLength(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(() => images.length).toBe(1);
 });

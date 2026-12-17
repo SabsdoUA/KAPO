@@ -1,8 +1,23 @@
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Link, NavLink, useMatch } from 'react-router-dom';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { Link, NavLink, useLocation, useMatch } from 'react-router-dom';
 import { Avatar, type Account } from './account';
 import { authPaths } from './authPaths';
+import { Glyph } from '../components/Glyph';
+import { useListing } from './api/catalog';
 import { accountCsrf } from './api/accounts';
+import { sellerIntent } from '../features/messaging/sellerDraft';
+import type { Review, SellerTurn } from '../features/messaging/sellerTurn';
+import {
+  SellerContact,
+  SellerHistory,
+  type HistoryEntry,
+} from '../features/messaging/SellerContact';
 import { SearchComposer } from '../features/search/SearchComposer';
 import { useUnreadMessages } from '../features/messaging/unread';
 
@@ -63,6 +78,7 @@ const navGroups = [
 ] as const;
 
 export function Sidebar({
+  preload,
   account,
   lang,
   light,
@@ -70,7 +86,8 @@ export function Sidebar({
   setLight,
   createListing,
 }: {
-  account: Account | null;
+  account: Account | null | undefined;
+  preload?: (path: string) => void;
   lang: Lang;
   light: boolean;
   setLang: (value: Lang) => void;
@@ -81,6 +98,10 @@ export function Sidebar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const unread = useUnreadMessages(!!account);
+  function navigationIntent(path: string) {
+    const prepare = () => preload?.(path);
+    return { onMouseEnter: prepare, onFocus: prepare, onTouchStart: prepare };
+  }
   const sk = lang === 'sk';
 
   const signIn = sk ? 'Prihlásiť sa' : 'Sign in';
@@ -127,6 +148,7 @@ export function Sidebar({
       <button
         type="button"
         className="sell"
+        {...navigationIntent('/sell')}
         onClick={() => {
           setMobileMenuOpen(false);
           createListing();
@@ -192,6 +214,7 @@ export function Sidebar({
                 <NavLink
                   key={enLabel}
                   to={destination}
+                  {...navigationIntent(destination)}
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   {content}
@@ -233,6 +256,7 @@ export function Sidebar({
           <button
             type="button"
             aria-pressed={!light}
+            disabled={account === undefined}
             onClick={(event) => setLight(false, event.currentTarget)}
           >
             <NavIcon name="185fa" />
@@ -241,13 +265,14 @@ export function Sidebar({
           <button
             type="button"
             aria-pressed={light}
+            disabled={account === undefined}
             onClick={(event) => setLight(true, event.currentTarget)}
           >
             <NavIcon name="6626b" />
             <LanguageLabel lang={lang} sk="Svetlá" en="Light" />
           </button>
         </div>
-        {!account && (
+        {account === null && (
           <Link to={authPaths.login} className="sign-in">
             <NavIcon name="bd66d" />
             <span>{signIn}</span>
@@ -286,45 +311,138 @@ export function Sidebar({
   );
 }
 
-const actions = [
-  [
-    'd583c',
-    'Prehliadať produkty',
-    'Pozri si dostupné ponuky.',
-    'Browse products',
-    'Explore available listings.',
-  ],
-  [
-    'cc87f',
-    'Vytvoriť sledovanie',
-    'Dám ti vedieť, keď sa objaví.',
-    'Create an alert',
-    'Get a notification when it appears.',
-  ],
-  [
-    '4ad5f',
-    'Pomôcť predať',
-    'Spoločne pripravíme tvoj inzerát.',
-    'Help me sell',
-    'Let’s put together your listing.',
-  ],
-  [
-    'b87d6',
-    'Pozrieť nové ponuky',
-    'Objav najnovšie inzeráty.',
-    'See new listings',
-    'Discover the latest listings.',
-  ],
-] as const;
+// Keep only the last transcript during its exit. A new search immediately
+// replaces it, and changing accounts unmounts the entire assistant.
+function ConversationLayer({ transcript }: { transcript: ReactNode }) {
+  const [last, setLast] = useState<ReactNode>(null);
+  useEffect(() => {
+    if (transcript) {
+      setLast(transcript);
+      return;
+    }
+    const timer = window.setTimeout(() => setLast(null), 160);
+    return () => window.clearTimeout(timer);
+  }, [transcript]);
+  return (
+    <div
+      id="assistant-conversation"
+      className="assistant-layer assistant-conversation"
+      inert={!transcript}
+    >
+      <div className="assistant-layer-body">{transcript ?? last}</div>
+    </div>
+  );
+}
 
-const historyActionIcons = [
-  'history-find',
-  'history-watch',
-  'history-sell',
-  'history-offer',
-];
+type Headline = Extract<
+  keyof ReturnType<typeof messagesFor>,
+  `${string}Headline`
+>;
+const scenes = new Map<
+  string,
+  [image: string, headline: Headline, style: string]
+>([
+  ['/', ['home-mascot.webp', 'homeHeadline', '']],
+  ['/categories', ['categories-mascot.jpeg', 'categoriesHeadline', '']],
+  ['/favorites', ['favorites-mascot.jpeg', 'favoritesHeadline', 'favorites']],
+  ['/profile', ['profile-mascot.jpeg', 'profileHeadline', 'profile']],
+  [
+    '/my-listings',
+    ['my-listings-mascot.jpeg', 'myListingsHeadline', 'my-listings'],
+  ],
+  ['/purchases', ['purchases-mascot.jpeg', 'purchasesHeadline', '']],
+  [
+    '/account/settings',
+    ['settings-mascot.jpeg', 'settingsHeadline', 'settings'],
+  ],
+  [
+    '/saved-searches',
+    ['saved-searches-mascot.jpeg', 'savedSearchesHeadline', 'history'],
+  ],
+  [
+    '/saved-searches/alerts',
+    ['alerts-mascot.jpeg', 'alertsHeadline', 'alerts'],
+  ],
+  ['/sell', ['sell-mascot.jpeg', 'sellHeadline', 'sell']],
+  ['/listings/:id', ['listing-mascot.jpeg', 'listingHeadline', 'listing']],
+]);
+
+function ListingChat({
+  id,
+  lang,
+  accountId,
+  request,
+  entries,
+  onReview,
+  onPending,
+  onSent,
+  command,
+  open,
+  close,
+}: {
+  id: string;
+  lang: Lang;
+  accountId: string | undefined;
+  request: SellerTurn | undefined;
+  entries: HistoryEntry[];
+  onReview: (review: Review | undefined) => void;
+  onPending: (pending: boolean) => void;
+  onSent: (text: string) => void;
+  command: boolean;
+  open: () => void;
+  close: () => void;
+}) {
+  const item = useListing(id);
+  const sk = lang === 'sk';
+  if (!item.data || item.isError)
+    return (
+      <p role="status">
+        {item.isError
+          ? messagesFor(lang).listingMissing
+          : messagesFor(lang).loading}
+      </p>
+    );
+  if (request)
+    return (
+      <SellerContact
+        item={item.data}
+        lang={lang}
+        accountId={accountId}
+        key={request.id}
+        turn={request}
+        entries={entries}
+        onReview={onReview}
+        onPending={onPending}
+        onSent={onSent}
+        close={close}
+      />
+    );
+  return (
+    <div className="assistant-layer seller-suggestions" inert={command}>
+      <div className="assistant-layer-body seller-welcome">
+        <h2>{sk ? 'S čím ti pomôžem?' : 'How can I help?'}</h2>
+        <button className="seller-prompt" type="button" onClick={open}>
+          <span className="seller-icon">
+            <Glyph name="chat" />
+          </span>
+          <code>/seller</code>
+          <span className="seller-label">
+            <strong>{sk ? 'Správa predajcovi' : 'Message seller'}</strong>
+            <span>{item.data.title}</span>
+          </span>
+          <span className="seller-hint">
+            {sk
+              ? 'Opýtaj sa na detaily, doručenie alebo zľavu.'
+              : 'Ask about details, delivery or a discount.'}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function Assistant({
+  accountId,
   lang,
   query,
   search,
@@ -346,12 +464,14 @@ export function Assistant({
   pending: boolean;
   feedback: React.ReactNode;
   searchActions?: ReactNode;
+  accountId: string | undefined;
   composer: RefObject<HTMLTextAreaElement | null>;
   historyScreen: boolean;
   transcript?: ReactNode;
   activeConversation: boolean;
 }) {
   const sk = lang === 'sk';
+  const example = sk ? 'Hľadám PS5 do 350 €' : 'Looking for a PS5 up to €350';
   const [term, setTerm] = useState(query);
   const [photos, setPhotos] = useState<File[]>([]);
   const [composerVersion, setComposerVersion] = useState(0);
@@ -359,36 +479,75 @@ export function Assistant({
   const hideSuggestions =
     !!term || photos.length > 0 || activeConversation || pending;
   const input = composer;
-  const isCategories = useMatch('/categories') !== null;
-  const isHome = useMatch('/') !== null;
+  const path = useLocation().pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  const listing = useMatch('/listings/:id');
+  const [sellerRequest, setSellerRequest] = useState<SellerTurn>();
+  const [review, setReview] = useState<Review>();
+  const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [sentText, setSentText] = useState('');
+  function archiveTurn() {
+    if (!sellerRequest) return;
+    const entry = {
+      question: sellerRequest.request,
+      text: sentText || review?.text || '',
+      sent: !!sentText,
+    };
+    setEntries((history) => [...history, entry]);
+    setSentText('');
+  }
+  const [sellerClosed, setSellerClosed] = useState(false);
+  const [sellerPending, setSellerPending] = useState(false);
+  const command = !!listing && /^\/seller(?:\s|$)/i.test(term.trimStart());
+  function focusComposer(value: string) {
+    setTerm(value);
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(value.length, value.length);
+    });
+  }
+  function readyForSeller() {
+    setReview(undefined);
+    setSellerPending(false);
+    setTerm((current) => (current.trim() ? current : '/seller '));
+    input.current?.focus({ preventScroll: true });
+  }
+  function closeSeller() {
+    archiveTurn();
+    setSellerClosed(true);
+    setSellerRequest(undefined);
+    readyForSeller();
+  }
+  const scene = scenes.get(listing ? '/listings/:id' : path);
+  const isHome = path === '/';
+  const isMyListings = path === '/my-listings';
   const expanded = mobileExpanded ?? activeConversation;
-  const isListing = useMatch('/listings/:id') !== null;
-  const showDiscoveryGreeting = isHome || isCategories || isListing;
-  const showHomeMascot = isHome && !historyScreen;
-  const mascot = historyScreen
-    ? 'history-mascot.webp'
-    : isListing
-      ? 'b912b.png'
-      : isCategories
-        ? 'b009e.png'
-        : showHomeMascot
-          ? 'home-mascot.webp'
-          : '43f1b.webp';
-  const greeting = historyScreen
-    ? sk
-      ? ['Pokračujeme', 'v hľadaní?']
-      : ['Continue', 'searching?']
-    : showDiscoveryGreeting
-      ? sk
-        ? ['Čo dnes', 'objavíme?']
-        : ['What shall we', 'discover today?']
-      : sk
-        ? ['Ahoj! Môžem ti', 'pomôcť?']
-        : ['Hi! Can I', 'help?'];
+  const mascotHeadline = scene && messagesFor(lang)[scene[1]];
+  const mascot = scene?.[0] ?? '43f1b.webp';
+  const greeting = sk ? ['Ahoj! Môžem ti', 'pomôcť?'] : ['Hi! Can I', 'help?'];
   function submit(value = term, images = photos) {
     if (pending) return;
     if (isHome) setMobileExpanded(true);
-    search(value, images);
+    input.current?.focus({ preventScroll: true });
+    if (
+      listing &&
+      (command || sellerRequest || (!images.length && sellerIntent(value)))
+    ) {
+      const question = value
+        .trim()
+        .replace(/^\/seller(?:\s+|$)/i, '')
+        .trim();
+      if (!question || images.length) return;
+      if (sellerPending) return;
+      archiveTurn();
+      setSellerClosed(false);
+      setSellerRequest({
+        id: (sellerRequest?.id ?? 0) + 1,
+        request: question,
+        previous: review,
+      });
+      setTerm('/seller ');
+      return;
+    } else search(value, images);
     setTerm('');
     setPhotos([]);
   }
@@ -396,8 +555,24 @@ export function Assistant({
     <aside
       className="assistant"
       aria-label="KAPO AI"
+      onKeyDown={(e) => {
+        if (
+          e.key === 'Escape' &&
+          sellerRequest &&
+          !e.defaultPrevented &&
+          !sellerPending
+        )
+          closeSeller();
+      }}
       data-expanded={expanded || undefined}
-      data-conversation={activeConversation || undefined}
+      data-conversation={(!listing && activeConversation) || undefined}
+      data-seller-chat={
+        listing
+          ? sellerRequest || (command && entries.length)
+            ? 'review'
+            : 'ready'
+          : undefined
+      }
     >
       <header className="assistant-title">
         <strong>KAPO AI</strong>
@@ -411,7 +586,7 @@ export function Assistant({
         >
           {sk ? 'Pripravený' : 'Ready'}
         </small>
-        {isHome && (
+        {(isHome || isMyListings) && (
           <button
             type="button"
             className="assistant-toggle"
@@ -430,140 +605,202 @@ export function Assistant({
         )}
         <button
           type="button"
+          hidden={!!sellerRequest}
           className="assistant-reset"
           aria-label={sk ? 'Nové vyhľadávanie' : 'New search'}
           onClick={() => {
+            setSellerClosed(false);
             setTerm('');
             setPhotos([]);
             setComposerVersion((version) => version + 1);
-            reset();
+            if (!listing) reset();
             requestAnimationFrame(() => input.current?.focus());
           }}
         >
           <Icon name="f7e17" />
         </button>
       </header>
-      <div
-        className="mascot-scene"
-        data-home-mascot={showHomeMascot || undefined}
-      >
-        <img className="mascot" src={`/alpha/${mascot}`} alt="" />
+      <div className="mascot-scene" data-mascot-headline={scene?.[2]}>
+        <img
+          key={mascot}
+          className="mascot"
+          loading="lazy"
+          decoding="async"
+          src={`/alpha/${mascot}`}
+          alt=""
+        />
         <img className="mascot-fade" src="/alpha/edc1c.svg" alt="" />
-        {showHomeMascot ? (
-          <h2 className="mascot-headline">{messagesFor(lang).homeHeadline}</h2>
+        {mascotHeadline ? (
+          <h2 className="mascot-headline">
+            <span>{mascotHeadline}</span>
+          </h2>
         ) : (
-          <p
-            className={showDiscoveryGreeting ? 'discovery-greeting' : undefined}
-          >
+          <p>
             <span>{greeting[0]}</span>
             <span>{greeting[1]}</span>
           </p>
         )}
       </div>
-      <div
-        id="assistant-suggestions"
-        className="assistant-welcome"
-        data-hidden={hideSuggestions || undefined}
-        inert={hideSuggestions}
-      >
-        <div className="assistant-welcome-body">
-          <div className="assistant-content">
-            <h2>{sk ? 'S čím ti pomôžem?' : 'How can I help?'}</h2>
-            <div className="quick-actions">
-              {actions.map(([icon, title, desc, titleEn, descEn], index) =>
-                index === 1 ? (
-                  <Link key={icon} to="/saved-searches/alerts">
-                    <Icon name={historyActionIcons[index] ?? icon} />
-                    <strong>{sk ? title : titleEn}</strong>
-                    <small>{sk ? desc : descEn}</small>
-                  </Link>
-                ) : index === 2 ? (
-                  <button key={icon} type="button" onClick={createListing}>
-                    <Icon
-                      name={
-                        historyScreen
-                          ? (historyActionIcons[index] ?? icon)
-                          : icon
-                      }
-                    />
-                    <strong>{sk ? title : titleEn}</strong>
-                    <small>{sk ? desc : descEn}</small>
-                  </button>
-                ) : (
+      {listing?.params.id ? (
+        <div
+          className="assistant-stage seller-stage"
+          role="region"
+          aria-label={sk ? 'Chat s KAPO AI' : 'Chat with KAPO AI'}
+          tabIndex={entries.length ? 0 : undefined}
+        >
+          {!sellerRequest && command && (
+            <SellerHistory entries={entries} lang={lang} />
+          )}
+          {sellerClosed && command && (
+            <p className="seller-ready" role="status">
+              {sk
+                ? 'Môžeš napísať ďalšiu otázku pre predajcu.'
+                : 'Ready for your next question to the seller.'}
+            </p>
+          )}
+          <ListingChat
+            id={listing.params.id}
+            lang={lang}
+            accountId={accountId}
+            command={command}
+            request={sellerRequest}
+            entries={entries}
+            onReview={setReview}
+            onPending={setSellerPending}
+            onSent={(text) => {
+              setSentText(text);
+              readyForSeller();
+            }}
+            open={() =>
+              focusComposer(command ? term : '/seller ' + term.trimStart())
+            }
+            close={closeSeller}
+          />
+        </div>
+      ) : (
+        <div className="assistant-stage">
+          <div
+            id="assistant-suggestions"
+            className="assistant-layer assistant-welcome"
+            inert={hideSuggestions}
+          >
+            <div className="assistant-layer-body assistant-welcome-body">
+              <div className="assistant-content">
+                <h2>{sk ? 'S čím ti pomôžem?' : 'How can I help?'}</h2>
+                <div className="quick-actions">
                   <button
                     type="button"
-                    key={icon}
                     disabled={pending}
                     onClick={() =>
-                      submit(
-                        index === 0
-                          ? sk
-                            ? 'Všetky ponuky'
-                            : 'All listings'
-                          : sk
-                            ? 'Najnovšie'
-                            : 'Newest',
-                      )
+                      submit(sk ? 'Všetky ponuky' : 'All listings')
                     }
                   >
-                    <Icon
-                      name={
-                        historyScreen
-                          ? (historyActionIcons[index] ?? icon)
-                          : icon
-                      }
-                    />
-                    <strong>{sk ? title : titleEn}</strong>
-                    <small>{sk ? desc : descEn}</small>
+                    <Icon name={historyScreen ? 'history-find' : 'd583c'} />
+                    <strong>
+                      {sk ? 'Prehliadať produkty' : 'Browse products'}
+                    </strong>
+                    <small>
+                      {sk
+                        ? 'Pozri si dostupné ponuky.'
+                        : 'Explore available listings.'}
+                    </small>
                   </button>
-                ),
-              )}
+                  <Link to="/saved-searches/alerts">
+                    <Icon name="history-watch" />
+                    <strong>
+                      {sk ? 'Vytvoriť sledovanie' : 'Create an alert'}
+                    </strong>
+                    <small>
+                      {sk
+                        ? 'Dám ti vedieť, keď sa objaví.'
+                        : 'Get a notification when it appears.'}
+                    </small>
+                  </Link>
+                  <button type="button" onClick={createListing}>
+                    <Icon name={historyScreen ? 'history-sell' : '4ad5f'} />
+                    <strong>{sk ? 'Pomôcť predať' : 'Help me sell'}</strong>
+                    <small>
+                      {sk
+                        ? 'Spoločne pripravíme tvoj inzerát.'
+                        : 'Let’s put together your listing.'}
+                    </small>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => submit(sk ? 'Najnovšie' : 'Newest')}
+                  >
+                    <Icon name={historyScreen ? 'history-offer' : 'b87d6'} />
+                    <strong>
+                      {sk ? 'Pozrieť nové ponuky' : 'See new listings'}
+                    </strong>
+                    <small>
+                      {sk
+                        ? 'Objav najnovšie inzeráty.'
+                        : 'Discover the latest listings.'}
+                    </small>
+                  </button>
+                </div>
+                {historyScreen && (
+                  <button
+                    className="history-example"
+                    type="button"
+                    disabled={pending}
+                    onClick={() => submit(example)}
+                  >
+                    {example}
+                    <img src="/alpha/history-example.svg" alt="" />
+                  </button>
+                )}
+              </div>
             </div>
-            {historyScreen && (
-              <button
-                className="history-example"
-                type="button"
-                disabled={pending}
-                onClick={() => {
-                  const example = sk
-                    ? 'Hľadám PS5 do 350 €'
-                    : 'Looking for a PS5 up to €350';
-                  submit(example);
-                }}
-              >
-                {sk ? 'Hľadám PS5 do 350 €' : 'Looking for a PS5 up to €350'}
-                <img src="/alpha/history-example.svg" alt="" />
-              </button>
-            )}
           </div>
+          <ConversationLayer transcript={transcript} />
         </div>
-      </div>
-      <div id="assistant-conversation" className="assistant-conversation">
-        {transcript}
-      </div>
+      )}
       <footer className="assistant-footer">
-        {feedback}
+        {!listing && feedback}
         <SearchComposer
           key={composerVersion}
           locale={lang}
           input={input}
           term={term}
-          setTerm={setTerm}
+          setTerm={(value) => {
+            if (sellerClosed && !value.trim()) setSellerClosed(false);
+            setTerm(value);
+          }}
           photos={photos}
           setPhotos={setPhotos}
-          pending={pending}
+          pending={
+            pending ||
+            sellerPending ||
+            (command && (!term.trim().slice(7).trim() || photos.length > 0))
+          }
+          sellerMode={command || !!sellerRequest}
           send={() => submit()}
         />
-        {searchActions}
-        <small>
-          {historyScreen
-            ? sk
-              ? 'AI môže robiť chyby. Over si dôležité údaje.'
-              : 'AI can make mistakes. Check important details.'
-            : sk
-              ? 'Môžeš doplniť požiadavky v ďalšej správe.'
-              : 'Refine your search in a follow-up message.'}
-        </small>
+        {!listing && searchActions}
+        {listing ? (
+          <small>
+            {command
+              ? sk
+                ? 'Predajcovi sa správa odošle až po potvrdení.'
+                : 'Only confirmation sends the message to the seller.'
+              : sk
+                ? 'Vyhľadávaj alebo použi /seller.'
+                : 'Search or use /seller.'}
+          </small>
+        ) : (
+          <small>
+            {historyScreen
+              ? sk
+                ? 'AI môže robiť chyby. Over si dôležité údaje.'
+                : 'AI can make mistakes. Check important details.'
+              : sk
+                ? 'Môžeš doplniť požiadavky v ďalšej správe.'
+                : 'Refine your search in a follow-up message.'}
+          </small>
+        )}
       </footer>
     </aside>
   );

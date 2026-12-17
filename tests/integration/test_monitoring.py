@@ -140,6 +140,59 @@ def test_identical_monitors_share_one_listing_match_query():
     run_probe(PROBE + QUERY_PROBE)
 
 
+def test_reference_requires_both_text_and_image_and_stays_private():
+    run_probe(
+        PROBE
+        + """
+import base64
+from io import BytesIO
+from PIL import Image
+from django.test import override_settings
+from kapo.monitor_api import _options, _render
+from kapo.monitoring import owned_monitor, delivery_options
+from kapo.models import SavedSearch
+
+SavedSearch.objects.all().update(state="paused")
+buffer = BytesIO()
+Image.new("RGB", (240, 160)).save(buffer, "JPEG")
+encoded = base64.b64encode(buffer.getvalue()).decode()
+with override_settings(AI_SEARCH_VISION_MODEL="test"), patch(
+    "kapo.monitor_api.catalog_categories", return_value={}
+), patch("kapo.monitor_api.analyze_photos", return_value={
+    "brand": "", "model": "", "product": "desk"
+}):
+    options = _options({"reference_image": encoded, "channels": ["email"]})
+watch, _ = create_monitor(
+    actor, {**criteria, "query": "wooden"}, key="photo", confirmed=True, options=options,
+)
+assert _render(owned_monitor(actor, watch.pk))["image_term"] == "desk"
+assert Image.open(BytesIO(base64.b64decode(watch.reference["thumbnail"]))).width == 128
+try:
+    owned_monitor(uuid4(), watch.pk)
+except ApiProblem as error:
+    assert error.status == 404
+else:
+    raise AssertionError("Another user accessed the reference")
+for title in ("wooden chair", "metal desk", "wooden desk"):
+    item = ListingSnapshot(
+        uuid4(), 1, uuid4(), category, title=title,
+        price_cents=30000, condition="used", eligible=True,
+    )
+    apply_snapshot(item)
+    public = {item.listing_id: {"version": 1, "purchase_eligible": True}}
+    with patch("kapo.monitoring.summaries", return_value=public):
+        count = match_publication({
+            "event_id": str(uuid4()), "aggregate_id": str(item.listing_id),
+            "aggregate_version": 1, "occurred_at": timezone.now().isoformat(),
+        })
+        assert count == int(title == "wooden desk")
+        delivery = delivery_options(actor, item.listing_id, 1)
+        assert not delivery["kapo_sources"] and delivery["email"] == bool(count)
+assert update_monitor(actor, watch.pk, state="deleted").reference is None
+"""
+    )
+
+
 def run_probe(code):
     env = {
         **os.environ,

@@ -1,3 +1,4 @@
+import { PagePending } from '../components/primitives';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -17,6 +18,7 @@ import { Dialog } from '../components/Dialog';
 import { Glyph } from '../components/Glyph';
 import { MenuButton } from '../components/Menu';
 import { startNewListing } from './newListingShortcut';
+import '../features/privacy/privacySettings.css';
 import './myListings.css';
 
 type State = SellerListing['state'];
@@ -422,9 +424,7 @@ export function MyListingsPage({
       <section className="my-listings">
         {header}
         {dashboard.isPending ? (
-          <p role="status" className="ml-muted">
-            {t.loading}
-          </p>
+          <PagePending>{t.loading}</PagePending>
         ) : unauthenticated ? (
           <Link to="/sign-in?next=my-listings">{t.signIn}</Link>
         ) : (
@@ -447,15 +447,15 @@ export function MyListingsPage({
     <section className="my-listings" aria-busy={dashboard.isFetching}>
       {header}
       {items.length === 0 ? (
-        <div className="empty-state">
-          <span className="empty-state-icon" aria-hidden="true">
+        <div className="settings-card empty-state">
+          <h2>
             <Glyph name="plus" />
-          </span>
-          <h2>{t.emptyTitle}</h2>
+            {t.emptyTitle}
+          </h2>
           <p>{t.emptyBody}</p>
           <button
             type="button"
-            className="button button-primary"
+            className="button button-primary settings-action"
             onClick={() => navigate(startNewListing())}
           >
             {t.emptyCta}

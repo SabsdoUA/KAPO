@@ -1,3 +1,4 @@
+import { PagePending } from '../../components/primitives';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ListingPhoto, price } from '../../app/listingUi';
@@ -176,7 +177,7 @@ export function OrderPanel({
     return error ? (
       <p role="alert">{errorMessage(lang, error)}</p>
     ) : (
-      <p role="status">{lang === 'sk' ? 'Načítavam…' : 'Loading…'}</p>
+      <PagePending>{lang === 'sk' ? 'Načítavam…' : 'Loading…'}</PagePending>
     );
   }
   return (

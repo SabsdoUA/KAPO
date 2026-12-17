@@ -97,11 +97,15 @@ assert status == 201 and opened["listing_price_cents"] == 2500, opened
 chat = opened["id"]
 assert call(buyer, api.conversations, method="post",
             body={"listing_id": str(listing)})[0] == 200
+assert call(buyer, api.check_assistance, chat, method="post")[0] == 200
+assert call(outsider, api.check_assistance, chat, method="post")[0] == 404
 # The seller sees nothing until the buyer writes.
 assert call(seller, api.conversations)[1]["items"] == []
 
 status, sent = call(buyer, api.messages, chat, method="post",
-                    body={"client_id": "client-0001", "text": "  Is it available?  "})
+                    body={"client_id": "client-0001", "text": "  Is it available?  ",
+                          "listing_id": str(listing), "buyer_id": str(buyer),
+                          "explicit_confirmation": True})
 assert status == 201 and sent["text"] == "Is it available?" and sent["mine"], sent
 # A retried send with the same key stores one message.
 status, again = call(buyer, api.messages, chat, method="post",
@@ -113,6 +117,20 @@ assert call(buyer, api.messages, chat, method="post", body={"client_id": "client
 assert call(buyer, api.messages, chat, method="post",
             body={"client_id": "client-0003", "sticker": "not-a-sticker"})[0] == 422
 
+confirmed = {"buyer_id": str(buyer), "listing_id": str(listing), "client_id": "client-0001",
+             "text": "Is it available?", "explicit_confirmation": True}
+assert call(buyer, api.messages, chat, method="post", body=confirmed)[0] == 200
+for patch, expected in [
+    ({"buyer_id": str(uuid4())}, 403), ({"listing_id": str(uuid4())}, 403),
+    ({"explicit_confirmation": False}, 422),
+    ({"text": "different"}, 409),
+]:
+    assert call(buyer, api.messages, chat, method="post", body=confirmed | patch)[0] == expected
+assert call(seller, api.messages, chat, method="post", body=confirmed)[0] == 403
+availability["value"] = "sold"
+assert call(buyer, api.messages, chat, method="post",
+            body=confirmed | {"client_id": "client-sold"})[0] == 409
+availability["value"] = "available"
 # Sent, then delivered when the seller's client fetches, then read.
 status, view = call(buyer, api.messages, chat)
 assert view["items"][-1]["status"] == "sent"
@@ -233,7 +251,11 @@ clients.listing_snapshot = lambda listing_id: {
 }
 second = call(buyer, api.conversations, method="post",
               body={"listing_id": str(other_listing)})[1]["id"]
-call(buyer, api.messages, second, method="post", body={"client_id": "second-0001", "text": "Hi"})
+offer = confirmed | {"client_id": "second-0001", "listing_id": str(other_listing),
+                     "text": "Could I collect for €40 on Friday?"}
+assert call(buyer, api.messages, second, method="post", body=offer)[0] == 201
+assert call(buyer, api.messages, second, method="post", body=offer)[0] == 200
+assert [m["text"] for m in call(seller, api.messages, second)[1]["items"]] == [offer["text"]]
 assert [row["id"] for row in call(buyer, api.conversations)[1]["items"]][0] == second
 prefs = lambda actor, body, chat=chat: call(actor, api.preferences, chat, method="put", body=body)
 assert prefs(buyer, {})[0] == 422 and prefs(buyer, {"pinned": "yes"})[0] == 422
@@ -265,6 +287,7 @@ for actor, key in ((buyer, "blocked-0001"), (seller, "blocked-0002")):
     status, body = call(actor, api.messages, chat, method="post",
                         body={"client_id": key, "text": "Hello?"})
     assert status == 403 and body["code"] == "USER_BLOCKED", body
+assert call(buyer, api.check_assistance, chat, method="post")[0] == 403
 # The block covers every chat between the two accounts.
 assert call(buyer, api.messages, second, method="post",
             body={"client_id": "blocked-0003", "text": "Hi"})[0] == 403
@@ -285,6 +308,46 @@ def candidates(body, key="fixture-commerce-messaging-signing-key-0001"):
 status, found = candidates({"buyer_id": str(buyer), "seller_id": str(seller)})
 assert status == 200 and [row["conversation_id"] for row in found["items"]] == [chat], found
 assert candidates({"buyer_id": str(buyer), "seller_id": str(seller)}, key="w" * 41)[0] in {401, 403}
+assert call(seller, api.messages, second, method="post",
+            body={"client_id": "reply-0001", "text": "Friday works."})[0] == 201
+assert call(buyer, api.messages, second)[1]["items"][-1]["text"] == "Friday works."
+assert "Friday works." not in [m["text"] for m in call(buyer, api.messages, chat)[1]["items"]]
+# Only persisted, seller-visible greetings count, scoped by buyer and listing.
+from datetime import timedelta
+from unittest.mock import patch
+
+def context(item, actor=buyer):
+    status, page = call(actor, api.conversations, query=f"listing_id={item}")
+    assert status == 200
+    return page["items"]
+
+assert not context(other_listing, outsider)
+assert context(other_listing)[0]["recent_messages"][0] == {"mine": False, "text": "Friday works."}
+intro = offer | {"client_id": "hello-0001", "automatic_greeting": True,
+                 "text": "Dobrý deň, je možný osobný odber?"}
+assert not context(other_listing)[0]["recent_greeting"]
+for key, text, status in [("failed-001", "Hello, down", 503), ("rejected-001", "Hi, kokain", 201)]:
+    result = call(buyer, api.messages, second, method="post",
+                  body=intro | {"client_id": key, "text": text})
+    assert result[0] == status, result
+assert not context(other_listing)[0]["recent_greeting"]
+status, greeting = call(buyer, api.messages, second, method="post", body=intro)
+assert status == 201, greeting
+assert call(buyer, api.messages, second, method="post", body=intro)[0] == 200
+assert context(other_listing)[0]["recent_greeting"]
+assert context(listing)[0]["recent_greeting"]  # The earlier manual Hello? in this chat.
+stale = intro | {"client_id": "hello-0002"}
+status, conflict = call(buyer, api.messages, second, method="post", body=stale)
+assert status == 409 and conflict["code"] == "GREETING_ALREADY_SENT"
+when = Message.objects.get(pk=greeting["id"]).created_at
+with patch.object(api.timezone, "now", return_value=when + timedelta(hours=24, microseconds=-1)):
+    assert context(other_listing)[0]["recent_greeting"]
+with patch.object(api.timezone, "now", return_value=when + timedelta(hours=24)):
+    assert not context(other_listing)[0]["recent_greeting"]
+    assert call(buyer, api.messages, second, method="post", body=stale)[0] == 201
+    assert context(other_listing)[0]["recent_greeting"]
+    manual = intro | {"client_id": "hello-manual", "automatic_greeting": False}
+    assert call(buyer, api.messages, second, method="post", body=manual)[0] == 201
 """
 
 

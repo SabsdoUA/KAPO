@@ -28,6 +28,21 @@ def test_health_and_static_entry(monkeypatch, tmp_path):
     assert request("/", monkeypatch, tmp_path)[1]["body"] == b"KAPO"
 
 
+def test_reload_caches_only_static_assets(monkeypatch, tmp_path):
+    def policy(path):
+        response = request(path, monkeypatch, tmp_path)
+        return dict(response[0]["headers"])[b"cache-control"]
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "alpha").mkdir()
+    (tmp_path / "assets/index-abC_12-3.js").write_text("app")
+    (tmp_path / "alpha/icon.svg").write_text("<svg/>")
+    assert policy("/assets/index-abC_12-3.js") == b"public, max-age=31536000, immutable"
+    assert policy("/alpha/icon.svg") == b"private, max-age=300"
+    for path in ("/", "/profile", "/api/v1/me", "/assets/missing-12345678.js"):
+        assert policy(path) == b"no-store"
+
+
 def test_api_cannot_fall_back_to_successful_html(monkeypatch, tmp_path):
     assert request("/api/accounts", monkeypatch, tmp_path)[0]["status"] == 404
     assert request("/api", monkeypatch, tmp_path)[0]["status"] == 404
@@ -199,3 +214,54 @@ def test_search_gateway_distinguishes_timeout_from_unavailable(monkeypatch, erro
 
     assert result[0]["status"] == status
     assert code in result[1]["body"]
+
+
+@pytest.mark.parametrize("permission", [200, 403, 404])
+def test_translation_requires_conversation_access(monkeypatch, permission):
+    import asyncio
+    from uuid import uuid4
+
+    monkeypatch.syspath_prepend(str(ROOT / "backend/gateway"))
+    search = importlib.import_module("kapo.routes.search")
+    actor = uuid4()
+    key = "test-search-translation-key-00000001"
+    messaging = "test-messaging-translation-key-000001"
+    token = search.sign_context(key=key, issuer="gateway", audience="ai-search", actor=actor)
+    path = f"/api/v1/conversations/{uuid4()}/assist"
+    assert search.route_for(path).authenticated
+    calls = []
+    result = []
+
+    def exchange(method, target, headers, body, *, host, **kwargs):
+        calls.append(host)
+        assert method == "POST" and target == path
+        if host == "messaging":
+            assert body == b""
+            ctx = search.verify_context(
+                headers["X-Kapo-Context"], key=messaging, issuer="gateway", audience=host
+            )
+            assert ctx.actor == actor
+            return permission, [], b""
+        assert body == b'{"draft":"hello"}'
+        return 200, [], b'{"suggestion":"Dobry den"}'
+
+    async def receive():
+        return {"type": "http.request", "body": b'{"draft":"hello"}'}
+
+    async def send(event):
+        result.append(event)
+
+    asyncio.run(
+        search.dispatch(
+            {"method": "POST", "path": path, "headers": [(b"x-kapo-context", token.encode())]},
+            receive,
+            send,
+            exchange,
+            "ai-search",
+            8000,
+            search_key=key,
+            messaging_key=messaging,
+        )
+    )
+    assert calls == (["messaging", "ai-search"] if permission == 200 else ["messaging"])
+    assert result[0]["status"] == permission

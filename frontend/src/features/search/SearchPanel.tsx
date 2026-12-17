@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Glyph } from '../../components/Glyph';
 import { Link } from 'react-router-dom';
 import type { SearchResult } from '../../app/api/generated';
 import type { Locale } from '../../locales';
@@ -57,15 +57,8 @@ export function SearchFeedback({
 }) {
   const sk = locale === 'sk';
   const working = !!(pending || reviewing);
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    setSlow(false);
-    if (!pending) return;
-    const timer = window.setTimeout(() => setSlow(true), 4_000);
-    return () => window.clearTimeout(timer);
-  }, [pending]);
-
   const uploading = pending && photoTurn && uploadProgress != null;
+  const searching = pending && !uploading;
   const fault = error || reviewError;
   const photoError = error ? photoErrors[error] : undefined;
   const guest = error === 'GUEST_AI_LIMIT_REACHED';
@@ -87,14 +80,8 @@ export function SearchFeedback({
 
   let status = '';
   if (uploading) status = sk ? 'Nahrávame obrázky…' : 'Uploading images…';
-  else if (pending)
-    status = slow
-      ? sk
-        ? 'Stále hľadáme inzeráty…'
-        : 'Still searching for listings…'
-      : sk
-        ? 'Hľadáme inzeráty…'
-        : 'Searching listings…';
+  else if (searching)
+    status = sk ? 'Hľadáme produkty' : 'Searching for products';
   else if (reviewing)
     status = sk
       ? 'AI ešte overuje, ktoré ponuky sa hodia.'
@@ -139,8 +126,13 @@ export function SearchFeedback({
           : 'No matching listings found.');
 
   return (
-    <div className="search-feedback">
+    <div className="search-feedback" data-searching={searching || undefined}>
       <div className="search-feedback-line">
+        {searching && (
+          <span className="product-search-icon" aria-hidden="true">
+            <Glyph name="search" />
+          </span>
+        )}
         {working && (
           <span className="search-activity" aria-hidden="true">
             <i />
@@ -150,10 +142,12 @@ export function SearchFeedback({
         )}
         <div
           role="status"
+          aria-live="polite"
           aria-atomic="true"
           className={result && !working && !fault ? 'sr-only' : undefined}
         >
           {status}
+          {searching && <span className="sr-only">…</span>}
           {resetText && (
             <>
               {' '}

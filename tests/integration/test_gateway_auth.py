@@ -65,6 +65,7 @@ def make_gateway(gateway, resolver):
         policies={
             "/api/v1/private": gateway.RoutePolicy("marketplace", authenticated=True),
             "/api/v1/catalog": gateway.RoutePolicy("marketplace"),
+            "/api/v1/auth/login": gateway.RoutePolicy("marketplace", guest_csrf=True),
         },
         resolve_session=resolver,
         origin=ORIGIN,
@@ -102,6 +103,33 @@ def test_protected_route_fails_closed(gateway, state, expected):
     assert request(app) == 401
     assert request(app, headers=[(b"cookie", f"{SESSION_COOKIE}=opaque".encode())]) == expected
     assert not forwarded
+
+
+def test_invalid_session_can_sign_in_again_with_bound_csrf(gateway):
+    from kapo_support.auth import (
+        CSRF_COOKIE,
+        SESSION_COOKIE,
+        SessionResolution,
+        SessionState,
+        csrf_token,
+    )
+
+    async def resolve(_):
+        return SessionResolution(SessionState.INVALID)
+
+    app, forwarded = make_gateway(gateway, resolve)
+    token = csrf_token("expired", key=CSRF_KEY)
+    headers = [
+        (b"cookie", f"{SESSION_COOKIE}=expired; {CSRF_COOKIE}={token}".encode()),
+        (b"x-csrf-token", token.encode()),
+        (b"origin", ORIGIN.encode()),
+    ]
+    path = "/api/v1/auth/login"
+    assert request(app, method="POST", headers=headers) == 401
+    assert request(app, path, "POST", headers[:-1]) == 403
+    assert request(app, path, "POST", headers[::2]) == 403
+    assert request(app, path, "POST", headers) == 200
+    assert len(forwarded) == 1
 
 
 def test_valid_session_csrf_and_protected_dispatch(gateway):

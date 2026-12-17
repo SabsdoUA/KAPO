@@ -17,7 +17,6 @@ export function applyPresentation(locale: Locale, theme: Theme) {
   document.documentElement.lang = locale;
   document.documentElement.dataset.theme = theme;
   persist('kapo.lang', locale);
-  persist('kapo.theme', theme);
 }
 
 export function messagesFor(locale: Locale) {

@@ -16,6 +16,9 @@ class SavedSearch(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     user_id = models.UUIDField(db_index=True)
     criteria_snapshot = models.JSONField()
+    # Null retains the original inbox plus account-level email preference.
+    channels = models.JSONField(null=True)
+    reference = models.JSONField(null=True)
     version = models.PositiveBigIntegerField(default=1)
     state = models.CharField(
         max_length=7, choices=MonitorState.choices, default=MonitorState.ACTIVE

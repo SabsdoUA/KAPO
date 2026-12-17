@@ -1,4 +1,12 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { accountCsrf } from './api/accounts';
+import { persist } from './storage';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { flushSync } from 'react-dom';
 import {
   applyPresentation,
@@ -9,10 +17,91 @@ import {
 
 export function usePresentation() {
   const [lang, setLang] = useState(readLocale);
-  const [light, setLight] = useState(() => readTheme() === 'light');
+  const [light, setLight] = useState(false);
   const requestedLocale = useRef(lang);
   const requestedTheme = useRef(light);
   const transition = useRef<ViewTransition | null>(null);
+
+  const identity = useRef<string | null>(null);
+  const version = useRef<number | undefined>(undefined);
+  const csrf = useRef('');
+  const pending = useRef(false);
+  const generation = useRef(0);
+  const writes = useRef(Promise.resolve());
+  const [themeError, setThemeError] = useState(false);
+
+  const restoreTheme = useCallback(
+    (owner: string | null, theme: unknown, revision?: number) => {
+      if (owner === identity.current && pending.current) return;
+      if (
+        owner &&
+        owner === identity.current &&
+        revision !== undefined &&
+        version.current !== undefined &&
+        revision < version.current
+      )
+        return;
+      identity.current = owner;
+      version.current = revision;
+      csrf.current = accountCsrf();
+      generation.current++;
+      pending.current = false;
+      setThemeError(false);
+      const next = (owner ? theme : readTheme()) === 'light';
+      transition.current?.skipTransition();
+      transition.current = null;
+      delete document.documentElement.dataset.themeReveal;
+      requestedTheme.current = next;
+      setLight(next);
+    },
+    [],
+  );
+
+  function saveTheme(next: boolean) {
+    const theme = next ? 'light' : 'dark';
+    const owner = identity.current;
+    setThemeError(false);
+    if (!owner) {
+      persist('kapo.theme', theme);
+      pending.current = readTheme() !== theme;
+      setThemeError(pending.current);
+      return;
+    }
+    const change = ++generation.current;
+    pending.current = true;
+    // Serialize toggles and read the current version shared with privacy settings.
+    writes.current = writes.current
+      .then(async () => {
+        if (change !== generation.current) return;
+        if (version.current === undefined) {
+          const session = await fetch('/api/v1/me', { cache: 'no-store' });
+          if (!session.ok) throw new Error();
+          const user = await session.json();
+          if (change !== generation.current) return;
+          if ((user.id ?? user.email) !== owner) throw new Error();
+          version.current = user.preferences.version;
+        }
+        if (csrf.current !== accountCsrf()) throw new Error();
+        const result = await fetch('/api/v1/me/preferences', {
+          method: 'PATCH',
+          keepalive: true,
+          headers: {
+            'Content-Type': 'application/json',
+            'If-Match': String(version.current),
+            'X-CSRF-Token': csrf.current,
+          },
+          body: JSON.stringify({ theme }),
+        });
+        if (!result.ok) throw new Error();
+        const saved = await result.json();
+        if (identity.current === owner) version.current = saved.version;
+        if (change === generation.current) pending.current = false;
+      })
+      .catch(() => {
+        if (identity.current === owner) version.current = undefined;
+        if (change === generation.current) setThemeError(true);
+      });
+  }
 
   useLayoutEffect(() => {
     applyPresentation(lang, light ? 'light' : 'dark');
@@ -30,6 +119,7 @@ export function usePresentation() {
 
   function changeTheme(next: boolean, origin: HTMLElement) {
     if (requestedTheme.current === next) return;
+    saveTheme(next);
     requestedTheme.current = next;
     transition.current?.skipTransition();
     transition.current = null;
@@ -85,7 +175,34 @@ export function usePresentation() {
       .catch(() => current.skipTransition());
   }
 
-  return { lang, light, changeLanguage, changeTheme };
+  const themeNotice = themeError && (
+    <div
+      role="alert"
+      style={{
+        position: 'fixed',
+        top: 8,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 9999,
+        background: '#222',
+        color: 'white',
+        padding: 12,
+      }}
+    >
+      {lang === 'sk' ? 'Tému sa nepodarilo uložiť.' : 'Could not save theme.'}{' '}
+      <button type="button" onClick={() => saveTheme(requestedTheme.current)}>
+        {lang === 'sk' ? 'Skúsiť znova' : 'Retry'}
+      </button>
+    </div>
+  );
+  return {
+    lang,
+    light,
+    changeLanguage,
+    changeTheme,
+    restoreTheme,
+    themeNotice,
+  };
 }
 
 export function LanguageLabel({
