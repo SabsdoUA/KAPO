@@ -28,101 +28,44 @@ Every service is a Django project named `kapo`: never install two services into 
 environment. Data ownership is strict (one PostgreSQL DB per service, no cross-service joins);
 services talk via signed `/internal/v1/*` HTTP and Kafka. Details: architecture.md.
 
-## Start and serve
+## Local development
 
-Prerequisites: Docker Desktop, Python 3.13, uv, Node 24 (`frontend/.node-version`; the static
-suite refuses other Node versions).
+Use Docker Desktop (Linux), Python 3.13, uv and Node 24. From PowerShell 7 at the root:
 
 ```powershell
-# Full local Alpha (Compose project kapo-local); preserves .env, keys and volumes
+uv --cache-dir artifacts/cache/uv sync --only-group dev --locked
 pwsh -File scripts/dev/bootstrap.ps1 -Profile full -Providers fake -Supply
 .\.venv\Scripts\python.exe scripts/test/alpha_smoke.py
-
-# Refresh the Python dev environment (.venv) without Docker
-uv --cache-dir artifacts/cache/uv sync --only-group dev --locked
-
-# Isolated test stack for live E2E (project kapo-test, http://localhost:18080)
-pwsh -File scripts/dev/bootstrap.ps1 -Profile full -Providers fake -Supply -TestStack
-
-# Frontend source with hot reload; proxies /api to the running Alpha on :8080
 npm --prefix frontend run test:serve
 ```
 
-`-Profile infra` starts only shared infrastructure. The Ollama model server (`ollama` in
-`supply.yml`, profile `ollama`) starts only when `.env` points `AI_SEARCH_OLLAMA_URL` or
-`MODERATION_OLLAMA_URL` at `http://ollama:11434`. A Docker-free guest search profile exists
-(`scripts/dev/alpha_search.py`, see local-development.md, "Native guest discovery").
+- Use http://localhost:8080 for sign-in, account changes, selling, uploads and Google OAuth.
+  The exact origin matters. Mailpit is on :8025. Repeat bootstrap after Python changes
+  to rebuild containers and apply migrations. For Docker-free guest search see the runbook.
+- Vite at http://localhost:5173 serves source with HMR and proxies /api to :8080.
+  Use it for read-only UI checks. Use `npm --prefix frontend run check:bundle` to compile
+  source in memory. The build script verifies the approved snapshot. Dev and preview serve it.
+- Both Docker builds use the repository root. The backend uses .dockerignore. The gateway
+  uses infrastructure/docker/gateway.Dockerfile.dockerignore to admit only
+  artifacts/frontend-active/ and frontend/approved-build.sha256 as COPY inputs.
+  Keep both intact. Bootstrap needs an approved snapshot even on a fresh checkout.
+- Only when publishing a UI change to :8080, stage a Vite build, swap the snapshot,
+  regenerate the SHA-256 manifest, run `npm --prefix frontend run build`, rebuild the
+  gateway image and recreate only gateway. If present, `pwsh -File artifacts/deploy-main.ps1`
+  performs this local workflow. Compare served JS/CSS names with the snapshot index.html.
 
-| URL | What |
-| --- | --- |
-| http://localhost:8080 | Alpha: gateway container `kapo-local-gateway-1` serving the approved frontend snapshot + all `/api` |
-| http://localhost:5173 | `test:serve`: Vite dev server on frontend source (HMR) |
-| http://localhost:8025 | Mailpit (synthetic account email) |
-| http://localhost:18080 / :18025 | Test stack gateway / Mailpit |
-| 127.0.0.1:11434 | Ollama (when enabled) |
+## Verification
 
-Use http://localhost:8080 (not 127.0.0.1 or a Vite port) for sign-in, account changes, photo
-uploads and Google OAuth; they depend on that exact origin.
-
-### What serves the site and when it updates
-
-- **:8080 does not build from source.** The gateway image copies `artifacts/frontend-active/`,
-  whose files and SHA-256s are pinned in `frontend/approved-build.sha256`. Bootstrap and
-  `npm --prefix frontend run build` only *verify* that snapshot; `npm run dev`/`preview` serve the
-  same snapshot. A source change appears on :8080 only after it is built into the snapshot and
-  the gateway image is rebuilt (see the UI workflow below).
-- **Vite `test:serve` updates the browser on save** (HMR) for `frontend/src`.
-- **Backend containers do not hot-reload.** After a Python change, rebuild and restart through
-  bootstrap (it rebuilds images and runs migrations).
-- Check which build is live: compare the asset names in the served HTML with the snapshot.
-
-```powershell
-[regex]::Matches((Invoke-WebRequest http://localhost:8080/).Content, '/assets/index-[\w-]+\.(css|js)').Value
-[regex]::Matches((Get-Content artifacts/frontend-active/index.html -Raw), '/assets/index-[\w-]+\.(css|js)').Value
-docker inspect kapo-local-gateway-1 --format '{{.Config.Image}} {{.Created}}'
-```
-
-  A Vite page instead contains `/@vite/client`.
-
-## Workflow
-
-**Small UI change**
-
-1. Find the page's route in `app/Alpha.tsx`, then edit the component, its CSS and both SK/EN strings.
-2. With the Alpha running, start `npm --prefix frontend run test:serve` and check the affected page
-   on http://localhost:5173 (read-only pages; use :8080 for sign-in, selling and uploads).
-3. Run `npm --prefix frontend run lint`, `typecheck`, `format:check`; `test` if you touched
-   accounts, profile, wishlist or search history; the matching `tests/e2e/*.spec.ts` if one covers the page.
-4. Only if the change must be visible on :8080: build into a staging folder, swap it into
-   `artifacts/frontend-active/`, rewrite `frontend/approved-build.sha256`, run
-   `npm --prefix frontend run build`, then rebuild the gateway image and recreate only
-   `gateway`. The local, untracked `artifacts/deploy-main.ps1` does exactly this and checks the
-   served stylesheet: `pwsh -File artifacts/deploy-main.ps1`.
-
-**Backend or AI search change**
-
-- Targeted first: `.\.venv\Scripts\python.exe -m pytest tests/unit/test_x.py::test_name`.
-  AI search: `tests/unit/test_search_*.py`, `test_quick_search.py`, `test_listing_assistant.py`,
-  `tests/contract/test_search.py`; offline quality check
-  `$env:PYTHONPATH='backend/ai-search;packages/service-support'; .\.venv\Scripts\python.exe scripts/test/evaluate_search.py`.
-  Live probe against :8080: `scripts/test/live_search_probe.py` (see its docstring).
-- API change: edit `packages/contracts/http/` with the runtime API, then
-  `npm --prefix frontend run api:generate` and `api:check`; run `-Suite contract`.
-- Broader suites when you change shared code (`kapo_support`, gateway, events, migrations) or before
-  handing off a multi-service change. Integration needs the Docker stack + Mailpit; e2e live
-  journeys need the test stack plus `$env:KAPO_E2E_LIVE_IDENTITY='1'` and `$env:KAPO_E2E_LIVE_SUPPLY='1'`.
-
-```powershell
-pwsh -File scripts/test/check.ps1 -Suite static       # Node 24 only; CI runs static, unit, contract
-pwsh -File scripts/test/check.ps1 -Suite unit
-pwsh -File scripts/test/check.ps1 -Suite contract
-pwsh -File scripts/test/check.ps1 -Suite integration
-pwsh -File scripts/test/check.ps1 -Suite e2e
-node frontend/node_modules/@playwright/test/cli.js test --config playwright.config.ts tests/e2e/search.spec.ts
-```
-
-Results go to `artifacts/<suite>/result.json` and `junit.xml`. Lint: ruff (line length 100),
-mypy strict on `packages/service-support/kapo_support` only.
+- UI changes require frontend lint, typecheck, format:check and relevant Playwright specs.
+  Run `npm --prefix frontend test` for account, profile, wishlist or search history changes.
+- Start backend checks with `.\.venv\Scripts\python.exe -m pytest tests/unit/test_gateway.py`
+  or the relevant test module. For search, include tests/contract/test_search.py and run
+  scripts/test/evaluate_search.py with PYTHONPATH set to `backend/ai-search;packages/service-support`.
+- After API changes run `npm --prefix frontend run api:generate` and `npm --prefix frontend run api:check`.
+- CI runs `pwsh -File scripts/test/check.ps1 -Suite static`, then unit and contract.
+  Results are under artifacts/<suite>/. Integration requires Alpha and Mailpit.
+  For live e2e add -TestStack to the full bootstrap command (kapo-test on :18080,
+  Mailpit :18025) and set KAPO_E2E_LIVE_IDENTITY and KAPO_E2E_LIVE_SUPPLY to 1.
 
 ## Spec Kit
 

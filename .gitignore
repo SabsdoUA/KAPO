@@ -40,3 +40,6 @@ Thumbs.db
 *.db-*
 uploads/
 media/
+
+# One-off task briefs at the repository root
+/*-prompt*.txt

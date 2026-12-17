@@ -20,3 +20,16 @@ playwright-report
 **/*.key
 Dockerfile*
 .dockerignore
+
+# Backend COPY includes entire service and shared-package directories.
+**/credentials.json
+**/client_secret*.json
+**/*.sqlite3
+**/*.sqlite3-*
+**/*.db
+**/*.db-*
+**/uploads
+**/media
+**/build
+**/*.egg-info
+**/artifacts
