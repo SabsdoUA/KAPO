@@ -61,45 +61,47 @@ export function Summary({
     ['fee_cents', sk ? 'Poplatok KAPO pre kupujúceho' : 'KAPO buyer fee'],
   ];
   return (
-    <dl className="order-summary">
-      {rows.map(([key, label]) => (
+    <>
+      <dl className="order-summary">
+        {rows.map(([key, label]) => (
+          <div
+            key={key}
+            data-changed={
+              previous && previous[key] !== values[key] ? true : undefined
+            }
+          >
+            <dt>{label}</dt>
+            <dd>
+              {previous && previous[key] !== values[key] && (
+                <s>{price(previous[key], lang)}</s>
+              )}{' '}
+              {price(values[key], lang)}
+            </dd>
+          </div>
+        ))}
         <div
-          key={key}
+          className="order-summary-total"
           data-changed={
-            previous && previous[key] !== values[key] ? true : undefined
+            previous && previous.total_cents !== values.total_cents
+              ? true
+              : undefined
           }
         >
-          <dt>{label}</dt>
+          <dt>{sk ? 'Spolu' : 'Total'}</dt>
           <dd>
-            {previous && previous[key] !== values[key] && (
-              <s>{price(previous[key], lang)}</s>
+            {previous && previous.total_cents !== values.total_cents && (
+              <s>{price(previous.total_cents, lang)}</s>
             )}{' '}
-            {price(values[key], lang)}
+            {price(values.total_cents, lang)}
           </dd>
         </div>
-      ))}
-      <div
-        className="order-summary-total"
-        data-changed={
-          previous && previous.total_cents !== values.total_cents
-            ? true
-            : undefined
-        }
-      >
-        <dt>{sk ? 'Spolu' : 'Total'}</dt>
-        <dd>
-          {previous && previous.total_cents !== values.total_cents && (
-            <s>{price(previous.total_cents, lang)}</s>
-          )}{' '}
-          {price(values.total_cents, lang)}
-        </dd>
-      </div>
+      </dl>
       <p className="checkout-hint">
         {sk
           ? 'Ceny sú v EUR. Províziu KAPO 3 % z ceny predmetu platí predajca, kupujúci neplatí žiadny poplatok.'
           : 'Prices are in EUR. KAPO’s 3% commission on the item price is paid by the seller; buyers pay no fee.'}
       </p>
-    </dl>
+    </>
   );
 }
 

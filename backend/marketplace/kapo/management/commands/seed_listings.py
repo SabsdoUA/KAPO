@@ -4,6 +4,7 @@ import os
 from datetime import timedelta
 from hashlib import sha256
 from io import BytesIO
+from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
 from django.core.management.base import BaseCommand, CommandError
@@ -34,16 +35,31 @@ class Command(BaseCommand):
             pk=uuid5(NAMESPACE_URL, "https://kapo.invalid/fixtures/supply/category"),
             defaults={"labels": {"en": "Test furniture", "sk": "Testovací nábytok"}},
         )
-        for label, title, color in (
-            ("approved", "Fixture · wooden desk", "#8d623d"),
-            ("rejected", "Fixture · mismatched item", "#613945"),
-            ("pending", "Fixture · reading chair", "#4c6859"),
+        # The offer used by the two demo scenarios in README.md: sold with delivery.
+        demo_photo = Path(__file__).resolve().parents[2] / "fixtures/demo_backpack.webp"
+        demo = {
+            "title": "Turistický batoh s výbavou",
+            "description": "Batoh 60 l, turistické topánky a karimatka. Ukážkový inzerát.",
+            "category_id": "7bbb0dc2-99e3-544b-9694-335a1a694b1d",
+            "location": "Košice",
+            "price": {"currency": "EUR", "amount_cents": 4500},
+            "fulfillment_options": ["shipping"],
+        }
+        for label, photo, content in (
+            ("approved", "#8d623d", {"title": "Fixture · wooden desk"}),
+            ("rejected", "#613945", {"title": "Fixture · mismatched item"}),
+            ("pending", "#4c6859", {"title": "Fixture · reading chair"}),
+            ("demo", demo_photo, demo),
         ):
             fixture = f"https://kapo.invalid/fixtures/supply/{label}"
             listing_id = uuid5(NAMESPACE_URL, fixture)
             with transaction.atomic():
                 listing, _ = Listing.objects.get_or_create(
-                    pk=listing_id, defaults={"seller_id": seller, "category": category}
+                    pk=listing_id,
+                    defaults={
+                        "seller_id": seller,
+                        "category_id": content.get("category_id", category.pk),
+                    },
                 )
                 if listing.seller_id != seller:
                     raise CommandError("The fixture identifier is already occupied.")
@@ -57,18 +73,23 @@ class Command(BaseCommand):
                     draft.pk,
                     str(draft.draft_version),
                     fields={
-                        "title": title,
                         "description": "Synthetic local moderation fixture.",
                         "category_id": str(category.pk),
                         "location": "Bratislava",
                         "price": {"currency": "EUR", "amount_cents": 3000},
                         "condition": "used",
                         "fulfillment_options": ["pickup"],
+                        **content,
                     },
                     confirmed_fields=["price"],
                 )
                 buffer = BytesIO()
-                Image.new("RGB", (320, 240), color).save(buffer, format="JPEG")
+                image = (
+                    Image.open(photo).convert("RGB")
+                    if isinstance(photo, Path)
+                    else Image.new("RGB", (320, 240), photo)
+                )
+                image.save(buffer, format="JPEG")
                 data = buffer.getvalue()
                 upload, _ = DraftUpload.objects.get_or_create(
                     pk=uuid5(NAMESPACE_URL, f"{fixture}/photo"),

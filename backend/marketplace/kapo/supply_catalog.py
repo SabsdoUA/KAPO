@@ -19,7 +19,7 @@ from .models import (
 CATALOG_SORTS = frozenset({"relevance", "newest", "views", "for_you"})
 SUPPLY_FIXTURE_IDS = tuple(
     uuid5(NAMESPACE_URL, f"https://kapo.invalid/fixtures/supply/{label}")
-    for label in ("approved", "rejected", "pending")
+    for label in ("approved", "rejected", "pending", "demo")
 )
 
 

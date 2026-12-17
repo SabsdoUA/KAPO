@@ -73,20 +73,22 @@ export function OrderPage({
             <h1>
               {sk ? 'Žiadosť o kúpu je odoslaná' : 'Purchase request sent'}
             </h1>
-            <dl className="order-confirmation" role="status">
-              <div>
-                <dt>{sk ? 'Číslo objednávky' : 'Order number'}</dt>
-                <dd>{order.number}</dd>
-              </div>
-              <div>
-                <dt>{sk ? 'Spôsob doručenia' : 'Delivery method'}</dt>
-                <dd>{deliveryText(lang, order)}</dd>
-              </div>
-              <div>
-                <dt>{sk ? 'Stav' : 'Status'}</dt>
-                <dd>{statusLabel(lang, order.status)}</dd>
-              </div>
-            </dl>
+            <div role="status">
+              <dl className="order-confirmation">
+                <div>
+                  <dt>{sk ? 'Číslo objednávky' : 'Order number'}</dt>
+                  <dd>{order.number}</dd>
+                </div>
+                <div>
+                  <dt>{sk ? 'Spôsob doručenia' : 'Delivery method'}</dt>
+                  <dd>{deliveryText(lang, order)}</dd>
+                </div>
+                <div>
+                  <dt>{sk ? 'Stav' : 'Status'}</dt>
+                  <dd>{statusLabel(lang, order.status)}</dd>
+                </div>
+              </dl>
+            </div>
           </>
         ) : (
           <h1>

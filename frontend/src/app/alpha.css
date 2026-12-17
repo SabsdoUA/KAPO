@@ -1390,7 +1390,10 @@ small {
   .shell-home .assistant-reset {
     margin-left: 0;
   }
-  .shell-home .assistant[data-expanded] .mascot-scene[data-mascot-headline] {
+  /* Once a conversation starts, its reply and the results need the space. */
+  .shell-home
+    .assistant[data-expanded]:not([data-conversation])
+    .mascot-scene[data-mascot-headline] {
     display: block;
   }
   .shell-home .assistant:not([data-expanded]) .assistant-reset {
@@ -1459,6 +1462,10 @@ small {
 }
 .history-thread :is(strong, small) {
   color: var(--muted);
+}
+.history-thread li > .button {
+  min-height: var(--touch-target);
+  margin-top: var(--space-2);
 }
 .history-thread a {
   color: var(--accent-text);

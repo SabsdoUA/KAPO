@@ -185,3 +185,74 @@ test("indexed results appear at once and the model review replaces them", async 
   await expect(page.getByText("Leather motorcycle jacket")).toBeVisible();
   await expect(searchStatus).toHaveText("Search results are ready.");
 });
+
+for (const answer of ["button", "áno"]) {
+  test(`raising the price limit recovers an empty search by ${answer}`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem("kapo.lang", "sk"));
+    await page.setViewportSize({ width: 390, height: 844 });
+    const listing = {
+      id: "0c5b3f0e-6f0f-4f3a-9d58-0d6c3b1f7a11",
+      title: "Turistický batoh",
+      price: { currency: "EUR", amount_cents: 4500 },
+      location: "Košice",
+      condition: "used",
+      image_url: "/alpha/50d6e.webp",
+      purchase_eligible: true,
+    };
+    const limited = { ...criteria, query: "batoh", max_cents: 2000 };
+    const messages: string[] = [];
+    await page.route("**/api/v1/me", (route) => route.fulfill({ status: 401 }));
+    await page.route("**/api/v1/search/sessions", (route) =>
+      route.fulfill({ status: 201, json: { session_id: sessionId, version: 0 } }),
+    );
+    await page.route("**/search/sessions/*/turns", (route) => {
+      messages.push(route.request().postDataJSON().message);
+      return route.fulfill({
+        json:
+          messages.length === 1
+            ? {
+                ...history.result,
+                criteria: limited,
+                suggestion: "Chceš zvýšiť limit na 45 €?",
+                alternatives: [
+                  { listing, unmet_constraints: ["max_cents"] },
+                  {
+                    listing: {
+                      ...listing,
+                      id: "1c5b3f0e-6f0f-4f3a-9d58-0d6c3b1f7a11",
+                      price: { currency: "EUR", amount_cents: 3000 },
+                    },
+                    unmet_constraints: ["max_cents", "geography"],
+                  },
+                ],
+              }
+            : {
+                ...history.result,
+                version: 2,
+                criteria: { ...limited, max_cents: 4500 },
+                exact_matches: [listing],
+              },
+      });
+    });
+    await page.goto("/");
+    const input = page.getByRole("textbox", { name: "Hľadať v katalógu" });
+    await input.fill("batoh do 20 €");
+    await input.press("Enter");
+    const raise = page.getByRole("button", { name: /^Zvýšiť limit na 45\s€$/ });
+    await expect(raise).toBeVisible();
+    await expect(page.locator(".mascot-scene")).toBeHidden();
+    if (answer === "button") {
+      await raise.focus();
+      await page.keyboard.press("Enter");
+    } else {
+      await input.fill(answer);
+      await input.press("Enter");
+    }
+    await expect(page.getByText("1 presná zhoda", { exact: true })).toBeVisible();
+    expect(messages[1]?.replace(/\s/g, " ")).toBe("do 45 €");
+    await expect(raise).toHaveCount(0);
+    await expect(input).toBeFocused();
+  });
+}

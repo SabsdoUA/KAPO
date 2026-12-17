@@ -216,7 +216,7 @@
   /* Reserve the transcript height on submit, before the first frame. */
   .assistant[data-conversation] .assistant-stage {
     transition: grid-template-rows 150ms var(--ease-standard);
-    grid-template-rows: min(9rem, 31dvh);
+    grid-template-rows: min(16rem, 31dvh);
   }
   .shell-home
     .assistant[data-conversation]:not([data-expanded])
@@ -251,7 +251,7 @@
 
 @media (max-width: 1050px) {
   .assistant[data-conversation] .history-thread {
-    height: min(9rem, 31dvh);
+    height: min(16rem, 31dvh);
   }
 }
 

@@ -47,6 +47,7 @@ export function SearchTranscript({
   unavailable,
   onRetry,
   showHistoryLink,
+  raiseLimit,
 }: {
   turns: SearchHistoryTurn[];
   submitted?: { id: string; message: string; reply?: undefined } | undefined;
@@ -56,6 +57,8 @@ export function SearchTranscript({
   unavailable: boolean;
   onRetry: () => void;
   showHistoryLink: boolean;
+  // Accepts the offer to raise the price limit made in the latest reply.
+  raiseLimit?: { label: string; accept: () => void } | undefined;
 }) {
   const sk = locale === 'sk';
   const submittedId = submitted?.id;
@@ -121,6 +124,15 @@ export function SearchTranscript({
                   ) : (
                     <>
                       {reply.suggestion && <p>{reply.suggestion}</p>}
+                      {raiseLimit && turn === turns[turns.length - 1] && (
+                        <button
+                          className="button"
+                          type="button"
+                          onClick={raiseLimit.accept}
+                        >
+                          {raiseLimit.label}
+                        </button>
+                      )}
                       <p>{resultSummary(reply, sk)}</p>
                       <details>
                         <summary>

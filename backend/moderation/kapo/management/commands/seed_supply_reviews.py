@@ -19,8 +19,12 @@ class Command(BaseCommand):
         staff = uuid5(NAMESPACE_URL, "https://kapo.invalid/fixtures/identity/moderator")
         seller = uuid5(NAMESPACE_URL, "https://kapo.invalid/fixtures/identity/seller-one")
         deadline = monotonic() + 45
-        for outcome in ("approved", "rejected"):
-            listing = uuid5(NAMESPACE_URL, f"https://kapo.invalid/fixtures/supply/{outcome}")
+        for label, outcome in (
+            ("approved", "approved"),
+            ("rejected", "rejected"),
+            ("demo", "approved"),
+        ):
+            listing = uuid5(NAMESPACE_URL, f"https://kapo.invalid/fixtures/supply/{label}")
             while monotonic() < deadline:
                 case = (
                     ModerationCase.objects.filter(listing_id=listing, seller_id=seller)
@@ -38,7 +42,7 @@ class Command(BaseCommand):
                     revision_id=case.revision_id,
                     staff_actor=staff,
                     if_match=str(case.version),
-                    idempotency_key=f"seed-{outcome}",
+                    idempotency_key=f"seed-{label}",
                     rule_version=case.rule_version,
                     outcome=outcome,
                     reason="Synthetic local review fixture.",

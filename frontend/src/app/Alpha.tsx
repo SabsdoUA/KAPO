@@ -28,6 +28,7 @@ import { AppShell } from './AppShell';
 import { useConversationalSearch } from '../features/search/SearchSessionProvider';
 import { SearchFeedback } from '../features/search/SearchPanel';
 import { SearchTranscript } from '../features/search/SearchTranscript';
+import { price } from './listingUi';
 import { SaveSearchButton } from '../features/searches/SaveSearchButton';
 import '../styles/tokens.css';
 import '../styles/components.css';
@@ -224,7 +225,9 @@ export function Alpha() {
       return;
     }
     const result = await discovery.submit(
-      value,
+      raisedLimit && /^(áno|ano|yes|ok)[.!]?$/i.test(value.trim())
+        ? raisedLimit
+        : value,
       listingId ?? listingRoute,
       photos,
     );
@@ -239,6 +242,19 @@ export function Alpha() {
     !discovery.state.error &&
     !discovery.state.reviewError &&
     !discovery.state.catalogUnavailable;
+  // Alternatives that miss only the price limit. Sending the cheapest price as the
+  // next message keeps the conversation's other criteria.
+  const overLimit =
+    canWatchSearch && !searchResult.exact_matches.length
+      ? searchResult.alternatives
+          .filter((row) => row.unmet_constraints.join() === 'max_cents')
+          .map((row) => row.listing.price.amount_cents)
+      : [];
+  const raisedPrice = overLimit.length
+    ? price(Math.min(...overLimit), lang)
+    : undefined;
+  const raisedLimit =
+    raisedPrice && (lang === 'sk' ? 'do ' : 'up to ') + raisedPrice;
   const discoveryFeedback = (
     <SearchFeedback
       locale={lang}
@@ -392,6 +408,20 @@ export function Alpha() {
                   }
                   unavailable={discovery.state.catalogUnavailable ?? false}
                   showHistoryLink={!!restoredId}
+                  raiseLimit={
+                    raisedLimit
+                      ? {
+                          label:
+                            (lang === 'sk'
+                              ? 'Zvýšiť limit na '
+                              : 'Raise limit to ') + raisedPrice,
+                          accept: () => {
+                            composer.current?.focus({ preventScroll: true });
+                            void ask(raisedLimit);
+                          },
+                        }
+                      : undefined
+                  }
                   onRetry={() =>
                     account && restoredId && void restore(restoredId)
                   }
